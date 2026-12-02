@@ -94,6 +94,7 @@ Packages under app/src/main/java/com/v1per/synthx/:
 - data/playlistart/ - generated playlist cover art support (hue selection, palette helpers, backfill for playlists that predate the art columns). The drawing itself lives in ui/components/PlaylistArt*.kt
 - data/repository/ - domain models, SongRepository/SongRepositoryImpl (override bodies in SongRepositoryImpl*.kt siblings), and the admission wrappers RepositoryDbOperation/RepositoryDbFlow (see Architecture - do not bypass these)
 - data/scanner/ - FolderScanner (scan body in FolderScannerScan.kt), scan workers, HashUtils (SHA-256 fingerprinting)
+- data/sxmic/ - pairing with the sXmic PC app (its protocol: sXmic repo, webapp/protocol/PROTOCOL.md): SxmicProtocol (pure JVM: code normalisation, PBKDF2 key, proof and confirm), SxmicHttpClient over HttpsURLConnection with SxmicTls (TLS 1.3 only, trust and hostname checks by the pinned SHA-256 of the whole certificate), SxmicPairingService, FileSxmicPairingStore (one JSON file in noBackupFilesDir, device key wrapped by KeystoreSecretWrapper). Outside Room, the backups and restore admission. Nothing in data/sxmic or ui/screens/sxmic may log or print (SxmicSourceRulesTest)
 - navigation/ - Screen.kt (nav routes)
 - perf/ - perf trace section names and test tags shared by app code and benchmarks
 - playback/ - PlaybackEngine -> ExoPlayerEngine (split across ExoPlayerEngine*.kt siblings) -> PlaybackController -> PlaybackViewModel, SynthXPlaybackService, QueuePersistence
@@ -103,6 +104,7 @@ Packages under app/src/main/java/com/v1per/synthx/:
 - ui/components/ - shared composables (SongRow, TopBars, Wordmark, etc.)
 - ui/player/ - the live player UI (PlayerSheetSkeleton and its siblings), float-lerp based (hand-lerp pattern per namida/Tear Music reference), independent of the ReadinessCoverOverlay standard below - known, deliberate gap, not yet reconciled
 - ui/screens/ - one dir per screen, each with <Name>Screen.kt + <Name>ViewModel.kt
+  (ui/screens/sxmic/ is the sXmic page, routed by ui/SxmicRoutes.kt; its heartbeat runs only under repeatOnLifecycle(STARTED))
 - ui/theme/ - design tokens, one file per token family (Color.kt is the source of truth for colours)
 
 res/: drawable/, font/, mipmap-anydpi/, values/, xml/ - fully Compose, no layout/ XML.
@@ -110,6 +112,17 @@ res/: drawable/, font/, mipmap-anydpi/, values/, xml/ - fully Compose, no layout
 Single Activity (MainActivity). Foreground services in the app manifest: SynthXPlaybackService
 (mediaPlayback) and WorkManager's SystemForegroundService (dataSync), which the manifest
 re-declares to add the missing type. Versions centralized in gradle/libs.versions.toml.
+
+Network: only debug builds hold INTERNET and ACCESS_LOCAL_NETWORK, in app/src/debug/AndroidManifest.xml, for
+the sXmic page; release and benchmark have no network permission. The Settings row is gated on BuildConfig.DEBUG
+like Developer Settings. To ship the feature, move both permissions to src/main/AndroidManifest.xml, drop the gate
+in SettingsScreen.kt, and update SxmicSourceRulesTest, which enforces the debug-only state. ACCESS_LOCAL_NETWORK is
+a runtime permission on Android 17 (API 37) and later only (SxmicPermissionCheck); a denial shows up as a connection
+timeout, so the page checks it before every connection and asks with a rationale first. It adds no foreground
+service: the heartbeat runs only while the page is visible. There is no network
+security config: cleartext is off by default at this target SDK, and the sXmic pin is a whole-certificate hash that
+the config cannot express. The local wire test against a running sXmic (SxmicWireCompatibilityTest) is skipped
+unless SXMIC_WIRE_UI_PORT and SXMIC_WIRE_SYNC_PORT are set.
 
 ## Architecture (do not violate)
 - Strict MVVM throughout.

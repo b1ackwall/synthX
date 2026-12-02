@@ -10,6 +10,7 @@ sealed class Screen(val route: String) {
     object Settings : Screen("settings")
     object BackupsAndRestore : Screen("backups_and_restore")
     object DeveloperSettings : Screen("developer_settings")
+    object Sxmic : Screen("sxmic")
     object LibraryManagement : Screen("library_management")
     object Issues : Screen("issues")
     object ReplaceSong : Screen("replace_song")

@@ -40,6 +40,7 @@ fun SettingsScreen(
     topBar: @Composable () -> Unit,
     onLibraryManagementClick: () -> Unit,
     onBackupsAndRestoreClick: () -> Unit,
+    onSxmicClick: () -> Unit,
     onDeveloperSettingsClick: () -> Unit,
 ) {
     // Settings owns no state of its own yet — the ViewModel is instantiated to keep the
@@ -50,6 +51,7 @@ fun SettingsScreen(
         SettingsScreenContent(
             onLibraryManagementClick = onLibraryManagementClick,
             onBackupsAndRestoreClick = onBackupsAndRestoreClick,
+            onSxmicClick = onSxmicClick,
             onDeveloperSettingsClick = onDeveloperSettingsClick,
         )
     }
@@ -59,6 +61,7 @@ fun SettingsScreen(
 private fun SettingsScreenContent(
     onLibraryManagementClick: () -> Unit,
     onBackupsAndRestoreClick: () -> Unit,
+    onSxmicClick: () -> Unit,
     onDeveloperSettingsClick: () -> Unit,
 ) {
     Column {
@@ -70,6 +73,16 @@ private fun SettingsScreenContent(
             title = stringResource(R.string.settings_backups_and_restore),
             onClick = onBackupsAndRestoreClick,
         )
+        // sXmic pairing talks to the PC over the local network, and only debug builds hold the INTERNET and
+        // ACCESS_LOCAL_NETWORK permissions (src/debug/AndroidManifest.xml), so the entry is debug-only like
+        // Developer Settings below. To widen it, move both permissions to src/main/AndroidManifest.xml and drop
+        // this gate.
+        if (BuildConfig.DEBUG) {
+            SettingsRow(
+                title = stringResource(R.string.settings_sxmic),
+                onClick = onSxmicClick,
+            )
+        }
         // Developer Settings exposes a debug-only root library organization check
         // that must never be reachable in a signed production
         // build. Recorded decision: gate the entry point on BuildConfig.DEBUG rather
@@ -134,6 +147,7 @@ private fun SettingsScreenPreview() {
             SettingsScreenContent(
                 onLibraryManagementClick = {},
                 onBackupsAndRestoreClick = {},
+                onSxmicClick = {},
                 onDeveloperSettingsClick = {},
             )
         }

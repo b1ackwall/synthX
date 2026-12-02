@@ -96,6 +96,10 @@ internal fun SynthXNavHost(
                 chromeBottomPadding = chromeBottomPadding,
                 onRestoreTerminalShown = onRestoreTerminalShown,
             )
+            sxmicRoutes(
+                navController = navController,
+                chromeBottomPadding = chromeBottomPadding,
+            )
             browseRoutes(
                 navController = navController,
                 playbackViewModel = playbackViewModel,

@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The sXmic page (ui/screens/sxmic), pairing this phone with the sXmic PC app. Debug builds only for now. -->
+<resources>
+    <string name="settings_sxmic">sXmic</string>
+    <string name="screen_sxmic">sXmic</string>
+
+    <!-- Pairing form -->
+    <string name="sxmic_section_pair">Pair with your PC</string>
+    <string name="sxmic_hint">On your PC open sXmic, Embed, Start service, then Pair a new device.</string>
+    <string name="sxmic_address_label">PC address</string>
+    <string name="sxmic_address_placeholder">192.168.1.20:8713</string>
+    <string name="sxmic_code_label">Pairing code</string>
+    <string name="sxmic_code_placeholder">XXXX-XXXX</string>
+    <string name="sxmic_action_pair">Pair</string>
+    <string name="sxmic_pairing">Pairing…</string>
+    <string name="sxmic_paired_message">Paired with sXmic.</string>
+
+    <!-- Paired state -->
+    <string name="sxmic_section_paired">Paired PC</string>
+    <string name="sxmic_paired_address">PC: %1$s</string>
+    <string name="sxmic_paired_fingerprint">Certificate: %1$s</string>
+    <string name="sxmic_paired_fingerprint_hint">These characters should match the certificate shown on the PC’s Embed page.</string>
+    <string name="sxmic_paired_device_name">This phone: %1$s</string>
+    <string name="sxmic_status_checking">Checking…</string>
+    <string name="sxmic_status_connected">Connected</string>
+    <string name="sxmic_status_not_reachable">Not reachable</string>
+    <string name="sxmic_status_permission">Local network permission needed.</string>
+    <string name="sxmic_last_contact">Last contact: %1$s</string>
+    <string name="sxmic_action_pair_again">Pair again</string>
+    <string name="sxmic_action_unpair">Unpair</string>
+    <string name="sxmic_unpair_title">Unpair this PC?</string>
+    <string name="sxmic_unpair_message">synthX forgets this PC and its key. The PC keeps listing this phone until you remove it there.</string>
+    <string name="sxmic_unpaired_message">Unpaired. Remove this phone on the PC too.</string>
+    <string name="sxmic_unpaired_on_pc">This phone was unpaired on the PC.</string>
+
+    <!-- Local network permission (Android 17 and later) -->
+    <string name="sxmic_permission_title">Allow local network access?</string>
+    <string name="sxmic_permission_message">synthX talks to sXmic on your PC over your local network, and Android asks you to allow that. synthX connects only to the PC address you type here.</string>
+    <string name="sxmic_permission_not_now">Not now</string>
+    <string name="sxmic_permission_denied">synthX can’t reach your PC without the local network permission. Allow it in the app settings.</string>
+    <string name="sxmic_open_app_settings">Open app settings</string>
+
+    <!-- Errors: fixed texts; the PC’s own message is never shown -->
+    <string name="sxmic_error_address">Enter the PC’s address as sXmic shows it, for example 192.168.1.20:8713.</string>
+    <string name="sxmic_error_code">Enter the 8-character code sXmic shows next to the address.</string>
+    <string name="sxmic_error_code_used">This code has expired or was used. Show a new code on the PC.</string>
+    <string name="sxmic_error_unreachable">Can’t reach sXmic. Check the address, start the phone sync service on the PC, and allow its port through the PC’s firewall.</string>
+    <string name="sxmic_error_identity_changed">This PC’s identity has changed. If you reset sync on the PC, pair again. Otherwise someone else may be answering on this network.</string>
+    <string name="sxmic_error_identity_changed_during_pairing">The PC’s identity changed during pairing, so nothing was sent. Show a new code on the PC and try again.</string>
+    <string name="sxmic_error_confirmation">The PC could not be confirmed, so nothing was saved. Show a new code on the PC and try again.</string>
+    <string name="sxmic_error_tls">The PC did not offer a secure connection this app accepts. Update sXmic.</string>
+    <string name="sxmic_error_malformed">The PC sent an answer this app does not understand. Update sXmic or synthX.</string>
+    <string name="sxmic_error_forbidden_source">The PC accepts phones only from its local network.</string>
+    <string name="sxmic_error_too_many_devices">10 devices are already paired with this PC. Remove one on the PC first.</string>
+    <string name="sxmic_error_rate_limited">The PC is busy. Try again in a moment.</string>
+    <string name="sxmic_error_request_timeout">The request took too long. Try again.</string>
+    <string name="sxmic_error_busy">The PC’s sync service is busy or stopping. Try again, or start it again on the PC.</string>
+    <string name="sxmic_error_storage_full">The PC’s disk is full.</string>
+    <string name="sxmic_error_internal">sXmic hit an error. Try again.</string>
+    <string name="sxmic_error_incompatible">sXmic and synthX don’t understand each other. Update sXmic or synthX.</string>
+    <string name="sxmic_error_unknown">The PC refused the request. Try again.</string>
+    <string name="sxmic_error_save">Couldn’t save the pairing on this phone. Remove the new entry on the PC, then pair again.</string>
+</resources>

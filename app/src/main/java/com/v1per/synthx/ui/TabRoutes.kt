@@ -99,6 +99,9 @@ internal fun NavGraphBuilder.tabRoutes(
                 onBackupsAndRestoreClick = {
                     navController.navigate(Screen.BackupsAndRestore.route)
                 },
+                onSxmicClick = {
+                    navController.navigate(Screen.Sxmic.route)
+                },
                 onDeveloperSettingsClick = {
                     navController.navigate(Screen.DeveloperSettings.route)
                 },

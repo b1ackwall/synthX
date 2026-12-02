@@ -1,0 +1,635 @@
+{
+  "about": "Test vectors for webapp/protocol/PROTOCOL.md. All data is invented. Checked by tests/test_sync_protocol.py against the repo's song hash (scripts/verify_library.py).",
+  "song_id": {
+    "definition": "PROTOCOL.md, 'Song IDs': SHA-256 over the first min(C, S) bytes, then the C bytes at offset S - C only if S > 2C, then S as an 8-byte big-endian signed integer; C = 65536; S = 0 has no ID (null)",
+    "pattern": "byte i (0-based) = (seed + 31 * i + 7 * (i >> 8)) mod 256, in integer arithmetic",
+    "vectors": [
+      {
+        "name": "empty",
+        "note": "size 0: no song ID",
+        "size": 0,
+        "hex": "",
+        "content_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "song_id": null
+      },
+      {
+        "name": "one_byte",
+        "note": "1 byte, shorter than the chunk",
+        "size": 1,
+        "hex": "00",
+        "content_sha256": "6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d",
+        "song_id": "2ae1c19c0cbd378e46c927a9f3611923ec07cc1ae357502a09536d455275cf21"
+      },
+      {
+        "name": "short_text",
+        "note": "3 bytes (ASCII 'abc'), shorter than the chunk",
+        "size": 3,
+        "hex": "616263",
+        "content_sha256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+        "song_id": "b74ffbd3cb2a7ef1b7af06ef43ff7400fea78948dd7d10e226fbd1f4bb0737db"
+      },
+      {
+        "name": "short",
+        "note": "1000 bytes, shorter than the chunk",
+        "size": 1000,
+        "generator": {
+          "rule": "pattern",
+          "seed": 1
+        },
+        "content_sha256": "6c6dd03c1d3e6ce54d9f83799b469ca4a01ddcf1754dc4aef6a352524f279354",
+        "song_id": "0a11e7ddcd7d2df6de501a14612716e44003b9beb2d3fc8f3842e1ba8805ab6e"
+      },
+      {
+        "name": "chunk_minus_one",
+        "note": "C - 1 bytes",
+        "size": 65535,
+        "generator": {
+          "rule": "pattern",
+          "seed": 2
+        },
+        "content_sha256": "b1be9c94579f000264d3d154593e49ab8911d6b9d47c33196b973c067e152bfb",
+        "song_id": "94ad0f0f5546901cd5d174157e09f58acd5edcac13e843b459c9f00b62c96cc0"
+      },
+      {
+        "name": "chunk",
+        "note": "exactly C bytes",
+        "size": 65536,
+        "generator": {
+          "rule": "pattern",
+          "seed": 3
+        },
+        "content_sha256": "e5de8ef3b747321c49aed5c2eea58315d7ceb5ff7cc045ce6b6438e6ed059668",
+        "song_id": "17557f1f372bf8748a91727b723582f5050dd2206ab5d49c951befa73edd10bd"
+      },
+      {
+        "name": "chunk_plus_one",
+        "note": "C + 1 bytes: the head is still C bytes, no tail",
+        "size": 65537,
+        "generator": {
+          "rule": "pattern",
+          "seed": 4
+        },
+        "content_sha256": "8e7e4495337d070f870b6c39224165c1e6a9973dfb861d02974f7334fd9b7284",
+        "song_id": "8479818c79eeeb48f077bfed29c43ae48ddcdfeb20564c34db1ece2366fcb8ea"
+      },
+      {
+        "name": "between",
+        "note": "between C and 2C (100000 bytes): no tail",
+        "size": 100000,
+        "generator": {
+          "rule": "pattern",
+          "seed": 5
+        },
+        "content_sha256": "a6acf2d86fe98fafd30b05eee5eb3d21d1339cf8195afaa83f7a9e1d2ba1de3e",
+        "song_id": "8aac8d00ad64f20b3aa91570d03e1ff65f97cf44588c0a0dae886624a66ab057"
+      },
+      {
+        "name": "two_chunks",
+        "note": "exactly 2C: no tail (the tail needs size > 2C)",
+        "size": 131072,
+        "generator": {
+          "rule": "pattern",
+          "seed": 6
+        },
+        "content_sha256": "b2801da7ae91f9ccb584dbca30816d1f663ff45efcc2a8c967d37b68c6b94ec0",
+        "song_id": "fce49742ea7d5fc1a06b9b2b9e7e7c8d17338a7ee3475f3167f9870cb7752fb1"
+      },
+      {
+        "name": "two_chunks_plus_one",
+        "note": "2C + 1: head and tail; byte C is in neither",
+        "size": 131073,
+        "generator": {
+          "rule": "pattern",
+          "seed": 7
+        },
+        "content_sha256": "481c91c2e7af16b366103b701f3467ed3f550af37a40ba776f2481e7172bd408",
+        "song_id": "0db673145cfccbc3a199a57501325f76b1d7f9cbd85cdf5fe1fc650bda7e5ed5"
+      },
+      {
+        "name": "large",
+        "note": "300000 bytes: head and tail",
+        "size": 300000,
+        "generator": {
+          "rule": "pattern",
+          "seed": 8
+        },
+        "content_sha256": "3f0c1bca301271b573a0a1e5512fc5f6a8356da5cc7a8631b79446c841d34c6b",
+        "song_id": "dbe6c9a6e4e84ffdda1fa6c965eddec882db882eeef7b344319e95d94c3c5dbb"
+      }
+    ]
+  },
+  "vector_payloads": [
+    {
+      "name": "three_songs_float32",
+      "hex": "53584d494356454301000101040000000300000017004f70656e4d75512f4d75512d4d754c616e2d6c6172676528003265303163373936623731646361373162343532353133383463303463643762323337633930323014006578616d706c652d6d6574686f643b64696d3d340a11e7ddcd7d2df6de501a14612716e44003b9beb2d3fc8f3842e1ba8805ab6e0db673145cfccbc3a199a57501325f76b1d7f9cbd85cdf5fe1fc650bda7e5ed5dbe6c9a6e4e84ffdda1fa6c965eddec882db882eeef7b344319e95d94c3c5dbb0000003f0000003f0000003f0000003f0000803f0000000000000000000000000000000000000000000080bf00000000467249d127da99e1399dffff0a8166f326c84acb211f0cefe834a81dd13106e6",
+      "checksum_sha256": "467249d127da99e1399dffff0a8166f326c84acb211f0cefe834a81dd13106e6",
+      "length": 285,
+      "decoded": {
+        "format_version": 1,
+        "element_type": 1,
+        "flags": 1,
+        "unit_length": true,
+        "centered": false,
+        "dim": 4,
+        "count": 3,
+        "model_id": "OpenMuQ/MuQ-MuLan-large",
+        "model_revision": "2e01c796b71dca71b45251384c04cd7b237c9020",
+        "method": "example-method;dim=4",
+        "ids": [
+          "0a11e7ddcd7d2df6de501a14612716e44003b9beb2d3fc8f3842e1ba8805ab6e",
+          "0db673145cfccbc3a199a57501325f76b1d7f9cbd85cdf5fe1fc650bda7e5ed5",
+          "dbe6c9a6e4e84ffdda1fa6c965eddec882db882eeef7b344319e95d94c3c5dbb"
+        ],
+        "rows": [
+          [
+            0.5,
+            0.5,
+            0.5,
+            0.5
+          ],
+          [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            -1.0,
+            0.0
+          ]
+        ]
+      }
+    },
+    {
+      "name": "two_songs_float64",
+      "hex": "53584d494356454301000201040000000200000017004f70656e4d75512f4d75512d4d754c616e2d6c6172676528003265303163373936623731646361373162343532353133383463303463643762323337633930323014006578616d706c652d6d6574686f643b64696d3d340a11e7ddcd7d2df6de501a14612716e44003b9beb2d3fc8f3842e1ba8805ab6e17557f1f372bf8748a91727b723582f5050dd2206ab5d49c951befa73edd10bd333333333333e33f9a9999999999e93f00000000000000000000000000000000000000000000000000000000000000009a9999999999e93f333333333333e3bf2a03190b85c2435b467399a6b92022805313acfae92f5a6e8b120a521a7067db",
+      "checksum_sha256": "2a03190b85c2435b467399a6b92022805313acfae92f5a6e8b120a521a7067db",
+      "length": 269,
+      "decoded": {
+        "format_version": 1,
+        "element_type": 2,
+        "flags": 1,
+        "unit_length": true,
+        "centered": false,
+        "dim": 4,
+        "count": 2,
+        "model_id": "OpenMuQ/MuQ-MuLan-large",
+        "model_revision": "2e01c796b71dca71b45251384c04cd7b237c9020",
+        "method": "example-method;dim=4",
+        "ids": [
+          "0a11e7ddcd7d2df6de501a14612716e44003b9beb2d3fc8f3842e1ba8805ab6e",
+          "17557f1f372bf8748a91727b723582f5050dd2206ab5d49c951befa73edd10bd"
+        ],
+        "rows": [
+          [
+            0.6,
+            0.8,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.8,
+            -0.6
+          ]
+        ]
+      }
+    }
+  ],
+  "qr": {
+    "pair": "sxmic://pair?v=1&i=WhfA_-4LXlUQ&s=DkNYtH1XCl3B4IaXcj0_1g&f=PjWuf4IC1Hbrq-IyIINoxmp__Q1aiIC8find0qy_A6Q&p=8713&a=192.168.50.20&a=10.20.30.40",
+    "locate": "sxmic://locate?v=1&f=PjWuf4IC1Hbrq-IyIINoxmp__Q1aiIC8find0qy_A6Q&p=8713&a=192.168.50.20&a=10.20.30.40",
+    "note": "invented values from \"pairing\"; 192.168.50.20 and 10.20.30.40 are invented private addresses (the phone rejects any other kind)"
+  },
+  "pairing": {
+    "note": "invented values; PROTOCOL.md sections 4 and 5. Each line of a proof or confirm message is joined with \\n (LF), ASCII, no trailing newline",
+    "session_id": "WhfA_-4LXlUQ",
+    "secret": "DkNYtH1XCl3B4IaXcj0_1g",
+    "code": {
+      "display": "7KQM-4ZPX",
+      "normalised": "7KQM4ZPX",
+      "typed_forms": [
+        "7KQM-4ZPX",
+        "7kqm-4zpx",
+        "7KQM4ZPX",
+        " 7kqm 4zpx ",
+        "7Kqm-4zPx"
+      ],
+      "rejected_forms": [
+        "7KQM-4ZP",
+        "7KQM-4ZPXA",
+        "7KQM-4ZP0",
+        "7KQM-4ZPO",
+        "1KQM-4ZPX",
+        "IKQM-4ZPX",
+        "LKQM-4ZPX",
+        ""
+      ],
+      "kdf": "PBKDF2-HMAC-SHA256, 600000 iterations, 32 bytes, password = the normalised code (ASCII), salt = \"SXMIC-PAIR-CODE-1\\n\" + session_id (ASCII)",
+      "key_hex": "22da23bb83da9394818e94b825d063db5d38420d77a266ca8feaa69aa279f297"
+    },
+    "nonce": "nQPywatrIsZH4OY4x2SriQ",
+    "fingerprint": "PjWuf4IC1Hbrq-IyIINoxmp__Q1aiIC8find0qy_A6Q",
+    "device_id": "d_6yuQMIee0j9E",
+    "proof_message_code": "SXMIC-PAIR-PROOF-1\ncode\nWhfA_-4LXlUQ\nnQPywatrIsZH4OY4x2SriQ\nPjWuf4IC1Hbrq-IyIINoxmp__Q1aiIC8find0qy_A6Q",
+    "confirm_message_code": "SXMIC-PAIR-CONFIRM-1\ncode\nWhfA_-4LXlUQ\nnQPywatrIsZH4OY4x2SriQ\nPjWuf4IC1Hbrq-IyIINoxmp__Q1aiIC8find0qy_A6Q\nd_6yuQMIee0j9E",
+    "routes": {
+      "qr": {
+        "key_hex": "0e4358b47d570a5dc1e08697723d3fd6",
+        "proof": "mS2tf-a1JJXD4aPre63lczJWDlvoFPVdpnDb5o_kk3M",
+        "confirm": "oFYEObl2KBywpYLRc4Y-HGRW0Qi8cIT1ilCh6EYtTLU"
+      },
+      "code": {
+        "key_hex": "22da23bb83da9394818e94b825d063db5d38420d77a266ca8feaa69aa279f297",
+        "proof": "iY7168JUhEZ3-tzrY2lixZhAGIK8qfJZ8aIvNH83m6Y",
+        "confirm": "8SacIOXO1Yl_ipy_UGjP5T6hQx6jAmyJCB_l54S_ErI"
+      }
+    },
+    "mitm": {
+      "note": "the proof a phone sends when a man-in-the-middle with another certificate answers: the PC computes the proof with its own fingerprint, gets routes.code.proof, and refuses this one",
+      "fingerprint_seen": "l_zxRXvaffg-3e8eFIuTpiRY6ttYH2Sib3G5r55L0hs",
+      "proof_code_route": "mCjX0joLQKcjgvBEJYKb6TZbN1mNb317vBcbZxvgJtg"
+    },
+    "device_key": "FH80gxmOjqV-XKYIOMt3DefZUd_ZveZzRFcxfZhEhNk",
+    "device_key_sha256": "7b2093d0ec2471afefad3f7fd815ce11d096c0b25c88f1d04f65885306ffe27a"
+  },
+  "auth": {
+    "note": "every request except GET and POST /sync/v1/pair carries the device key as a bearer token; the PC stores only its SHA-256",
+    "header": "Bearer FH80gxmOjqV-XKYIOMt3DefZUd_ZveZzRFcxfZhEhNk"
+  },
+  "examples": [
+    {
+      "name": "versions",
+      "request": {
+        "method": "GET",
+        "target": "/sync/versions",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "versions": [
+            1
+          ]
+        }
+      },
+      "note": "planned: not served yet"
+    },
+    {
+      "name": "pair_session",
+      "request": {
+        "method": "GET",
+        "target": "/sync/v1/pair",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "session": "WhfA_-4LXlUQ"
+        }
+      }
+    },
+    {
+      "name": "pair",
+      "request": {
+        "method": "POST",
+        "target": "/sync/v1/pair",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body_text": "{\"session\":\"WhfA_-4LXlUQ\",\"route\":\"code\",\"nonce\":\"nQPywatrIsZH4OY4x2SriQ\",\"proof\":\"iY7168JUhEZ3-tzrY2lixZhAGIK8qfJZ8aIvNH83m6Y\",\"name\":\"Example phone\",\"build\":\"debug\"}"
+      },
+      "response": {
+        "status": 201,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "device_id": "d_6yuQMIee0j9E",
+          "device_key": "FH80gxmOjqV-XKYIOMt3DefZUd_ZveZzRFcxfZhEhNk",
+          "confirm": "8SacIOXO1Yl_ipy_UGjP5T6hQx6jAmyJCB_l54S_ErI",
+          "heartbeat_s": 10
+        }
+      }
+    },
+    {
+      "name": "pair_wrong_proof",
+      "request": "POST /sync/v1/pair with a proof that does not match (also a man-in-the-middle's)",
+      "response": {
+        "status": 403,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "error": {
+            "code": "pairing_invalid",
+            "message": "the pairing proof does not match",
+            "retryable": false
+          }
+        }
+      }
+    },
+    {
+      "name": "ping",
+      "request": {
+        "method": "POST",
+        "target": "/sync/v1/ping",
+        "headers": {
+          "Authorization": "Bearer FH80gxmOjqV-XKYIOMt3DefZUd_ZveZzRFcxfZhEhNk"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "device_id": "d_6yuQMIee0j9E",
+          "server_time": 1767225600,
+          "heartbeat_s": 10
+        }
+      }
+    },
+    {
+      "name": "ping_unknown_key",
+      "request": "POST /sync/v1/ping with a removed or unknown device key",
+      "response": {
+        "status": 401,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "error": {
+            "code": "unauthenticated",
+            "message": "unknown or removed device key",
+            "retryable": false
+          }
+        }
+      }
+    },
+    {
+      "name": "capabilities",
+      "request": {
+        "method": "GET",
+        "target": "/sync/v1/capabilities",
+        "headers": {
+          "Authorization": "Bearer FH80gxmOjqV-XKYIOMt3DefZUd_ZveZzRFcxfZhEhNk"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "protocol_version": 1,
+          "server_time": 1767225600,
+          "model": {
+            "id": "OpenMuQ/MuQ-MuLan-large",
+            "revision": "2e01c796b71dca71b45251384c04cd7b237c9020",
+            "method": "layer=10;pooling=mean_std;window_s=10;hop_s=5;sample_rate=24000",
+            "dim": 2048,
+            "unit_length": true,
+            "centered": false
+          },
+          "vector_element_types": [
+            "float32"
+          ],
+          "audio_formats": [
+            "aif",
+            "aiff",
+            "flac",
+            "mp3",
+            "oga",
+            "ogg",
+            "opus",
+            "wav"
+          ],
+          "limits": {
+            "manifest_max_ids": 2000,
+            "vectors_max_ids": 256,
+            "upload_max_bytes": 1073741824,
+            "uploads_per_client": 1,
+            "json_body_max_bytes": 1048576
+          },
+          "idle_shutdown_s": 900
+        }
+      },
+      "note": "planned: not served yet"
+    },
+    {
+      "name": "manifest",
+      "request": {
+        "method": "POST",
+        "target": "/sync/v1/manifest",
+        "headers": {
+          "Authorization": "Bearer FH80gxmOjqV-XKYIOMt3DefZUd_ZveZzRFcxfZhEhNk",
+          "Content-Type": "application/json"
+        },
+        "body_text": "{\"ids\":[\"0a11e7ddcd7d2df6de501a14612716e44003b9beb2d3fc8f3842e1ba8805ab6e\",\"dbe6c9a6e4e84ffdda1fa6c965eddec882db882eeef7b344319e95d94c3c5dbb\",\"0db673145cfccbc3a199a57501325f76b1d7f9cbd85cdf5fe1fc650bda7e5ed5\",\"17557f1f372bf8748a91727b723582f5050dd2206ab5d49c951befa73edd10bd\",\"2ae1c19c0cbd378e46c927a9f3611923ec07cc1ae357502a09536d455275cf21\"]}"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "items": [
+            {
+              "id": "0a11e7ddcd7d2df6de501a14612716e44003b9beb2d3fc8f3842e1ba8805ab6e",
+              "status": "ready"
+            },
+            {
+              "id": "dbe6c9a6e4e84ffdda1fa6c965eddec882db882eeef7b344319e95d94c3c5dbb",
+              "status": "needs_audio"
+            },
+            {
+              "id": "0db673145cfccbc3a199a57501325f76b1d7f9cbd85cdf5fe1fc650bda7e5ed5",
+              "status": "queued",
+              "position": 3
+            },
+            {
+              "id": "17557f1f372bf8748a91727b723582f5050dd2206ab5d49c951befa73edd10bd",
+              "status": "failed",
+              "reason": "model_error"
+            },
+            {
+              "id": "2ae1c19c0cbd378e46c927a9f3611923ec07cc1ae357502a09536d455275cf21",
+              "status": "unsupported",
+              "reason": "too_short"
+            }
+          ]
+        }
+      },
+      "note": "planned: not served yet"
+    },
+    {
+      "name": "upload",
+      "request": {
+        "method": "PUT",
+        "target": "/sync/v1/audio/dbe6c9a6e4e84ffdda1fa6c965eddec882db882eeef7b344319e95d94c3c5dbb?format=flac",
+        "headers": {
+          "Authorization": "Bearer FH80gxmOjqV-XKYIOMt3DefZUd_ZveZzRFcxfZhEhNk",
+          "Content-Type": "application/octet-stream",
+          "Content-Length": "300000",
+          "X-Sxmic-Content-SHA256": "3f0c1bca301271b573a0a1e5512fc5f6a8356da5cc7a8631b79446c841d34c6b"
+        }
+      },
+      "request_note": "the body is the song file itself: here the bytes of the song_id vector 'large', whose song ID is the one in the path and whose SHA-256 is X-Sxmic-Content-SHA256",
+      "response": {
+        "status": 202,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "id": "dbe6c9a6e4e84ffdda1fa6c965eddec882db882eeef7b344319e95d94c3c5dbb",
+          "status": "queued",
+          "position": 4
+        }
+      },
+      "note": "planned: not served yet"
+    },
+    {
+      "name": "upload_already_have",
+      "request": {
+        "method": "PUT",
+        "target": "/sync/v1/audio/0a11e7ddcd7d2df6de501a14612716e44003b9beb2d3fc8f3842e1ba8805ab6e?format=flac",
+        "headers": {
+          "Authorization": "Bearer FH80gxmOjqV-XKYIOMt3DefZUd_ZveZzRFcxfZhEhNk",
+          "Content-Type": "application/octet-stream",
+          "Content-Length": "300000",
+          "X-Sxmic-Content-SHA256": "3f0c1bca301271b573a0a1e5512fc5f6a8356da5cc7a8631b79446c841d34c6b"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "id": "0a11e7ddcd7d2df6de501a14612716e44003b9beb2d3fc8f3842e1ba8805ab6e",
+          "status": "ready"
+        },
+        "note": "answered before the body is read; the connection is then closed"
+      },
+      "note": "planned: not served yet"
+    },
+    {
+      "name": "upload_id_mismatch",
+      "request": "as in upload",
+      "response": {
+        "status": 422,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "error": {
+            "code": "id_mismatch",
+            "retryable": false,
+            "message": "the received file's song ID is not the one in the path"
+          }
+        }
+      }
+    },
+    {
+      "name": "vectors",
+      "request": {
+        "method": "POST",
+        "target": "/sync/v1/vectors",
+        "headers": {
+          "Authorization": "Bearer FH80gxmOjqV-XKYIOMt3DefZUd_ZveZzRFcxfZhEhNk",
+          "Content-Type": "application/json"
+        },
+        "body_text": "{\"ids\":[\"0a11e7ddcd7d2df6de501a14612716e44003b9beb2d3fc8f3842e1ba8805ab6e\",\"dbe6c9a6e4e84ffdda1fa6c965eddec882db882eeef7b344319e95d94c3c5dbb\",\"0db673145cfccbc3a199a57501325f76b1d7f9cbd85cdf5fe1fc650bda7e5ed5\",\"2ae1c19c0cbd378e46c927a9f3611923ec07cc1ae357502a09536d455275cf21\"],\"element_type\":\"float32\"}"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "payload": "U1hNSUNWRUMBAAEBBAAAAAMAAAAXAE9wZW5NdVEvTXVRLU11TGFuLWxhcmdlKAAyZTAxYzc5NmI3MWRjYTcxYjQ1MjUxMzg0YzA0Y2Q3YjIzN2M5MDIwFABleGFtcGxlLW1ldGhvZDtkaW09NAoR593NfS323lAaFGEnFuRAA7m+stP8jzhC4bqIBatuDbZzFFz8y8OhmaV1ATJfdrHX+cvYXN9f4fxlC9p+XtXb5smm5OhP/dofpsll7d7IgtuILu73s0QxnpXZTDxduwAAAD8AAAA/AAAAPwAAAD8AAIA/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAIC/AAAAAEZySdEn2pnhOZ3//wqBZvMmyErLIR8M7+g0qB3RMQbm",
+          "not_ready": [
+            {
+              "id": "2ae1c19c0cbd378e46c927a9f3611923ec07cc1ae357502a09536d455275cf21",
+              "status": "unsupported",
+              "reason": "too_short"
+            }
+          ]
+        },
+        "note": "payload: the three_songs_float32 example payload in standard base64, standing in for a real one (dim 2048, the method of the capabilities, only the ready IDs)"
+      },
+      "note": "planned: not served yet"
+    },
+    {
+      "name": "status",
+      "request": {
+        "method": "GET",
+        "target": "/sync/v1/status",
+        "headers": {
+          "Authorization": "Bearer FH80gxmOjqV-XKYIOMt3DefZUd_ZveZzRFcxfZhEhNk"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "queued": 2,
+          "running": 1,
+          "failed": 1,
+          "ready_uncollected": 5,
+          "seconds_per_song": 11.4,
+          "eta_seconds": 34,
+          "embedding": "running"
+        }
+      },
+      "note": "planned: not served yet"
+    },
+    {
+      "name": "unpair",
+      "request": {
+        "method": "DELETE",
+        "target": "/sync/v1/client",
+        "headers": {
+          "Authorization": "Bearer FH80gxmOjqV-XKYIOMt3DefZUd_ZveZzRFcxfZhEhNk"
+        }
+      },
+      "response": {
+        "status": 204
+      },
+      "note": "planned: not served yet"
+    },
+    {
+      "name": "error_rate_limited",
+      "request": "any",
+      "response": {
+        "status": 429,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "error": {
+            "code": "rate_limited",
+            "retryable": true,
+            "retry_after_s": 12,
+            "message": "too many requests"
+          }
+        }
+      }
+    }
+  ]
+}

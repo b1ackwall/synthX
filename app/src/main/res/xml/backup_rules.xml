@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
     <exclude domain="sharedpref" path="synthx_prefs.xml" />
+    <!-- The sXmic pairing (FileSxmicPairingStore): noBackupFilesDir is never backed up; named here as well. -->
+    <exclude domain="root" path="no_backup/sxmic_pairing.json" />
 </full-backup-content>
