@@ -46,10 +46,13 @@ Pro and it is missing, STOP and report; do not fall back to the emulator.
   songs (about 52 GB) under /sdcard/Music/Library.
   1. Before using it, `adb devices -l` must show `emulator-5554` as `device`, and
      `adb -s emulator-5554 shell dumpsys SurfaceFlinger | grep -i GLES` must name the discrete
-     GPU, not Intel, Mesa or SwiftShader. On a laptop with a discrete GPU, start the
-     emulator through `prime-run`; without it the suite is very slow and timing tests fail falsely.
+     GPU, not Intel, Mesa or SwiftShader. On a laptop with a discrete GPU, start it on that GPU;
+     without it the suite is very slow and timing tests fail falsely.
   2. Start it only when none is running: detached, with the host GPU. Leave it running. Never
-     start a second instance.
+     start a second instance. `prime-run` is not installed on this machine; the working start command:
+         __NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia __VK_LAYER_NV_optimus=NVIDIA_only setsid nohup ~/Android/Sdk/emulator/emulator -avd Pixel_9a -gpu host -no-snapshot-load &
+     The emulator can crash in the NVIDIA GL driver (`libnvidia-glcore`, gfxstream) during long
+     suites; a class that failed in the crash passes when rerun in a fresh process.
   3. Never use `-wipe-data`, never wipe or reset it, never write to /sdcard and never touch
      /sdcard/Music/Library. No `pm clear` or uninstall of any package other than
      `com.v1per.synthx.debug`.
@@ -94,7 +97,8 @@ Packages under app/src/main/java/com/v1per/synthx/:
 - data/playlistart/ - generated playlist cover art support (hue selection, palette helpers, backfill for playlists that predate the art columns). The drawing itself lives in ui/components/PlaylistArt*.kt
 - data/repository/ - domain models, SongRepository/SongRepositoryImpl (override bodies in SongRepositoryImpl*.kt siblings), and the admission wrappers RepositoryDbOperation/RepositoryDbFlow (see Architecture - do not bypass these)
 - data/scanner/ - FolderScanner (scan body in FolderScannerScan.kt), scan workers, HashUtils (SHA-256 fingerprinting)
-- data/sxmic/ - pairing with the sXmic PC app (its protocol: sXmic repo, webapp/protocol/PROTOCOL.md): SxmicProtocol (pure JVM: code normalisation, PBKDF2 key, proof and confirm), SxmicHttpClient over HttpsURLConnection with SxmicTls (TLS 1.3 only, trust and hostname checks by the pinned SHA-256 of the whole certificate), SxmicPairingService, FileSxmicPairingStore (one JSON file in noBackupFilesDir, device key wrapped by KeystoreSecretWrapper). Outside Room, the backups and restore admission. Nothing in data/sxmic or ui/screens/sxmic may log or print (SxmicSourceRulesTest)
+- data/sxmic/ - pairing and sync with the sXmic PC app (its protocol: sXmic repo, webapp/protocol/PROTOCOL.md): SxmicProtocol (pure JVM: code normalisation, PBKDF2 key, proof and confirm), SxmicHttpClient over HttpsURLConnection with SxmicTls (TLS 1.3 only, trust and hostname checks by the pinned SHA-256 of the whole certificate), SxmicPairingService, FileSxmicPairingStore (sxmic_pairing.json in noBackupFilesDir, device key wrapped by KeystoreSecretWrapper), the sync wire and client (SxmicSyncWire, SxmicSyncClient, SxmicVectorMessage, SxmicUpload, SxmicSongId, SxmicBackoff), and SxmicPermission (the local network permission check; it lives here, not in ui/screens/sxmic). The pairing file is outside Room, the backups and restore admission. Nothing in data/sxmic (sync/ included) or ui/screens/sxmic may log or print, and the sync notification, SxmicJobSection and SxmicSyncUiState show counts only, never a song title, artist, album, display name or path (both in SxmicSourceRulesTest)
+- data/sxmic/sync/ - the phone side of a sync: SxmicSession (the one heartbeat of the process and the shared sync state), SxmicJobRunner (drives an accepted job: uploads, vector pulls, acknowledgements, reconciliation), SxmicJobStore (sxmic_job.json in noBackupFilesDir: the open job, no per-song data; like sxmic_pairing.json it is also excluded by name from cloud backup and device transfer in backup_rules.xml and data_extraction_rules.xml; SxmicSourceRulesTest checks the job file's entries), SxmicLibraryManifest (the library check), SxmicSongFiles (song rows through RepositoryDbOperation and the repository, file access through the content resolver), SxmicSyncService (the foreground service) and SxmicSyncNotification, SxmicVectorDatabase and SxmicVectorStore (the received vectors, see Architecture)
 - navigation/ - Screen.kt (nav routes)
 - perf/ - perf trace section names and test tags shared by app code and benchmarks
 - playback/ - PlaybackEngine -> ExoPlayerEngine (split across ExoPlayerEngine*.kt siblings) -> PlaybackController -> PlaybackViewModel, SynthXPlaybackService, QueuePersistence
@@ -104,24 +108,30 @@ Packages under app/src/main/java/com/v1per/synthx/:
 - ui/components/ - shared composables (SongRow, TopBars, Wordmark, etc.)
 - ui/player/ - the live player UI (PlayerSheetSkeleton and its siblings), float-lerp based (hand-lerp pattern per namida/Tear Music reference), independent of the ReadinessCoverOverlay standard below - known, deliberate gap, not yet reconciled
 - ui/screens/ - one dir per screen, each with <Name>Screen.kt + <Name>ViewModel.kt
-  (ui/screens/sxmic/ is the sXmic page, routed by ui/SxmicRoutes.kt; its heartbeat runs only under repeatOnLifecycle(STARTED))
+  (ui/screens/sxmic/ is the sXmic page, routed by ui/SxmicRoutes.kt; the page holds SxmicSession's heartbeat only under repeatOnLifecycle(STARTED), and SxmicSyncService holds it while a job runs)
 - ui/theme/ - design tokens, one file per token family (Color.kt is the source of truth for colours)
 
 res/: drawable/, font/, mipmap-anydpi/, values/, xml/ - fully Compose, no layout/ XML.
 
 Single Activity (MainActivity). Foreground services in the app manifest: SynthXPlaybackService
 (mediaPlayback) and WorkManager's SystemForegroundService (dataSync), which the manifest
-re-declares to add the missing type. Versions centralized in gradle/libs.versions.toml.
+re-declares to add the missing type. A third, SxmicSyncService (data/sxmic/sync, dataSync), is
+declared only in app/src/debug/AndroidManifest.xml for now. Unlike the WorkManager workers it is our
+own Service: started only from the visible sXmic page, START_NOT_STICKY (after a crash or reboot the
+page offers to resume, never Android), and onTimeout pauses the job with `fgs_timeout` and stops.
+Versions centralized in gradle/libs.versions.toml.
 
 Network: only debug builds hold INTERNET and ACCESS_LOCAL_NETWORK, in app/src/debug/AndroidManifest.xml, for
 the sXmic page; release and benchmark have no network permission. The Settings row is gated on BuildConfig.DEBUG
 like Developer Settings. To ship the feature, move both permissions to src/main/AndroidManifest.xml, drop the gate
-in SettingsScreen.kt, and update SxmicSourceRulesTest, which enforces the debug-only state. ACCESS_LOCAL_NETWORK is
+in SettingsScreen.kt, move the SxmicSyncService declaration to src/main/AndroidManifest.xml, and update
+SxmicSourceRulesTest in the same change: it enforces the debug-only state (onlyTheDebugManifestHoldsTheNetworkPermissions,
+theSettingsEntryIsDebugOnly, theTransferServiceIsDeclaredInTheDebugManifestOnly). ACCESS_LOCAL_NETWORK is
 a runtime permission on Android 17 (API 37) and later only (SxmicPermissionCheck); a denial shows up as a connection
-timeout, so the page checks it before every connection and asks with a rationale first. It adds no foreground
-service: the heartbeat runs only while the page is visible. There is no network
+timeout, so the page and SxmicSyncService check it before connecting and the page asks with a rationale first. The
+heartbeat runs while the page is visible and while SxmicSyncService runs a job, never otherwise. There is no network
 security config: cleartext is off by default at this target SDK, and the sXmic pin is a whole-certificate hash that
-the config cannot express. The local wire test against a running sXmic (SxmicWireCompatibilityTest) is skipped
+the config cannot express. The local wire tests against a running sXmic (SxmicWireCompatibilityTest, SxmicWireSyncTest) are skipped
 unless SXMIC_WIRE_UI_PORT and SXMIC_WIRE_SYNC_PORT are set.
 
 ## Architecture (do not violate)
@@ -143,15 +153,15 @@ unless SXMIC_WIRE_UI_PORT and SXMIC_WIRE_SYNC_PORT are set.
   a nested `class Factory` (ViewModelProvider.Factory) or a companion `fun factory(...)`
   returning one (used where the route passes an id). Follow the shape of the neighbouring screen.
   There is intentionally no di/ package — do not add one unless explicitly instructed.
-- Room DB, version 18. Entities: songs (incl. album_art_full_uri, in_inbox), artists, albums,
+- Room DB (SynthXDatabase), version 18. Entities: songs (incl. album_art_full_uri, in_inbox), artists, albums,
   song_artists, playlist_groups, playlists (incl. art_hue, art_structure_seed), playlist_songs,
   queue_items, queue_baseline_items, pending_cleanups,
   playback_cursor (single-row resume cursor + shuffle/repeat mode, see PlaybackCursorEntity).
 - ALL_MIGRATIONS in SynthXDatabase.kt is the single canonical migration chain — both the
   normal Room builder and createStandalone() (used for offline restore-candidate validation)
-  must reference this same shared list. Never give createStandalone() or any other builder
-  its own independent migration list — this has caused a real production bug before.
-- Backup/restore admission model: all DB access that can overlap a restore must go through
+  must reference this same shared list. Never give createStandalone() or any other SynthXDatabase
+  builder its own independent migration list — this has caused a real production bug before.
+- Backup/restore admission model: all SynthXDatabase access that can overlap a restore must go through
   RestoreCoordinator admission (withDbOperation, acquireOperation, acquireReactiveOperation).
   Use the named entry points: DatabaseStartupGate (data/backup, startup/open gating),
   RepositoryDbOperation.run (data/repository, finite writes/mutations), or
@@ -164,9 +174,21 @@ unless SXMIC_WIRE_UI_PORT and SXMIC_WIRE_SYNC_PORT are set.
   restore. The only legitimate bypasses are restore's own internal machinery
   (getInstanceForRestore, createStandalone, RestoreTransaction) operating under
   RestoreCoordinator.exclusive — never bypass these gates for ordinary
-  application/repository/scanner/worker code.
+  application/repository/scanner/worker code. The one exception is the separate
+  SxmicVectorDatabase (below), which a restore never reads or replaces; it covers only that
+  database's own DAO. Any SynthXDatabase read the sync makes (song rows, file paths) still goes
+  through RepositoryDbOperation or the repository.
+- SxmicVectorDatabase (data/sxmic/sync, file sxmic_vectors.db) is a second Room database holding
+  the vectors received from sXmic, one row per song ID with its vector version. It is deliberately
+  outside RestoreCoordinator admission and outside BackupSchemaContracts, ALL_MIGRATIONS and the
+  version-bump checklist below: it has its own version (1), its own migration list
+  (SxmicVectorDatabase.MIGRATIONS) and its own exported schema under
+  app/schemas/com.v1per.synthx.data.sxmic.sync.SxmicVectorDatabase/. Why: vectors are derived
+  data keyed by content hash and the PC sends any missing one again, so synthX backups and restores
+  never touch the file and backups stay small. Vectors are kept when songs are deleted and when the
+  phone is unpaired.
 - BackupSchemaContracts (data/backup/BackupSchemaContract.kt) must have an entry for
-  every schema version — current database version must always resolve via
+  every SynthXDatabase schema version — current database version must always resolve via
   BackupSchemaContracts.current, or backup creation, safety snapshots, and restore
   validation all break. Bumping SynthXDatabase's version is a checklist, not a single
   edit — do all of the following in the same change:
@@ -218,7 +240,7 @@ unless SXMIC_WIRE_UI_PORT and SXMIC_WIRE_SYNC_PORT are set.
   `.value` (see the Eagerly copy of activeSongId in PlaybackViewModel).
 - Unit tests (app/src/test) must not reach `String.toUri()`: under core-ktx 1.19 it throws an NPE
   because `Uri.parse` returns null on the JVM stub (`isReturnDefaultValues`); the app is unaffected.
-  35 calls exist in app/src/main; `ScanDuplicateCopies.compare` is the likely first trap. Test those
+  40 calls exist in app/src/main; `ScanDuplicateCopies.compare` is the likely first trap. Test those
   paths as instrumented tests on a device or emulator, or pass the Uri-making code in as a parameter.
 - `UiState<T>.isReady()` (ui/common/UiState.kt) exists to gate destination-level readiness
   covers (ReadinessCoverOverlay): everything past the initial load, success or failure, is ready.
