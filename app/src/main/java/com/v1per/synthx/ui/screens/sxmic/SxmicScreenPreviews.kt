@@ -6,6 +6,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import com.v1per.synthx.R
+import com.v1per.synthx.data.sxmic.SxmicPauseReason
+import com.v1per.synthx.data.sxmic.SxmicRequestKind
+import com.v1per.synthx.data.sxmic.SxmicRequestState
+import com.v1per.synthx.data.sxmic.sync.SxmicLibraryCheckState
 import com.v1per.synthx.ui.theme.Background
 import com.v1per.synthx.ui.theme.SynthXTheme
 
@@ -16,7 +20,12 @@ private val PreviewPaired = SxmicPairedInfo(
 )
 
 @Composable
-private fun PreviewFrame(state: SxmicUiState, address: String = "", code: String = "") {
+private fun PreviewFrame(
+    state: SxmicUiState,
+    address: String = "",
+    code: String = "",
+    sync: SxmicSyncUiState = SxmicSyncUiState(),
+) {
     SynthXTheme {
         Surface(modifier = Modifier.fillMaxSize(), color = Background) {
             SxmicContent(
@@ -30,6 +39,18 @@ private fun PreviewFrame(state: SxmicUiState, address: String = "", code: String
                 onCancelPairAgain = {},
                 onUnpair = {},
                 onOpenAppSettings = {},
+                addressEdit = SxmicAddressEdit(
+                    open = state.addressEditOpen,
+                    value = PreviewPaired.address,
+                    verifying = state.addressVerifying,
+                    error = state.addressError,
+                    onOpen = {},
+                    onChange = {},
+                    onSave = {},
+                    onCancel = {},
+                ),
+                sync = sync,
+                syncActions = SxmicSyncActions(onStop = {}, onReopenResume = {}, onReopenPrompt = {}),
             )
         }
     }
@@ -79,4 +100,85 @@ private fun SxmicIdentityChangedPreview() {
 @Composable
 private fun SxmicPermissionDeniedPreview() {
     PreviewFrame(SxmicUiState(loading = false, permission = SxmicPermissionState.Denied))
+}
+
+private val PreviewConnected = SxmicUiState(
+    loading = false,
+    paired = PreviewPaired,
+    connection = SxmicConnection.Connected,
+)
+
+@Preview(name = "sXmic: change address", showBackground = true)
+@Composable
+private fun SxmicChangeAddressPreview() {
+    PreviewFrame(PreviewConnected.copy(addressEditOpen = true, addressError = R.string.sxmic_error_unreachable))
+}
+
+@Preview(name = "sXmic: transfer running", showBackground = true)
+@Composable
+private fun SxmicTransferRunningPreview() {
+    PreviewFrame(
+        PreviewConnected,
+        sync = SxmicSyncUiState(
+            job = SxmicJobView(
+                requestId = "r_preview00000",
+                kind = SxmicRequestKind.TRANSFER,
+                state = SxmicRequestState.IN_PROGRESS,
+                phase = "uploading",
+                songsDone = 412,
+                songsTotal = 1270,
+                bytesDone = 17_200_000_000,
+                bytesTotal = 52_000_000_000,
+                vectorsTotal = 1270,
+                running = true,
+            ),
+        ),
+    )
+}
+
+@Preview(name = "sXmic: paused, resume offered", showBackground = true)
+@Composable
+private fun SxmicTransferPausedPreview() {
+    PreviewFrame(
+        PreviewConnected,
+        sync = SxmicSyncUiState(
+            job = SxmicJobView(
+                requestId = "r_preview00000",
+                kind = SxmicRequestKind.TRANSFER,
+                state = SxmicRequestState.PAUSED,
+                reason = "fgs_timeout",
+                phase = "uploading",
+                songsDone = 900,
+                songsTotal = 1270,
+                bytesDone = 37_000_000_000,
+                bytesTotal = 52_000_000_000,
+            ),
+            resume = SxmicResumeOffer("r_preview00000", SxmicPauseReason.FGS_TIMEOUT, paused = true),
+        ),
+    )
+}
+
+@Preview(name = "sXmic: delivery failed", showBackground = true)
+@Composable
+private fun SxmicDeliveryFailedPreview() {
+    PreviewFrame(
+        PreviewConnected,
+        sync = SxmicSyncUiState(
+            job = SxmicJobView(
+                requestId = "r_preview00000",
+                kind = SxmicRequestKind.DELIVER,
+                state = SxmicRequestState.FAILED,
+                reason = "phone_storage_full",
+            ),
+        ),
+    )
+}
+
+@Preview(name = "sXmic: library check", showBackground = true)
+@Composable
+private fun SxmicLibraryCheckPreview() {
+    PreviewFrame(
+        PreviewConnected,
+        sync = SxmicSyncUiState(library = SxmicLibraryCheckState.Sending("r_preview00000", sent = 600, total = 1270)),
+    )
 }

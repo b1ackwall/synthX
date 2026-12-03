@@ -21,6 +21,10 @@ class SxmicPairing(
     val heartbeatSeconds: Int,
     val deviceKey: String,
 ) {
+    /** The same pairing at another address (the pin and the key stay). */
+    fun withEndpoint(endpoint: SxmicEndpoint): SxmicPairing =
+        SxmicPairing(deviceId, deviceName, fingerprint, endpoint, heartbeatSeconds, deviceKey)
+
     override fun toString(): String = "SxmicPairing(deviceId=${deviceId.take(LOGGABLE_ID_CHARS)}…)"
 }
 
@@ -41,6 +45,12 @@ interface SxmicPairingStore {
     fun load(): SxmicPairing?
 
     fun save(pairing: SxmicPairing)
+
+    /**
+     * Changes only the stored address of the pairing whose device ID is [deviceId], keeping the wrapped key as it
+     * is. False when no such pairing is stored.
+     */
+    fun updateEndpoint(deviceId: String, endpoint: SxmicEndpoint): Boolean
 
     /** Forgets the pairing: deletes the file and the wrapping key. */
     fun clear()
@@ -87,6 +97,25 @@ class FileSxmicPairingStore(private val directory: File, private val wrapper: Se
             heartbeatSeconds = pairing.heartbeatSeconds,
             wrappedDeviceKey = SxmicProtocol.b64url(wrapper.wrap(pairing.deviceKey.toByteArray(Charsets.US_ASCII))),
         )
+        write(record)
+    }
+
+    override fun updateEndpoint(deviceId: String, endpoint: SxmicEndpoint): Boolean {
+        val file = file
+        if (!file.isFile) return false
+        val record = try {
+            SxmicJson.decodeFromString(PairingFile.serializer(), file.readText(Charsets.UTF_8))
+        } catch (_: SerializationException) {
+            return false
+        } catch (_: IllegalArgumentException) {
+            return false
+        }
+        if (record.version != FORMAT_VERSION || record.deviceId != deviceId) return false
+        write(record.copy(addresses = listOf(endpoint.host), port = endpoint.port))
+        return true
+    }
+
+    private fun write(record: PairingFile) {
         directory.mkdirs()
         val temporary = File(directory, "$FILE_NAME.tmp")
         temporary.writeText(SxmicJson.encodeToString(PairingFile.serializer(), record), Charsets.UTF_8)

@@ -13,7 +13,9 @@ import kotlin.test.assertTrue
  * - nothing on PROTOCOL.md section 11's ban list (code, key, nonce, proof, session ID, full fingerprint,
  *   addresses, device key) can be logged, because the sXmic packages contain no logging or printing call at all;
  * - the confirmation and the pin are compared in constant time;
- * - the Settings entry is debug-only and only the debug manifest holds the network permissions.
+ * - the Settings entry is debug-only and only the debug manifest holds the network permissions and the transfer
+ *   service;
+ * - the notification and the sync section show counts only, and the job file stays out of backups.
  */
 class SxmicSourceRulesTest {
     @get:Rule(order = TestTimeouts.RULE_ORDER)
@@ -28,6 +30,65 @@ class SxmicSourceRulesTest {
     @Test fun theScanSeesTheSxmicPackages() {
         assertTrue(sxmicCode.keys.any { it.endsWith("SxmicPairingService.kt") }, "found ${sxmicCode.keys}")
         assertTrue(sxmicCode.keys.any { it.endsWith("SxmicViewModel.kt") }, "found ${sxmicCode.keys}")
+        for (file in listOf(
+            "sync/SxmicSyncService.kt",
+            "sync/SxmicJobRunner.kt",
+            "sync/SxmicSyncNotification.kt",
+            "sync/SxmicVectorStore.kt",
+        )) {
+            assertTrue(
+                sxmicCode.keys.any {
+                    it.replace(File.separatorChar, '/').endsWith("data/sxmic/$file")
+                },
+                "the scan must cover $file",
+            )
+        }
+    }
+
+    /** The notification and the page show counts only: no song title, file name or path reaches them. */
+    @Test fun theNotificationAndTheSyncSectionShowCountsOnly() {
+        val shown = sxmicCode.filterKeys { path ->
+            path.endsWith("SxmicSyncNotification.kt") || path.endsWith("SxmicJobSection.kt") ||
+                path.endsWith("SxmicSyncUiState.kt")
+        }
+        assertEquals(3, shown.size)
+        val songDetail = Regex("""\.(title|artist|album)\b|\b(displayName|filePath|fileUri)\b""")
+        val comment = Regex("""/\*[\s\S]*?\*/|//[^\n]*""")
+        assertEquals(emptySet(), shown.filterValues { songDetail.containsMatchIn(it.replace(comment, "")) }.keys)
+    }
+
+    @Test fun theTransferServiceIsDeclaredInTheDebugManifestOnly() {
+        val src = listOf(File("src"), File("app/src")).first(File::isDirectory)
+        val service = "com.v1per.synthx.data.sxmic.sync.SxmicSyncService"
+        val debug = File(src, "debug/AndroidManifest.xml").readText()
+        assertTrue(service in debug)
+        assertTrue(
+            Regex(
+                """SxmicSyncService"[^>]*android:exported="false"[^>]*android:foregroundServiceType="dataSync"""",
+            ).containsMatchIn(debug),
+        )
+        for (buildType in listOf("main", "benchmark", "release")) {
+            val manifest = File(src, "$buildType/AndroidManifest.xml")
+            if (manifest.isFile) {
+                assertTrue(
+                    "SxmicSyncService" !in manifest.readText(),
+                    "$buildType must not declare it",
+                )
+            }
+        }
+    }
+
+    /** The job file holds no per-song data and is kept out of backups and device transfers. */
+    @Test fun theJobFileIsExcludedFromBackups() {
+        val src = listOf(File("src"), File("app/src")).first(File::isDirectory)
+        val backup = File(src, "main/res/xml/backup_rules.xml").readText()
+        val extraction = File(src, "main/res/xml/data_extraction_rules.xml").readText()
+        assertTrue("""<exclude domain="root" path="no_backup/sxmic_job.json" />""" in backup, backup)
+        assertEquals(
+            2,
+            Regex("""no_backup/sxmic_job\.json""").findAll(extraction).count(),
+            "cloud backup and device transfer",
+        )
     }
 
     @Test fun theSxmicPackagesNeverLogOrPrint() {

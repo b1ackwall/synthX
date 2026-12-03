@@ -19,7 +19,13 @@ import com.v1per.synthx.ui.theme.Strokes
 import com.v1per.synthx.ui.theme.TextPrimary
 import com.v1per.synthx.ui.theme.TextSecondary
 
-/** The whole page from plain values: the paired PC (if any), then the pairing form when it is open. */
+/** The sync section's callbacks (the dialogs' own are passed to them by the screen). */
+internal class SxmicSyncActions(val onStop: () -> Unit, val onReopenResume: () -> Unit, val onReopenPrompt: () -> Unit)
+
+/**
+ * The whole page from plain values: the paired PC (if any) with its sync section, then the pairing form when it is
+ * open.
+ */
 @Composable
 internal fun SxmicContent(
     state: SxmicUiState,
@@ -32,6 +38,9 @@ internal fun SxmicContent(
     onCancelPairAgain: () -> Unit,
     onUnpair: () -> Unit,
     onOpenAppSettings: () -> Unit,
+    addressEdit: SxmicAddressEdit,
+    sync: SxmicSyncUiState,
+    syncActions: SxmicSyncActions,
 ) {
     Column {
         if (state.loading) {
@@ -46,8 +55,15 @@ internal fun SxmicContent(
                 connectionError = state.connectionError,
                 lastContactMillis = state.lastContactMillis,
                 pairAgainOpen = state.pairAgainOpen,
+                address = addressEdit,
                 onPairAgain = onPairAgain,
                 onUnpair = onUnpair,
+            )
+            SxmicJobSection(
+                state = sync,
+                onStop = syncActions.onStop,
+                onResume = syncActions.onReopenResume,
+                onAnswer = syncActions.onReopenPrompt,
             )
         }
         val permissionBlocked = state.permission == SxmicPermissionState.Denied ||

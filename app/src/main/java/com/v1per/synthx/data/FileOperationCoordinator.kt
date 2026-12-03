@@ -72,7 +72,17 @@ internal object FileOperationCoordinator {
      * The mutation stamp is written *before* the mutex is unlocked, so there is no instant at
      * which a scan could take the lock yet still see the song as untouched.
      */
-    suspend fun <T> withSongLock(songId: String, block: suspend () -> T): T {
+    suspend fun <T> withSongLock(songId: String, block: suspend () -> T): T = holdSong(songId, mutates = true, block)
+
+    /**
+     * Runs [block] holding [songId]'s lock for an operation that only reads the song's file (an sXmic upload):
+     * graduation, delete and replace wait for it and scans skip the song while it is held, but its release records
+     * no mutation, so a scan that read the song meanwhile still commits it.
+     */
+    suspend fun <T> withSongReadLock(songId: String, block: suspend () -> T): T =
+        holdSong(songId, mutates = false, block)
+
+    private suspend fun <T> holdSong(songId: String, mutates: Boolean, block: suspend () -> T): T {
         val entry = synchronized(lock) {
             songs.getOrPut(songId, ::SongEntry).also { it.refs += 1 }
         }
@@ -82,7 +92,7 @@ internal object FileOperationCoordinator {
                 return block()
             } finally {
                 synchronized(lock) {
-                    recordMutationLocked(songId)
+                    if (mutates) recordMutationLocked(songId)
                     entry.mutex.unlock()
                 }
             }

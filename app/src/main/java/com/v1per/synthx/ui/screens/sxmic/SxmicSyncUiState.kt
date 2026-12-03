@@ -1,0 +1,106 @@
+package com.v1per.synthx.ui.screens.sxmic
+
+import androidx.annotation.StringRes
+import com.v1per.synthx.data.sxmic.SxmicJob
+import com.v1per.synthx.data.sxmic.SxmicPauseReason
+import com.v1per.synthx.data.sxmic.SxmicRequest
+import com.v1per.synthx.data.sxmic.SxmicRequestKind
+import com.v1per.synthx.data.sxmic.SxmicRequestState
+import com.v1per.synthx.data.sxmic.SxmicTransferMode
+import com.v1per.synthx.data.sxmic.sync.SxmicJobProgress
+import com.v1per.synthx.data.sxmic.sync.SxmicLibraryCheckState
+
+/** A transfer or deliver request waiting for Accept or Decline. Counts only. */
+data class SxmicTransferPrompt(
+    val requestId: String,
+    val kind: SxmicRequestKind,
+    val mode: SxmicTransferMode?,
+    val songs: Long,
+    val bytes: Long,
+    val vectors: Long,
+)
+
+/** The job section: the request's state, the phase and the counts. Never a song detail. */
+data class SxmicJobView(
+    val requestId: String,
+    val kind: SxmicRequestKind,
+    val state: SxmicRequestState,
+    /** The request's reason as sent (pause, failure or end reason), mapped to text by SxmicSyncText. */
+    val reason: String? = null,
+    val phase: String? = null,
+    val queuePosition: Int? = null,
+    val songsDone: Long = 0,
+    val songsTotal: Long = 0,
+    val bytesDone: Long = 0,
+    val bytesTotal: Long = 0,
+    val vectorsAcked: Long = 0,
+    val vectorsTotal: Long = 0,
+    val mayDisconnect: Boolean = false,
+    /** The transfer service runs: the section offers Stop. */
+    val running: Boolean = false,
+    val reconnecting: Boolean = false,
+)
+
+/** "Resume transfer?": [reason] null means the service stopped after errors and is started again. */
+data class SxmicResumeOffer(val requestId: String, val reason: SxmicPauseReason?, val paused: Boolean)
+
+data class SxmicSyncUiState(
+    val prompt: SxmicTransferPrompt? = null,
+    val promptDialogVisible: Boolean = false,
+    val job: SxmicJobView? = null,
+    val library: SxmicLibraryCheckState? = null,
+    val resume: SxmicResumeOffer? = null,
+    val resumeDialogVisible: Boolean = false,
+    /** An answer (accept, decline, resume) is on its way to the PC. */
+    val busy: Boolean = false,
+    @param:StringRes val error: Int? = null,
+)
+
+internal fun SxmicRequest.toPrompt() = SxmicTransferPrompt(id, kind, mode, songs, bytes, vectors)
+
+/** The request alone, before the job's counts are known. */
+internal fun SxmicRequest.toJobView(running: Boolean = false) = SxmicJobView(
+    requestId = id,
+    kind = kind,
+    state = state,
+    reason = reason,
+    phase = job?.phase,
+    songsTotal = songs,
+    bytesTotal = bytes,
+    vectorsTotal = vectors,
+    mayDisconnect = job?.mayDisconnect ?: false,
+    running = running,
+)
+
+internal fun SxmicJob.toJobView(kind: SxmicRequestKind) = SxmicJobView(
+    requestId = requestId,
+    kind = kind,
+    state = state,
+    reason = reason,
+    phase = phase,
+    queuePosition = queuePosition,
+    songsDone = uploadDoneSongs,
+    songsTotal = uploadSongs,
+    bytesDone = uploadDoneBytes,
+    bytesTotal = uploadBytes,
+    vectorsAcked = deliverAcked,
+    vectorsTotal = deliverVectors,
+    mayDisconnect = mayDisconnect,
+)
+
+internal fun SxmicJobProgress.toJobView(kind: SxmicRequestKind) = SxmicJobView(
+    requestId = requestId,
+    kind = kind,
+    state = state,
+    phase = phase,
+    queuePosition = queuePosition,
+    songsDone = songsDone,
+    songsTotal = songsTotal,
+    bytesDone = bytesDone,
+    bytesTotal = bytesTotal,
+    vectorsAcked = vectorsAcked,
+    vectorsTotal = vectorsTotal,
+    mayDisconnect = mayDisconnect,
+    running = true,
+    reconnecting = reconnecting,
+)

@@ -1,36 +1,39 @@
 package com.v1per.synthx.ui.screens.sxmic
 
 import android.content.Context
-import android.content.pm.PackageManager
-import android.os.Build
 import androidx.annotation.StringRes
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.v1per.synthx.R
-import com.v1per.synthx.data.sxmic.FileSxmicPairingStore
-import com.v1per.synthx.data.sxmic.KeystoreSecretWrapper
 import com.v1per.synthx.data.sxmic.SxmicDeviceIdentity
 import com.v1per.synthx.data.sxmic.SxmicEndpoint
-import com.v1per.synthx.data.sxmic.SxmicErrorCode
 import com.v1per.synthx.data.sxmic.SxmicFailure
 import com.v1per.synthx.data.sxmic.SxmicOutcome
 import com.v1per.synthx.data.sxmic.SxmicPairing
 import com.v1per.synthx.data.sxmic.SxmicPairingResult
 import com.v1per.synthx.data.sxmic.SxmicPairingService
-import com.v1per.synthx.data.sxmic.SxmicPairingStore
+import com.v1per.synthx.data.sxmic.SxmicPermissionCheck
 import com.v1per.synthx.data.sxmic.SxmicProtocol
 import com.v1per.synthx.data.sxmic.SxmicService
+import com.v1per.synthx.data.db.SynthXDatabase
+import com.v1per.synthx.data.sxmic.sync.AndroidSxmicLibraryFiles
+import com.v1per.synthx.data.sxmic.sync.RoomSxmicVectorStore
+import com.v1per.synthx.data.sxmic.sync.SxmicLibraryCheck
+import com.v1per.synthx.data.sxmic.sync.SxmicLink
+import com.v1per.synthx.data.sxmic.sync.SxmicProviderFiles
+import com.v1per.synthx.data.sxmic.sync.SxmicSyncService
+import com.v1per.synthx.data.sxmic.sync.SxmicVectorDatabase
+import com.v1per.synthx.data.sxmic.sync.SxmicSession
+import com.v1per.synthx.data.sxmic.sync.SxmicSessionState
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -39,20 +42,21 @@ import java.security.GeneralSecurityException
 import java.security.ProviderException
 
 /**
- * The sXmic page: typed-code pairing with the PC, the paired state, and the heartbeat while the page is visible.
+ * The sXmic page: typed-code pairing with the PC, the paired state (from [SxmicSession]'s heartbeat, which the page
+ * holds while it is visible), the PC address change, and sync through [sync].
  *
- * The device key stays in [pairing] (private) and the code in [code] until an attempt reaches the PC; neither is
+ * The device key stays in the session's pairing and the code in [code] until an attempt reaches the PC; neither is
  * ever part of [uiState]. The local network permission is checked before every connection ([permission]), so a
  * denial never looks like an unreachable PC.
  */
 class SxmicViewModel internal constructor(
+    private val session: SxmicSession,
     private val service: SxmicService,
-    private val store: SxmicPairingStore,
     private val permission: SxmicPermissionCheck,
     private val deviceName: () -> String,
     private val build: String,
+    syncFactory: (CoroutineScope) -> SxmicSyncController,
     private val io: CoroutineDispatcher = Dispatchers.IO,
-    private val clock: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SxmicUiState())
@@ -64,17 +68,41 @@ class SxmicViewModel internal constructor(
     private val _code = MutableStateFlow("")
     val code: StateFlow<String> = _code.asStateFlow()
 
-    private var pairing: SxmicPairing? = null
-    private var pendingPair = false
+    private val _newAddress = MutableStateFlow("")
+
+    /** The address field of the paired section's address change. */
+    val newAddress: StateFlow<String> = _newAddress.asStateFlow()
+
+    internal val sync: SxmicSyncController = syncFactory(viewModelScope)
+    val syncState: StateFlow<SxmicSyncUiState> = sync.state
+
+    /** What runs once the permission is granted (pairing, or verifying a new address). */
+    private var pendingAction: (() -> Unit)? = null
     private var deniedAtPrompt = false
 
     init {
         _uiState.update { it.copy(permission = permissionState()) }
         viewModelScope.launch {
-            val loaded = withContext(io) { store.load() }
-            pairing = loaded
-            if (loaded != null) _address.value = loaded.endpoint.display
-            _uiState.update { it.copy(loading = false, paired = loaded?.toInfo()) }
+            session.load()?.let { _address.value = it.endpoint.display }
+            session.state.collect(::onSession)
+        }
+    }
+
+    private fun onSession(state: SxmicSessionState) {
+        if (state.removedOnPc) session.consumeRemovedNotice()
+        _uiState.update {
+            it.copy(
+                loading = !state.loaded,
+                paired = state.pairing?.toInfo(),
+                connection = state.link.toConnection(),
+                connectionError = state.failure?.takeIf {
+                    state.link == SxmicLink.FAILED
+                }?.let(SxmicErrorText::forFailure),
+                lastContactMillis = state.lastContactMillis,
+                notice = if (state.removedOnPc) R.string.sxmic_unpaired_on_pc else it.notice,
+                pairAgainOpen = it.pairAgainOpen && state.pairing != null,
+                addressEditOpen = it.addressEditOpen && state.pairing != null,
+            )
         }
     }
 
@@ -86,18 +114,25 @@ class SxmicViewModel internal constructor(
         _code.value = value
     }
 
+    fun onNewAddressChange(value: String) {
+        _newAddress.value = value
+    }
+
     /** Validates the form, asks for the permission if needed, then pairs. Ignored while an attempt runs. */
     fun pair() {
         val state = _uiState.value
         if (state.isPairing || state.loading) return
         val endpoint = SxmicEndpoint.parse(_address.value) ?: return setFormError(R.string.sxmic_error_address)
         val code = SxmicProtocol.normaliseCode(_code.value) ?: return setFormError(R.string.sxmic_error_code)
-        if (!permission.granted()) {
-            pendingPair = true
-            _uiState.update { it.copy(rationaleVisible = true, formError = null, permission = permissionState()) }
-            return
-        }
+        if (needsPermission(::pair)) return
         startPairing(endpoint, code)
+    }
+
+    private fun needsPermission(retry: () -> Unit): Boolean {
+        if (permission.granted()) return false
+        pendingAction = retry
+        _uiState.update { it.copy(rationaleVisible = true, formError = null, permission = permissionState()) }
+        return true
     }
 
     private fun startPairing(endpoint: SxmicEndpoint, code: String) {
@@ -134,7 +169,7 @@ class SxmicViewModel internal constructor(
         )
         val saved = withContext(io) {
             try {
-                store.save(record)
+                session.pairingStore.save(record)
                 true
             } catch (_: IOException) {
                 false
@@ -148,89 +183,70 @@ class SxmicViewModel internal constructor(
             _uiState.update { it.copy(formError = R.string.sxmic_error_save) }
             return
         }
-        pairing = record
-        _uiState.update {
-            it.copy(
-                paired = record.toInfo(),
-                pairAgainOpen = false,
-                connection = SxmicConnection.Checking,
-                connectionError = null,
-                lastContactMillis = null,
-            )
-        }
+        session.setPairing(record)
+        _uiState.update { it.copy(pairAgainOpen = false) }
         showTemporarily(R.string.sxmic_paired_message)
     }
 
     /**
-     * Sends the heartbeat every `heartbeat_s` while paired, and returns only when cancelled. The screen calls it
-     * under `repeatOnLifecycle(STARTED)`, so it runs only while the page is visible.
+     * Holds the session's heartbeat and runs the page's part of sync; returns only when cancelled. The screen calls
+     * it under `repeatOnLifecycle(STARTED)`, so the page pings only while it is visible.
      */
     suspend fun runWhileVisible() {
         refreshPermission()
-        _uiState.map { it.paired != null && !it.isPairing }
-            .distinctUntilChanged()
-            .collectLatest { active -> if (active) heartbeat() }
-    }
-
-    private suspend fun heartbeat() {
-        while (true) {
-            val seconds = pingOnce() ?: return
-            delay(seconds * MILLIS_PER_SECOND)
+        coroutineScope {
+            launch { session.holdWhileActive(SxmicSession.Holder.PAGE) }
+            sync.runWhileVisible()
         }
     }
 
-    /** One heartbeat. The next interval in seconds, or null when the pairing is gone. */
-    private suspend fun pingOnce(): Int? {
-        val current = pairing ?: return null
-        if (!permission.granted()) {
-            _uiState.update {
-                it.copy(
-                    connection = SxmicConnection.PermissionNeeded,
-                    connectionError = null,
-                    permission = permissionState(),
-                )
-            }
-            return current.heartbeatSeconds
-        }
-        return when (val outcome = service.ping(current)) {
-            is SxmicOutcome.Ok -> {
-                _uiState.update {
-                    it.copy(connection = SxmicConnection.Connected, connectionError = null, lastContactMillis = clock())
-                }
-                outcome.value.heartbeatSeconds
-            }
-
-            is SxmicOutcome.Failed -> {
-                val failure = outcome.failure
-                if (failure is SxmicFailure.Server && failure.code == SxmicErrorCode.UNAUTHENTICATED) {
-                    forgetPairing(notice = R.string.sxmic_unpaired_on_pc)
-                    return null
-                }
-                val connection = when (failure) {
-                    SxmicFailure.Unreachable -> SxmicConnection.NotReachable
-                    SxmicFailure.IdentityChanged -> SxmicConnection.IdentityChanged
-                    else -> SxmicConnection.Failed
-                }
-                val error = if (connection == SxmicConnection.Failed) SxmicErrorText.forFailure(failure) else null
-                _uiState.update { it.copy(connection = connection, connectionError = error) }
-                current.heartbeatSeconds
-            }
-        }
+    fun openAddressEdit() {
+        _newAddress.value = _uiState.value.paired?.address.orEmpty()
+        _uiState.update { it.copy(addressEditOpen = true, addressError = null) }
     }
 
-    private suspend fun forgetPairing(@StringRes notice: Int?) {
-        withContext(io) { store.clear() }
-        pairing = null
-        _uiState.update {
-            it.copy(
-                paired = null,
-                pairAgainOpen = false,
-                notice = notice,
-                connection = SxmicConnection.Checking,
-                connectionError = null,
-                lastContactMillis = null,
-                unpairConfirmVisible = false,
-            )
+    fun cancelAddressEdit() {
+        if (_uiState.value.addressVerifying) return
+        _uiState.update { it.copy(addressEditOpen = false, addressError = null) }
+    }
+
+    /** Verifies the new address with a ping (the pinned certificate and the device key) before saving it. */
+    fun saveAddress() {
+        val state = _uiState.value
+        if (state.addressVerifying) return
+        val pairing = session.state.value.pairing ?: return
+        val endpoint = SxmicEndpoint.parse(_newAddress.value)
+            ?: return _uiState.update { it.copy(addressError = R.string.sxmic_error_address) }
+        if (needsPermission(::saveAddress)) return
+        _uiState.update { it.copy(addressVerifying = true, addressError = null) }
+        viewModelScope.launch {
+            try {
+                val moved = pairing.withEndpoint(endpoint)
+                when (val outcome = service.ping(moved)) {
+                    is SxmicOutcome.Failed ->
+                        _uiState.update { it.copy(addressError = SxmicErrorText.forFailure(outcome.failure)) }
+
+                    is SxmicOutcome.Ok -> {
+                        val saved = withContext(io) {
+                            try {
+                                session.pairingStore.updateEndpoint(pairing.deviceId, endpoint)
+                            } catch (_: IOException) {
+                                false
+                            }
+                        }
+                        if (!saved) {
+                            _uiState.update { it.copy(addressError = R.string.sxmic_error_address_save) }
+                            return@launch
+                        }
+                        session.setPairing(moved)
+                        _address.value = endpoint.display
+                        _uiState.update { it.copy(addressEditOpen = false) }
+                        showTemporarily(R.string.sxmic_address_saved)
+                    }
+                }
+            } finally {
+                _uiState.update { it.copy(addressVerifying = false) }
+            }
         }
     }
 
@@ -252,11 +268,29 @@ class SxmicViewModel internal constructor(
     }
 
     fun confirmUnpair() {
+        _uiState.update { it.copy(unpairConfirmVisible = false) }
         viewModelScope.launch {
-            forgetPairing(notice = null)
+            if (session.serviceRunning.value) sync.stop()
+            session.forgetPairing(removedOnPc = false)
             showTemporarily(R.string.sxmic_unpaired_message)
         }
     }
+
+    fun acceptTransfer() = sync.accept()
+
+    fun declineTransfer() = sync.decline()
+
+    fun resumeTransfer() = sync.resume()
+
+    fun stopTransfer() = sync.stop()
+
+    fun dismissTransferPrompt() = sync.dismissPrompt()
+
+    fun reopenTransferPrompt() = sync.reopenPrompt()
+
+    fun dismissResume() = sync.dismissResume()
+
+    fun reopenResume() = sync.reopenResume()
 
     /** Re-reads the permission, for example after a return from the app settings. */
     fun refreshPermission() {
@@ -269,7 +303,7 @@ class SxmicViewModel internal constructor(
     }
 
     fun onRationaleDismiss() {
-        pendingPair = false
+        pendingAction = null
         _uiState.update { it.copy(rationaleVisible = false) }
     }
 
@@ -280,9 +314,12 @@ class SxmicViewModel internal constructor(
     fun onPermissionResult(granted: Boolean) {
         deniedAtPrompt = !granted && !permission.granted()
         _uiState.update { it.copy(permission = permissionState()) }
-        val resume = pendingPair
-        pendingPair = false
-        if (resume && permission.granted()) pair()
+        val resume = pendingAction
+        pendingAction = null
+        if (permission.granted()) {
+            session.pingSoon()
+            resume?.invoke()
+        }
     }
 
     private fun permissionState(): SxmicPermissionState = when {
@@ -313,29 +350,60 @@ class SxmicViewModel internal constructor(
         deviceName = deviceName,
     )
 
+    private fun SxmicLink.toConnection(): SxmicConnection = when (this) {
+        SxmicLink.CHECKING -> SxmicConnection.Checking
+        SxmicLink.CONNECTED -> SxmicConnection.Connected
+        SxmicLink.NOT_REACHABLE -> SxmicConnection.NotReachable
+        SxmicLink.IDENTITY_CHANGED -> SxmicConnection.IdentityChanged
+        SxmicLink.PERMISSION_NEEDED -> SxmicConnection.PermissionNeeded
+        SxmicLink.FAILED -> SxmicConnection.Failed
+    }
+
     class Factory(private val context: Context) : ViewModelProvider.Factory {
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             if (!modelClass.isAssignableFrom(SxmicViewModel::class.java)) {
                 throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
             }
             val appContext = context.applicationContext
+            val session = SxmicSession.get(appContext)
             // Class<T> is erased; this factory only ever builds SxmicViewModel.
             @Suppress("UNCHECKED_CAST")
             return SxmicViewModel(
+                session = session,
                 service = SxmicPairingService(),
-                store = FileSxmicPairingStore(appContext.noBackupFilesDir, KeystoreSecretWrapper()),
-                permission = SxmicPermissionCheck(Build.VERSION.SDK_INT) {
-                    ContextCompat.checkSelfPermission(appContext, SxmicPermissionCheck.PERMISSION) ==
-                        PackageManager.PERMISSION_GRANTED
-                },
+                permission = session.permission,
                 deviceName = { SxmicDeviceIdentity.deviceName(appContext) },
                 build = SxmicDeviceIdentity.build,
+                syncFactory = { scope -> syncController(appContext, session, scope) },
             ) as T
         }
+
+        private fun syncController(app: Context, session: SxmicSession, scope: CoroutineScope) = SxmicSyncController(
+            session = session,
+            scope = scope,
+            startService = { SxmicSyncService.start(app) },
+            stopService = {
+                try {
+                    app.startService(SxmicSyncService.stopIntent(app))
+                } catch (_: IllegalStateException) {
+                    // The page is in front whenever Stop is pressed; Android refuses only from the background.
+                }
+            },
+            libraryRunner = { api ->
+                SxmicLibraryCheck(
+                    api = api,
+                    files = AndroidSxmicLibraryFiles(
+                        database = { SynthXDatabase.getInstance(app) },
+                        provider = SxmicProviderFiles(app.contentResolver),
+                    ),
+                    vectors = RoomSxmicVectorStore(SxmicVectorDatabase.getInstance(app).vectorDao()),
+                    io = Dispatchers.IO,
+                )
+            },
+        )
     }
 
     private companion object {
         const val STATUS_MESSAGE_DISPLAY_MS = 4_000L
-        const val MILLIS_PER_SECOND = 1_000L
     }
 }

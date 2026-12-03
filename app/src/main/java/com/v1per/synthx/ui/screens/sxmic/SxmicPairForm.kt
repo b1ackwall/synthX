@@ -112,7 +112,7 @@ internal fun SxmicPairForm(
 
 /** A single-line field styled like TypedConfirmationField: TextSecondary focus border, TextPrimary cursor and text. */
 @Composable
-private fun SxmicTextField(
+internal fun SxmicTextField(
     value: String,
     onValueChange: (String) -> Unit,
     label: String,

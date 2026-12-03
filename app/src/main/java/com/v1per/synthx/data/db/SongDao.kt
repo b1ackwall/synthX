@@ -144,6 +144,13 @@ interface SongDao {
     @Query("SELECT COUNT(*) FROM songs")
     suspend fun getSongCount(): Int
 
+    /**
+     * Every song the sXmic library check may offer, in one read: present (not missing) rows whose file path names
+     * a file (not the `stale://` placeholder a retag leaves behind).
+     */
+    @Query("SELECT id, file_path FROM songs WHERE is_missing = 0 AND file_path NOT LIKE 'stale://%'")
+    suspend fun getSxmicManifestRows(): List<SongFileRow>
+
     // Deliberately unfiltered by is_missing, like getSongsWithDetailsForPlaylist — the
     // playlist export needs a missing song's last-known title/artist/filePath too, not just
     // the songs still playable.

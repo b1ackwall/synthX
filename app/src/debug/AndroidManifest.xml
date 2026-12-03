@@ -9,4 +9,16 @@
     -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+
+    <application>
+        <!--
+            Debug builds only: runs an accepted sXmic transfer or deliver job (data/sxmic/sync).
+            The class lives in src/main; to ship the feature, move this declaration to src/main/AndroidManifest.xml.
+            FOREGROUND_SERVICE_DATA_SYNC and WAKE_LOCK are already in the main manifest.
+        -->
+        <service
+            android:name="com.v1per.synthx.data.sxmic.sync.SxmicSyncService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+    </application>
 </manifest>

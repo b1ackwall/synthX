@@ -2,9 +2,8 @@ package com.v1per.synthx.data.sxmic
 
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.SerializationException
+import kotlinx.serialization.serializer
 
 /** A pairing the PC confirmed. Nothing is stored yet when this is returned. */
 data class SxmicPairingResult(
@@ -26,10 +25,13 @@ data class SxmicPairingResult(
     override fun toString(): String = "SxmicPairingResult(deviceId=${deviceId.take(LOGGABLE_ID_CHARS)}…)"
 }
 
-/** One heartbeat answer. */
-data class SxmicPing(val heartbeatSeconds: Int)
+/**
+ * One heartbeat answer. [requests] is the device's open request as the PC listed it (at most one; section 7.0),
+ * unknown kinds included: the caller skips those.
+ */
+data class SxmicPing(val heartbeatSeconds: Int, val requests: List<SxmicRequest> = emptyList())
 
-/** The phone's two calls in this version: typed-code pairing and the heartbeat. */
+/** The phone's pairing calls: typed-code pairing and the heartbeat. The sync routes are [SxmicSyncApi]. */
 interface SxmicService {
     /** [code] is already normalised ([SxmicProtocol.normaliseCode]). */
     suspend fun pair(
@@ -136,7 +138,7 @@ class SxmicPairingService internal constructor(
         if (answer.status != HTTP_OK) return SxmicOutcome.Failed(serverFailure(answer))
         val ping = decode<PingResponse>(answer.body)?.takeIf { it.deviceId == pairing.deviceId }
             ?: return SxmicOutcome.Failed(SxmicFailure.MalformedResponse)
-        return SxmicOutcome.Ok(SxmicPing(sanitiseHeartbeat(ping.heartbeatSeconds)))
+        return SxmicOutcome.Ok(SxmicPing(sanitiseHeartbeat(ping.heartbeatSeconds), ping.requests.map { it.toDomain() }))
     }
 
     private suspend fun call(
@@ -147,33 +149,12 @@ class SxmicPairingService internal constructor(
         body: ByteArray? = null,
         bearer: String? = null,
     ): SxmicOutcome<SxmicHttpResponse> = withContext(io) {
-        runInterruptible { client.execute(endpoint, method, path, fingerprint, body, bearer) }
+        SxmicCallGuard.run(SxmicSyncLimits.UPLOAD_STALL_MS) { control ->
+            client.execute(endpoint, method, path, fingerprint, body, bearer, control = control)
+        }
     }
 
-    private fun serverFailure(answer: SxmicHttpResponse): SxmicFailure {
-        val error = decode<ErrorEnvelope>(answer.body)?.error
-        val code = SxmicErrorCode.fromWire(error?.code)
-        return SxmicFailure.Server(
-            // Section 9 gives 401 exactly one meaning, so it holds even when the body is lost.
-            code = if (code == SxmicErrorCode.UNKNOWN &&
-                answer.status == HTTP_UNAUTHORIZED
-            ) {
-                SxmicErrorCode.UNAUTHENTICATED
-            } else {
-                code
-            },
-            httpStatus = answer.status,
-            retryable = error?.retryable ?: false,
-        )
-    }
-
-    private inline fun <reified T> decode(body: ByteArray): T? = try {
-        SxmicJson.decodeFromString<T>(body.toString(Charsets.UTF_8))
-    } catch (_: SerializationException) {
-        null
-    } catch (_: IllegalArgumentException) {
-        null
-    }
+    private inline fun <reified T> decode(body: ByteArray): T? = decodeJson(body, serializer<T>())
 
     private fun sanitiseHeartbeat(seconds: Int): Int = if (seconds in
         MIN_HEARTBEAT_SECONDS..MAX_HEARTBEAT_SECONDS
@@ -197,7 +178,6 @@ class SxmicPairingService internal constructor(
         const val PING_PATH = "/sync/v1/ping"
         const val HTTP_OK = 200
         const val HTTP_CREATED = 201
-        const val HTTP_UNAUTHORIZED = 401
         const val SESSION_ID_CHARS = 12
         const val DEVICE_ID_PREFIX = "d_"
         const val MAX_DEVICE_ID_CHARS = 32

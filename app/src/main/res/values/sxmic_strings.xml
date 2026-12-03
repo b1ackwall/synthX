@@ -52,12 +52,147 @@
     <string name="sxmic_error_malformed">The PC sent an answer this app does not understand. Update sXmic or synthX.</string>
     <string name="sxmic_error_forbidden_source">The PC accepts phones only from its local network.</string>
     <string name="sxmic_error_too_many_devices">10 devices are already paired with this PC. Remove one on the PC first.</string>
-    <string name="sxmic_error_rate_limited">The PC is busy. Try again in a moment.</string>
     <string name="sxmic_error_request_timeout">The request took too long. Try again.</string>
-    <string name="sxmic_error_busy">The PC’s sync service is busy or stopping. Try again, or start it again on the PC.</string>
+    <string name="sxmic_error_busy">The PC is busy. Try again in a moment.</string>
     <string name="sxmic_error_storage_full">The PC’s disk is full.</string>
     <string name="sxmic_error_internal">sXmic hit an error. Try again.</string>
     <string name="sxmic_error_incompatible">sXmic and synthX don’t understand each other. Update sXmic or synthX.</string>
     <string name="sxmic_error_unknown">The PC refused the request. Try again.</string>
+    <string name="sxmic_error_request_closed">The PC has ended this request.</string>
+    <string name="sxmic_error_no_library">The PC has no song list from this phone. Check the library again on the PC.</string>
+    <string name="sxmic_error_request_paused">The transfer is paused.</string>
+    <string name="sxmic_error_paused_on_pc">Paused on the PC (it restarted). Resume it on the PC.</string>
+    <string name="sxmic_error_job_queued">Another phone’s transfer runs first. This one waits.</string>
+    <string name="sxmic_error_wait">The PC is not ready for this yet. synthX waits and tries again.</string>
+    <string name="sxmic_error_resend">A song did not arrive whole. synthX sends it again.</string>
+    <string name="sxmic_error_song_changed">A song changed on this phone after the check, so it was skipped.</string>
+    <string name="sxmic_error_not_needed">The PC no longer needs this song.</string>
+    <string name="sxmic_error_manifest_invalid">The song list did not add up. Check the library again on the PC.</string>
     <string name="sxmic_error_save">Couldn’t save the pairing on this phone. Remove the new entry on the PC, then pair again.</string>
+    <!-- Transfer service notification (counts only, never a song title or path). -->
+    <string name="sxmic_channel_name">sXmic transfer</string>
+    <string name="sxmic_channel_description">Shows progress while songs go to sXmic on your PC and results come back</string>
+    <string name="sxmic_notification_title">sXmic transfer</string>
+    <string name="sxmic_notification_starting">Starting…</string>
+    <string name="sxmic_notification_reconnecting">Can’t reach the PC. Trying again…</string>
+    <string name="sxmic_notification_paused">Paused</string>
+    <string name="sxmic_notification_queued">Waiting for another phone’s transfer</string>
+    <plurals name="sxmic_notification_songs">
+        <item quantity="one">%1$d of %2$d song sent</item>
+        <item quantity="other">%1$d of %2$d songs sent</item>
+    </plurals>
+    <plurals name="sxmic_notification_vectors">
+        <item quantity="one">%1$d of %2$d result received</item>
+        <item quantity="other">%1$d of %2$d results received</item>
+    </plurals>
+    <string name="sxmic_notification_checking">Checking the results</string>
+    <string name="sxmic_notification_computing">All songs received. The PC is working on them.</string>
+    <string name="sxmic_notification_waiting">Waiting for the PC</string>
+    <string name="sxmic_action_stop">Stop</string>
+    <!-- Paired section: changing the PC address. -->
+    <string name="sxmic_action_change_address">Change address</string>
+    <string name="sxmic_action_save_address">Save address</string>
+    <string name="sxmic_address_new_label">New PC address</string>
+    <string name="sxmic_address_verifying">Checking the new address…</string>
+    <string name="sxmic_address_saved">PC address saved.</string>
+    <string name="sxmic_error_address_save">The PC answered, but the new address couldn’t be saved on this phone. Try again.</string>
+
+    <!-- Sync: requests and jobs. Counts only, never a song title or path. -->
+    <string name="sxmic_section_sync">Sync</string>
+    <string name="sxmic_sync_error_service">synthX couldn’t start the transfer. Open this page again and retry.</string>
+    <string name="sxmic_sync_error_save">The transfer was accepted, but this phone couldn’t save it. Open this page again.</string>
+    <string name="sxmic_state_pending">The PC has a new request.</string>
+    <string name="sxmic_state_picked_up">Waiting for your answer.</string>
+    <string name="sxmic_state_accepted">Accepted. Waiting for its turn on the PC.</string>
+    <string name="sxmic_state_in_progress">In progress.</string>
+    <string name="sxmic_state_paused">Paused.</string>
+    <string name="sxmic_state_done">Done.</string>
+    <string name="sxmic_state_failed">Failed.</string>
+    <string name="sxmic_state_expired">Expired.</string>
+    <string name="sxmic_state_cancelled">Cancelled.</string>
+    <string name="sxmic_state_unknown">The PC reports a state this app doesn’t know. Update synthX.</string>
+    <string name="sxmic_pause_fgs_timeout">Android stopped the transfer after its time limit.</string>
+    <string name="sxmic_pause_pc_unreachable">The PC could not be reached for a while.</string>
+    <string name="sxmic_pause_user_stop">You stopped the transfer.</string>
+    <string name="sxmic_pause_reboot">The transfer stopped when the phone restarted or synthX closed.</string>
+    <string name="sxmic_pause_backend_restarted">Paused on the PC (it restarted). Resume it on the PC.</string>
+    <string name="sxmic_pause_unknown">Paused on the PC for a reason this app doesn’t know.</string>
+    <string name="sxmic_failed_manifest_timeout">The song list stopped arriving at the PC.</string>
+    <string name="sxmic_failed_manifest_invalid">The PC could not use the song list.</string>
+    <string name="sxmic_failed_storage_full">The PC’s disk is full.</string>
+    <string name="sxmic_failed_reconcile_gap">Some results could not be matched. Run the transfer again.</string>
+    <string name="sxmic_failed_phone_offline">This phone was away too long.</string>
+    <string name="sxmic_failed_phone_storage_full">This phone’s storage is full.</string>
+    <string name="sxmic_failed_phone_permission">synthX lost access to the music folder.</string>
+    <string name="sxmic_failed_phone_library_unavailable">synthX has no songs to offer. Scan your music folder first.</string>
+    <string name="sxmic_failed_phone_error">synthX hit an error.</string>
+    <string name="sxmic_failed_unknown">It failed for a reason this app doesn’t know.</string>
+    <string name="sxmic_done_stored">The PC computed the results and keeps them. They arrive with a later delivery.</string>
+    <string name="sxmic_expired_not_picked_up">This phone didn’t see the request in time.</string>
+    <string name="sxmic_expired_not_answered">The request wasn’t answered in time.</string>
+    <string name="sxmic_cancelled_declined">You declined it.</string>
+    <string name="sxmic_cancelled_pc_cancelled">Cancelled on the PC.</string>
+    <string name="sxmic_cancelled_device_removed">This phone was removed on the PC.</string>
+    <string name="sxmic_kind_library">Library check</string>
+    <string name="sxmic_kind_transfer">Transfer to the PC</string>
+    <string name="sxmic_kind_deliver">Results from the PC</string>
+    <string name="sxmic_phase_queued">Waiting for another phone’s transfer.</string>
+    <plurals name="sxmic_phase_queued_position">
+        <item quantity="one">%1$d transfer ahead of this one.</item>
+        <item quantity="other">%1$d transfers ahead of this one.</item>
+    </plurals>
+    <string name="sxmic_phase_uploading">Sending songs.</string>
+    <string name="sxmic_phase_streaming">Sending songs and receiving results.</string>
+    <string name="sxmic_phase_computing">All songs received. You can disconnect.</string>
+    <string name="sxmic_phase_delivering">Receiving results.</string>
+    <string name="sxmic_phase_reconciling">Checking the results.</string>
+    <string name="sxmic_phase_finished">Finished.</string>
+    <string name="sxmic_reconnecting">Can’t reach the PC. Trying again…</string>
+    <plurals name="sxmic_progress_songs">
+        <item quantity="one">%1$d of %2$d song</item>
+        <item quantity="other">%1$d of %2$d songs</item>
+    </plurals>
+    <string name="sxmic_progress_bytes">%1$s of %2$s</string>
+    <plurals name="sxmic_progress_vectors">
+        <item quantity="one">%1$d of %2$d result</item>
+        <item quantity="other">%1$d of %2$d results</item>
+    </plurals>
+    <string name="sxmic_stopped_on_error">The transfer stopped after repeated errors.</string>
+    <string name="sxmic_action_resume_transfer">Resume transfer</string>
+    <string name="sxmic_resume_title">Resume transfer?</string>
+    <string name="sxmic_resume_restart_message">synthX starts the transfer again where the PC left off.</string>
+    <string name="sxmic_action_resume">Resume</string>
+    <string name="sxmic_action_not_now">Not now</string>
+    <string name="sxmic_action_review_request">Answer request</string>
+
+    <!-- The Accept / Decline prompt. -->
+    <string name="sxmic_prompt_transfer_title">Send songs to the PC?</string>
+    <string name="sxmic_prompt_deliver_title">Get results from the PC?</string>
+    <plurals name="sxmic_prompt_transfer_download">
+        <item quantity="one">sXmic asks for %1$d song (%2$s). The PC works on it after it arrives, so you can disconnect once it is sent.</item>
+        <item quantity="other">sXmic asks for %1$d songs (%2$s). The PC works on them after they arrive, so you can disconnect once they are sent.</item>
+    </plurals>
+    <plurals name="sxmic_prompt_transfer_stream">
+        <item quantity="one">sXmic asks for %1$d song (%2$s). Results come back while it is sent, so stay connected until it finishes.</item>
+        <item quantity="other">sXmic asks for %1$d songs (%2$s). Results come back while they are sent, so stay connected until it finishes.</item>
+    </plurals>
+    <plurals name="sxmic_prompt_vectors">
+        <item quantity="one">%1$d result comes back to this phone.</item>
+        <item quantity="other">%1$d results come back to this phone.</item>
+    </plurals>
+    <string name="sxmic_action_accept">Accept</string>
+    <string name="sxmic_action_decline">Decline</string>
+
+    <!-- Library check. -->
+    <string name="sxmic_library_preparing">Reading the library…</string>
+    <plurals name="sxmic_library_sending">
+        <item quantity="one">Sending the song list: %1$d of %2$d song</item>
+        <item quantity="other">Sending the song list: %1$d of %2$d songs</item>
+    </plurals>
+    <plurals name="sxmic_library_done">
+        <item quantity="one">Song list sent: %1$d song.</item>
+        <item quantity="other">Song list sent: %1$d songs.</item>
+    </plurals>
+    <string name="sxmic_library_closed">The PC ended this library check.</string>
+    <string name="sxmic_library_failed">The library check could not be sent.</string>
 </resources>

@@ -39,6 +39,11 @@ data class SxmicUiState(
     val permissionRequestPending: Boolean = false,
     val unpairConfirmVisible: Boolean = false,
     @param:StringRes val transientMessage: Int? = null,
+    /** The paired section's address change is open. */
+    val addressEditOpen: Boolean = false,
+    /** The new address is being verified with a ping. */
+    val addressVerifying: Boolean = false,
+    @param:StringRes val addressError: Int? = null,
 ) {
     val formVisible: Boolean get() = !loading && (paired == null || pairAgainOpen)
 }

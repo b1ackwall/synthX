@@ -184,21 +184,28 @@ class SxmicProtocolVectorsTest {
         )
         assertEquals(SxmicErrorCode.UNAUTHENTICATED, SxmicErrorCode.fromWire(unknownKey.error.code))
 
-        val rateLimited = SxmicJson.decodeFromString(
+        val storageFull = SxmicJson.decodeFromString(
             ErrorEnvelope.serializer(),
-            example("error_rate_limited").obj("response").obj("body").toString(),
+            example("error_storage_full").obj("response").obj("body").toString(),
         )
-        assertEquals(SxmicErrorCode.RATE_LIMITED, SxmicErrorCode.fromWire(rateLimited.error.code))
+        assertEquals(SxmicErrorCode.STORAGE_FULL, SxmicErrorCode.fromWire(storageFull.error.code))
+        assertTrue(storageFull.error.retryable)
     }
 
     @Test fun everySpecErrorCodeIsKnownAndAnUnknownOneIsNot() {
+        // PROTOCOL.md section 9, in its order.
         val specCodes = listOf(
-            "bad_request", "length_mismatch", "unsupported_element_type", "unauthenticated", "forbidden_source",
+            "bad_request", "length_mismatch", "size_mismatch", "unauthenticated", "forbidden_source",
             "pairing_invalid", "pairing_expired", "pairing_used", "not_found", "method_not_allowed", "request_timeout",
-            "too_many_devices", "upload_in_progress", "length_required", "payload_too_large", "unsupported_format",
-            "content_mismatch", "id_mismatch", "rate_limited", "internal_error", "busy", "shutting_down",
-            "storage_full",
+            "too_many_devices", "request_closed", "not_picked_up", "not_a_prompt", "already_accepted", "not_accepted",
+            "not_a_job", "not_a_library_request", "chunk_conflict", "manifest_incomplete", "no_library",
+            "request_paused", "paused_on_pc", "job_queued", "not_uploading", "not_requested", "song_skipped",
+            "lookahead_full", "upload_in_progress", "not_received", "not_skippable", "unknown_message",
+            "not_reconciling", "stale_round", "reconcile_incomplete", "length_required", "payload_too_large",
+            "unsupported_media_type", "duplicate_id", "manifest_invalid", "id_mismatch", "content_mismatch",
+            "ack_mismatch", "internal_error", "storage_full",
         )
+        assertEquals(specCodes, SxmicErrorCode.entries.filter { it != SxmicErrorCode.UNKNOWN }.map { it.wire })
         specCodes.forEach { assertNotEquals(SxmicErrorCode.UNKNOWN, SxmicErrorCode.fromWire(it), it) }
         assertEquals(specCodes.size, SxmicErrorCode.entries.size - 1)
         assertEquals(SxmicErrorCode.UNKNOWN, SxmicErrorCode.fromWire("something_new"))

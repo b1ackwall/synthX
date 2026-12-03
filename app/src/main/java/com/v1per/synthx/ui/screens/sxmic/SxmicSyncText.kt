@@ -1,0 +1,105 @@
+package com.v1per.synthx.ui.screens.sxmic
+
+import androidx.annotation.StringRes
+import com.v1per.synthx.R
+import com.v1per.synthx.data.sxmic.SxmicPauseReason
+import com.v1per.synthx.data.sxmic.SxmicRequestKind
+import com.v1per.synthx.data.sxmic.SxmicRequestState
+
+/**
+ * Text for every request state, pause, failure and end reason, and job phase (PROTOCOL.md 7.3 and 7.7). A value
+ * this app does not know gets generic text; unknown phases get none.
+ */
+internal object SxmicSyncText {
+    @StringRes
+    fun kind(kind: SxmicRequestKind): Int = when (kind) {
+        SxmicRequestKind.LIBRARY -> R.string.sxmic_kind_library
+        SxmicRequestKind.DELIVER -> R.string.sxmic_kind_deliver
+        SxmicRequestKind.TRANSFER, SxmicRequestKind.UNKNOWN -> R.string.sxmic_kind_transfer
+    }
+
+    @StringRes
+    fun state(state: SxmicRequestState): Int = when (state) {
+        SxmicRequestState.PENDING -> R.string.sxmic_state_pending
+        SxmicRequestState.PICKED_UP -> R.string.sxmic_state_picked_up
+        SxmicRequestState.ACCEPTED -> R.string.sxmic_state_accepted
+        SxmicRequestState.IN_PROGRESS -> R.string.sxmic_state_in_progress
+        SxmicRequestState.PAUSED -> R.string.sxmic_state_paused
+        SxmicRequestState.DONE -> R.string.sxmic_state_done
+        SxmicRequestState.FAILED -> R.string.sxmic_state_failed
+        SxmicRequestState.EXPIRED -> R.string.sxmic_state_expired
+        SxmicRequestState.CANCELLED -> R.string.sxmic_state_cancelled
+        SxmicRequestState.UNKNOWN -> R.string.sxmic_state_unknown
+    }
+
+    /** The line under the state that explains its reason, or null when the state has none. */
+    @StringRes
+    fun reason(state: SxmicRequestState, reason: String?): Int? = when (state) {
+        SxmicRequestState.PAUSED -> pause(reason)
+
+        SxmicRequestState.FAILED -> failure(reason)
+
+        SxmicRequestState.DONE -> if (reason == REASON_STORED) R.string.sxmic_done_stored else null
+
+        SxmicRequestState.EXPIRED -> when (reason) {
+            "not_picked_up" -> R.string.sxmic_expired_not_picked_up
+            "not_answered" -> R.string.sxmic_expired_not_answered
+            else -> null
+        }
+
+        SxmicRequestState.CANCELLED -> when (reason) {
+            "declined" -> R.string.sxmic_cancelled_declined
+            "pc_cancelled" -> R.string.sxmic_cancelled_pc_cancelled
+            "device_removed" -> R.string.sxmic_cancelled_device_removed
+            else -> null
+        }
+
+        else -> null
+    }
+
+    @StringRes
+    fun pause(reason: String?): Int = when {
+        reason == SxmicPauseReason.BACKEND_RESTARTED -> R.string.sxmic_pause_backend_restarted
+
+        else -> when (SxmicPauseReason.fromWire(reason)) {
+            SxmicPauseReason.FGS_TIMEOUT -> R.string.sxmic_pause_fgs_timeout
+            SxmicPauseReason.PC_UNREACHABLE -> R.string.sxmic_pause_pc_unreachable
+            SxmicPauseReason.USER_STOP -> R.string.sxmic_pause_user_stop
+            SxmicPauseReason.REBOOT -> R.string.sxmic_pause_reboot
+            null -> R.string.sxmic_pause_unknown
+        }
+    }
+
+    @StringRes
+    fun failure(reason: String?): Int = when (reason) {
+        "manifest_timeout" -> R.string.sxmic_failed_manifest_timeout
+        "manifest_invalid" -> R.string.sxmic_failed_manifest_invalid
+        "storage_full" -> R.string.sxmic_failed_storage_full
+        "reconcile_gap" -> R.string.sxmic_failed_reconcile_gap
+        "phone_offline" -> R.string.sxmic_failed_phone_offline
+        "phone_storage_full" -> R.string.sxmic_failed_phone_storage_full
+        "phone_permission" -> R.string.sxmic_failed_phone_permission
+        "phone_library_unavailable" -> R.string.sxmic_failed_phone_library_unavailable
+        "phone_error" -> R.string.sxmic_failed_phone_error
+        else -> R.string.sxmic_failed_unknown
+    }
+
+    /** The phase line; null for a phase this app does not know (the state line still shows). */
+    @StringRes
+    fun phase(phase: String?): Int? = when (phase) {
+        "queued" -> R.string.sxmic_phase_queued
+        "uploading" -> R.string.sxmic_phase_uploading
+        "streaming" -> R.string.sxmic_phase_streaming
+        "computing" -> R.string.sxmic_phase_computing
+        "delivering" -> R.string.sxmic_phase_delivering
+        "reconciling" -> R.string.sxmic_phase_reconciling
+        "finished" -> R.string.sxmic_phase_finished
+        else -> null
+    }
+
+    /** Failure tone for the states that end badly, so their text uses Error. */
+    fun isFailure(state: SxmicRequestState): Boolean =
+        state == SxmicRequestState.FAILED || state == SxmicRequestState.UNKNOWN
+
+    private const val REASON_STORED = "stored"
+}

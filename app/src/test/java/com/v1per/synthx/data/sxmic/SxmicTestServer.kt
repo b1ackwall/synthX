@@ -9,6 +9,7 @@ import java.net.ServerSocket
 import java.net.SocketException
 import java.nio.file.Files
 import java.security.KeyStore
+import java.security.MessageDigest
 import java.security.cert.X509Certificate
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
@@ -62,19 +63,40 @@ internal class SxmicTestCertificate private constructor(
  * A minimal HTTPS/1.1 server on loopback for the client tests. Connection n presents certificates[n] (the last one
  * repeats), speaks only [protocols], records every request it fully received in [requests], answers with
  * [handler] and closes the connection.
+ *
+ * Bodies are streamed: only the first [KEEP_BYTES] are kept as text, while the size and SHA-256 cover all of it, so
+ * multi-gigabyte uploads cost no memory. [early] may answer from the request line and headers alone, before the
+ * body is read (as sXmic does for `verified` or `size_mismatch`); a response with [Response.stallAfter] reads that
+ * many body bytes and then stops reading without answering, until the client gives up.
  */
 internal class SxmicTestServer(
     private val certificates: List<SxmicTestCertificate>,
     private val protocols: Array<String> = arrayOf("TLSv1.3"),
+    private val early: (Request) -> Response? = { null },
     private val handler: (Request, SxmicTestCertificate) -> Response,
 ) : AutoCloseable {
-    data class Request(val method: String, val path: String, val headers: Map<String, String>, val body: String)
+    data class Request(
+        val method: String,
+        val path: String,
+        val headers: Map<String, String>,
+        val body: String,
+        val bodyBytes: Long = 0,
+        val sha256: String = "",
+    )
 
-    data class Response(val status: Int, val body: String)
+    data class Response(
+        val status: Int,
+        val body: String = "",
+        val binary: ByteArray? = null,
+        val stallAfter: Long? = null,
+    )
 
     private val server = ServerSocket(0, BACKLOG, InetAddress.getLoopbackAddress())
     private val connections = AtomicInteger()
     val requests: MutableList<Request> = CopyOnWriteArrayList()
+
+    /** Connections that stalled on purpose ([Response.stallAfter]). */
+    val stalled = AtomicInteger()
     val port: Int get() = server.localPort
     val endpoint: SxmicEndpoint get() = SxmicEndpoint("127.0.0.1", port)
 
@@ -104,27 +126,77 @@ internal class SxmicTestServer(
     private fun serve(socket: SSLSocket, certificate: SxmicTestCertificate) {
         socket.startHandshake()
         val input = socket.inputStream
-        val head = readHead(input) ?: return
-        val lines = head.split("\r\n")
+        val lines = (readHead(input) ?: return).split("\r\n")
         val (method, path) = lines.first().split(" ").let { it[0] to it[1] }
         val headers = lines.drop(1).filter { ':' in it }.associate { line ->
             line.substringBefore(':').trim().lowercase() to line.substringAfter(':').trim()
         }
-        val length = headers["content-length"]?.toInt() ?: 0
-        val body = ByteArray(length).also { buffer ->
-            var read = 0
+        val length = headers["content-length"]?.toLong() ?: 0L
+        val head = Request(method, path, headers, "")
+        early(head)?.let { response ->
+            if (response.stallAfter != null) {
+                stall(input, response.stallAfter)
+                return
+            }
+            requests += head
+            answer(socket, response)
+            // Reads the rest of the body, so closing does not reset a connection the client still writes to.
+            drain(input, length)
+            return
+        }
+        val digest = MessageDigest.getInstance("SHA-256")
+        val kept = ByteArrayOutputStream()
+        val buffer = ByteArray(BUFFER_BYTES)
+        var read = 0L
+        while (read < length) {
+            val n = input.read(buffer, 0, minOf(buffer.size.toLong(), length - read).toInt())
+            if (n < 0) return
+            digest.update(buffer, 0, n)
+            if (kept.size() < KEEP_BYTES) kept.write(buffer, 0, minOf(n, KEEP_BYTES - kept.size()))
+            read += n
+        }
+        val request = head.copy(
+            body = kept.toString(Charsets.UTF_8.name()),
+            bodyBytes = read,
+            sha256 = digest.digest().joinToString("") { "%02x".format(it) },
+        )
+        requests += request
+        answer(socket, handler(request, certificate))
+    }
+
+    private fun drain(input: InputStream, length: Long) {
+        val buffer = ByteArray(BUFFER_BYTES)
+        var read = 0L
+        try {
             while (read < length) {
-                val n = input.read(buffer, read, length - read)
+                val n = input.read(buffer, 0, minOf(buffer.size.toLong(), length - read).toInt())
                 if (n < 0) return
                 read += n
             }
-        }.toString(Charsets.UTF_8)
-        val request = Request(method, path, headers, body)
-        requests += request
-        val response = handler(request, certificate)
-        val bytes = response.body.toByteArray(Charsets.UTF_8)
+        } catch (_: IOException) {
+            // The client closed first.
+        }
+    }
+
+    /** Reads [bytes] of the body, then stops reading and sends nothing until the client closes the connection. */
+    private fun stall(input: InputStream, bytes: Long) {
+        val buffer = ByteArray(BUFFER_BYTES)
+        var read = 0L
+        while (read < bytes) {
+            val n = input.read(buffer, 0, minOf(buffer.size.toLong(), bytes - read).toInt())
+            if (n < 0) return
+            read += n
+        }
+        stalled.incrementAndGet()
+        val deadline = System.nanoTime() + STALL_LIMIT_NS
+        while (!server.isClosed && System.nanoTime() < deadline) Thread.sleep(STALL_POLL_MS)
+    }
+
+    private fun answer(socket: SSLSocket, response: Response) {
+        val bytes = response.binary ?: response.body.toByteArray(Charsets.UTF_8)
+        val type = if (response.binary != null) "application/octet-stream" else "application/json"
         val headBytes = (
-            "HTTP/1.1 ${response.status} X\r\nContent-Type: application/json\r\n" +
+            "HTTP/1.1 ${response.status} X\r\nContent-Type: $type\r\n" +
                 "Content-Length: ${bytes.size}\r\nConnection: close\r\n\r\n"
             ).toByteArray(Charsets.US_ASCII)
         socket.outputStream.apply {
@@ -157,6 +229,10 @@ internal class SxmicTestServer(
 
     private companion object {
         const val BACKLOG = 16
+        const val KEEP_BYTES = 64 * 1024
+        const val BUFFER_BYTES = 64 * 1024
+        const val STALL_LIMIT_NS = 30_000_000_000L
+        const val STALL_POLL_MS = 50L
         const val SOCKET_TIMEOUT_MS = 10_000
         const val JOIN_TIMEOUT_MS = 5_000L
         const val CR = '\r'.code.toByte()

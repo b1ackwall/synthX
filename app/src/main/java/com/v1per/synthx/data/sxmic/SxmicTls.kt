@@ -3,6 +3,7 @@ package com.v1per.synthx.data.sxmic
 import android.annotation.SuppressLint
 import java.net.InetAddress
 import java.net.Socket
+import java.net.SocketException
 import java.security.SecureRandom
 import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
@@ -85,20 +86,31 @@ internal class FingerprintHostnameVerifier(private val expected: () -> ByteArray
 }
 
 /** A fresh TLS 1.3 context for one connection, so no TLS session is resumed past [trustManager]. */
-internal fun sxmicSocketFactory(trustManager: FingerprintTrustManager): SSLSocketFactory {
+internal fun sxmicSocketFactory(
+    trustManager: FingerprintTrustManager,
+    onSocket: (Socket) -> Unit = {},
+): SSLSocketFactory {
     val context = SSLContext.getInstance(SXMIC_TLS_PROTOCOL)
     context.init(null, arrayOf(trustManager), SecureRandom())
-    return Tls13OnlySocketFactory(context.socketFactory)
+    return Tls13OnlySocketFactory(context.socketFactory, onSocket)
 }
 
-/** Enables only TLS 1.3 on every socket it makes; a non-TLS socket is refused. */
-internal class Tls13OnlySocketFactory(private val delegate: SSLSocketFactory) : SSLSocketFactory() {
+/**
+ * Enables only TLS 1.3 on every socket it makes; a non-TLS socket is refused. Every socket it sees, the plain one
+ * under TLS included, goes to [onSocket], so a stalled call can be ended by closing it.
+ */
+internal class Tls13OnlySocketFactory(
+    private val delegate: SSLSocketFactory,
+    private val onSocket: (Socket) -> Unit = {},
+) : SSLSocketFactory() {
     override fun getDefaultCipherSuites(): Array<String> = delegate.defaultCipherSuites
 
     override fun getSupportedCipherSuites(): Array<String> = delegate.supportedCipherSuites
 
-    override fun createSocket(socket: Socket?, host: String?, port: Int, autoClose: Boolean): Socket =
-        restrict(delegate.createSocket(socket, host, port, autoClose))
+    override fun createSocket(socket: Socket?, host: String?, port: Int, autoClose: Boolean): Socket {
+        socket?.let(onSocket)
+        return restrict(delegate.createSocket(socket, host, port, autoClose))
+    }
 
     override fun createSocket(host: String?, port: Int): Socket = restrict(delegate.createSocket(host, port))
 
@@ -110,9 +122,16 @@ internal class Tls13OnlySocketFactory(private val delegate: SSLSocketFactory) : 
     override fun createSocket(address: InetAddress?, port: Int, localAddress: InetAddress?, localPort: Int): Socket =
         restrict(delegate.createSocket(address, port, localAddress, localPort))
 
-    override fun createSocket(): Socket = restrict(delegate.createSocket())
+    /**
+     * Refused the way SocketFactory's default refuses it (a SocketException caused by UnsupportedOperationException),
+     * so the connection connects a plain socket itself and layers TLS over it above. That plain socket can be closed
+     * under a blocked write; the JVM's own unconnected TLS socket cannot.
+     */
+    override fun createSocket(): Socket =
+        throw SocketException("Unconnected sockets are not used").apply { initCause(UnsupportedOperationException()) }
 
     private fun restrict(socket: Socket): Socket {
+        onSocket(socket)
         val tls = socket as? SSLSocket ?: run {
             socket.close()
             throw SSLException("The sync connection must be a TLS socket")

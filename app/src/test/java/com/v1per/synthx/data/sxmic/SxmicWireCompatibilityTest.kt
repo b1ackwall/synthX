@@ -2,8 +2,12 @@ package com.v1per.synthx.data.sxmic
 
 import androidx.lifecycle.viewModelScope
 import com.v1per.synthx.R
+import com.v1per.synthx.data.sxmic.sync.SxmicJobStore
+import com.v1per.synthx.data.sxmic.sync.SxmicLibraryCheckState
+import com.v1per.synthx.data.sxmic.sync.SxmicLibraryRunner
+import com.v1per.synthx.data.sxmic.sync.SxmicSession
 import com.v1per.synthx.ui.screens.sxmic.SxmicConnection
-import com.v1per.synthx.ui.screens.sxmic.SxmicPermissionCheck
+import com.v1per.synthx.ui.screens.sxmic.SxmicSyncController
 import com.v1per.synthx.ui.screens.sxmic.SxmicViewModel
 import com.v1per.synthx.ui.testing.TestTimeouts
 import kotlinx.coroutines.CoroutineScope
@@ -72,12 +76,25 @@ class SxmicWireCompatibilityTest {
         val dispatcher = UnconfinedTestDispatcher()
         Dispatchers.setMain(dispatcher)
         val store = FileSxmicPairingStore(folder.root, XorWrapper())
+        val sessionScope = CoroutineScope(dispatcher)
+        val session = wireSession(store, sessionScope)
         val vm = SxmicViewModel(
+            session = session,
             service = service,
-            store = store,
-            permission = SxmicPermissionCheck(sdkInt = 36) { false },
+            permission = session.permission,
             deviceName = { "Wire test phone" },
             build = "debug",
+            syncFactory = { scope ->
+                SxmicSyncController(
+                    session = session,
+                    scope = scope,
+                    startService = { false },
+                    stopService = {},
+                    libraryRunner = { api ->
+                        SxmicLibraryRunner { request, _ -> SxmicLibraryCheckState.Closed(request.id) }
+                    },
+                )
+            },
             io = Dispatchers.IO,
         )
         val visible = CoroutineScope(dispatcher)
@@ -126,6 +143,7 @@ class SxmicWireCompatibilityTest {
         } finally {
             visible.cancel()
             vm.viewModelScope.cancel()
+            sessionScope.cancel()
             Dispatchers.resetMain()
         }
     }
@@ -156,6 +174,16 @@ class SxmicWireCompatibilityTest {
         println("expired session -> ${failure.code} (${failure.httpStatus})")
         assertTrue(failure.code in setOf(SxmicErrorCode.PAIRING_EXPIRED, SxmicErrorCode.PAIRING_INVALID))
     }
+
+    private fun wireSession(store: SxmicPairingStore, scope: CoroutineScope) = SxmicSession(
+        pairingStore = store,
+        jobStore = SxmicJobStore(folder.root),
+        service = service,
+        permission = SxmicPermissionCheck(sdkInt = 36) { false },
+        scope = scope,
+        io = Dispatchers.IO,
+        apiFactory = { SxmicSyncClient(it) },
+    )
 
     private fun assumeConfigured() {
         assumeTrue("SXMIC_WIRE_UI_PORT and SXMIC_WIRE_SYNC_PORT are not set", uiPort != null && syncPort != null)

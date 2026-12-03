@@ -17,11 +17,14 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.v1per.synthx.data.sxmic.SxmicPermissionCheck
 import com.v1per.synthx.ui.components.SettingsDetailScaffold
+import com.v1per.synthx.ui.components.rememberNotificationPermissionGate
 
 /**
- * The sXmic page (debug builds only for now; see SettingsScreen). The heartbeat and the permission re-check run
- * under `repeatOnLifecycle(STARTED)`, so nothing is sent while the app is in the background.
+ * The sXmic page (debug builds only for now; see SettingsScreen). The page's hold on the heartbeat, its sync steps
+ * and the permission re-check run under `repeatOnLifecycle(STARTED)`, so the page sends nothing while the app is in
+ * the background (a running transfer service holds the heartbeat on its own).
  */
 @Composable
 fun SxmicScreen(
@@ -32,6 +35,10 @@ fun SxmicScreen(
     val state by viewModel.uiState.collectAsState()
     val address by viewModel.address.collectAsState()
     val code by viewModel.code.collectAsState()
+    val newAddress by viewModel.newAddress.collectAsState()
+    val sync by viewModel.syncState.collectAsState()
+    // Accept and Resume start the transfer service, whose notification shows the progress.
+    val notificationGate = rememberNotificationPermissionGate()
     val lifecycleOwner = LocalLifecycleOwner.current
 
     LaunchedEffect(viewModel, lifecycleOwner) {
@@ -62,8 +69,40 @@ fun SxmicScreen(
             onCancelPairAgain = viewModel::cancelPairAgain,
             onUnpair = viewModel::requestUnpair,
             onOpenAppSettings = { context.openAppSettings() },
+            addressEdit = SxmicAddressEdit(
+                open = state.addressEditOpen,
+                value = newAddress,
+                verifying = state.addressVerifying,
+                error = state.addressError,
+                onOpen = viewModel::openAddressEdit,
+                onChange = viewModel::onNewAddressChange,
+                onSave = viewModel::saveAddress,
+                onCancel = viewModel::cancelAddressEdit,
+            ),
+            sync = sync,
+            syncActions = SxmicSyncActions(
+                onStop = viewModel::stopTransfer,
+                onReopenResume = viewModel::reopenResume,
+                onReopenPrompt = viewModel::reopenTransferPrompt,
+            ),
         )
     }
+
+    SxmicTransferDialog(
+        prompt = sync.prompt,
+        visible = sync.promptDialogVisible,
+        busy = sync.busy,
+        onAccept = { notificationGate.runAfterRationale(viewModel::acceptTransfer) },
+        onDecline = viewModel::declineTransfer,
+        onDismiss = viewModel::dismissTransferPrompt,
+    )
+    SxmicResumeDialog(
+        offer = sync.resume,
+        visible = sync.resumeDialogVisible,
+        busy = sync.busy,
+        onResume = { notificationGate.runAfterRationale(viewModel::resumeTransfer) },
+        onDismiss = viewModel::dismissResume,
+    )
 
     SxmicPermissionRationaleDialog(
         visible = state.rationaleVisible,

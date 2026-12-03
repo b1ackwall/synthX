@@ -206,7 +206,7 @@ class SxmicTlsTest {
         },
         block: (SxmicTestServer) -> Unit,
     ) {
-        SxmicTestServer(certificates, protocols, handler).use(block)
+        SxmicTestServer(certificates, protocols, handler = handler).use(block)
     }
 
     private companion object {

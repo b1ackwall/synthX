@@ -34,12 +34,13 @@ internal data class PairResponse(
     @SerialName("heartbeat_s") val heartbeatSeconds: Int = SxmicProtocol.DEFAULT_HEARTBEAT_SECONDS,
 )
 
-/** `POST /sync/v1/ping` answer (section 7.0). */
+/** `POST /sync/v1/ping` answer (section 7.0). [requests] holds the device's open request, at most one. */
 @Serializable
 internal data class PingResponse(
     @SerialName("device_id") val deviceId: String,
     @SerialName("server_time") val serverTime: Long = 0,
     @SerialName("heartbeat_s") val heartbeatSeconds: Int = SxmicProtocol.DEFAULT_HEARTBEAT_SECONDS,
+    val requests: List<RequestWire> = emptyList(),
 )
 
 /** Every error body (section 9). The server's `message` is parsed but never shown. */
@@ -52,13 +53,15 @@ internal data class ErrorBody(
     val message: String? = null,
     val retryable: Boolean = false,
     @SerialName("retry_after_s") val retryAfterSeconds: Double? = null,
+    /** Only with `manifest_incomplete` and `reconcile_incomplete` (sections 7.5 and 7.12). */
+    @SerialName("missing_chunks") val missingChunks: List<Int> = emptyList(),
 )
 
-/** The error codes of section 9; [UNKNOWN] covers any code a newer PC adds. */
+/** The error codes of section 9, in its order; [UNKNOWN] covers any code a newer PC adds. */
 enum class SxmicErrorCode(val wire: String) {
     BAD_REQUEST("bad_request"),
     LENGTH_MISMATCH("length_mismatch"),
-    UNSUPPORTED_ELEMENT_TYPE("unsupported_element_type"),
+    SIZE_MISMATCH("size_mismatch"),
     UNAUTHENTICATED("unauthenticated"),
     FORBIDDEN_SOURCE("forbidden_source"),
     PAIRING_INVALID("pairing_invalid"),
@@ -68,16 +71,39 @@ enum class SxmicErrorCode(val wire: String) {
     METHOD_NOT_ALLOWED("method_not_allowed"),
     REQUEST_TIMEOUT("request_timeout"),
     TOO_MANY_DEVICES("too_many_devices"),
+    REQUEST_CLOSED("request_closed"),
+    NOT_PICKED_UP("not_picked_up"),
+    NOT_A_PROMPT("not_a_prompt"),
+    ALREADY_ACCEPTED("already_accepted"),
+    NOT_ACCEPTED("not_accepted"),
+    NOT_A_JOB("not_a_job"),
+    NOT_A_LIBRARY_REQUEST("not_a_library_request"),
+    CHUNK_CONFLICT("chunk_conflict"),
+    MANIFEST_INCOMPLETE("manifest_incomplete"),
+    NO_LIBRARY("no_library"),
+    REQUEST_PAUSED("request_paused"),
+    PAUSED_ON_PC("paused_on_pc"),
+    JOB_QUEUED("job_queued"),
+    NOT_UPLOADING("not_uploading"),
+    NOT_REQUESTED("not_requested"),
+    SONG_SKIPPED("song_skipped"),
+    LOOKAHEAD_FULL("lookahead_full"),
     UPLOAD_IN_PROGRESS("upload_in_progress"),
+    NOT_RECEIVED("not_received"),
+    NOT_SKIPPABLE("not_skippable"),
+    UNKNOWN_MESSAGE("unknown_message"),
+    NOT_RECONCILING("not_reconciling"),
+    STALE_ROUND("stale_round"),
+    RECONCILE_INCOMPLETE("reconcile_incomplete"),
     LENGTH_REQUIRED("length_required"),
     PAYLOAD_TOO_LARGE("payload_too_large"),
-    UNSUPPORTED_FORMAT("unsupported_format"),
-    CONTENT_MISMATCH("content_mismatch"),
+    UNSUPPORTED_MEDIA_TYPE("unsupported_media_type"),
+    DUPLICATE_ID("duplicate_id"),
+    MANIFEST_INVALID("manifest_invalid"),
     ID_MISMATCH("id_mismatch"),
-    RATE_LIMITED("rate_limited"),
+    CONTENT_MISMATCH("content_mismatch"),
+    ACK_MISMATCH("ack_mismatch"),
     INTERNAL_ERROR("internal_error"),
-    BUSY("busy"),
-    SHUTTING_DOWN("shutting_down"),
     STORAGE_FULL("storage_full"),
     UNKNOWN(""),
     ;
@@ -90,8 +116,16 @@ enum class SxmicErrorCode(val wire: String) {
 
 /** Why a sync call did not succeed. Shown to the user only through fixed messages. */
 sealed interface SxmicFailure {
-    /** The PC answered with an error body (or an error status without one: [SxmicErrorCode.UNKNOWN]). */
-    data class Server(val code: SxmicErrorCode, val httpStatus: Int, val retryable: Boolean) : SxmicFailure
+    /**
+     * The PC answered with an error body (or an error status without one: [SxmicErrorCode.UNKNOWN]).
+     * [missingChunks] is filled only for `manifest_incomplete` and `reconcile_incomplete`.
+     */
+    data class Server(
+        val code: SxmicErrorCode,
+        val httpStatus: Int,
+        val retryable: Boolean,
+        val missingChunks: List<Int> = emptyList(),
+    ) : SxmicFailure
 
     /** No answer: refused, timed out or no route. Also what a denied local-network permission looks like. */
     data object Unreachable : SxmicFailure

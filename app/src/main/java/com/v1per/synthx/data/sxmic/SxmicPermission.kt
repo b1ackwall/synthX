@@ -1,4 +1,4 @@
-package com.v1per.synthx.ui.screens.sxmic
+package com.v1per.synthx.data.sxmic
 
 import android.Manifest
 import android.annotation.SuppressLint

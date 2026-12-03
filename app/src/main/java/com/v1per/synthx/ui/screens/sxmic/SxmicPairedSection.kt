@@ -21,7 +21,7 @@ import com.v1per.synthx.ui.theme.Strokes
 
 /**
  * The paired PC: its address, the first 8 bytes of its certificate fingerprint (to compare with the PC page), the
- * live status from the heartbeat, the last contact, and Unpair. After a certificate mismatch the pairing is kept
+ * live status from the heartbeat, the last contact, Change address and Unpair. After a certificate mismatch the pairing is kept
  * and "Pair again" is offered (PROTOCOL.md 2.4).
  */
 @Composable
@@ -31,6 +31,7 @@ internal fun SxmicPairedSection(
     @StringRes connectionError: Int?,
     lastContactMillis: Long?,
     pairAgainOpen: Boolean,
+    address: SxmicAddressEdit,
     onPairAgain: () -> Unit,
     onUnpair: () -> Unit,
 ) {
@@ -52,6 +53,17 @@ internal fun SxmicPairedSection(
         tone = SxmicTone.Normal,
     )
     if (pairAgainOpen) return
+    if (address.open) {
+        SxmicAddressForm(
+            address = address.value,
+            verifying = address.verifying,
+            error = address.error,
+            onAddressChange = address.onChange,
+            onSave = address.onSave,
+            onCancel = address.onCancel,
+        )
+        return
+    }
     val unpairButton: @Composable () -> Unit = {
         SynthXSecondaryButton(onClick = onUnpair, width = SynthXButtonWidth.Standard) {
             Text(stringResource(R.string.sxmic_action_unpair))
@@ -68,9 +80,29 @@ internal fun SxmicPairedSection(
             modifier = Modifier.padding(horizontal = Spacing.HorizontalPadding, vertical = Spacing.sm),
         )
     } else {
-        SxmicSecondaryAction(text = stringResource(R.string.sxmic_action_unpair), onClick = onUnpair)
+        SynthXButtonPair(
+            primary = {
+                SynthXSecondaryButton(onClick = address.onOpen, width = SynthXButtonWidth.Standard) {
+                    Text(stringResource(R.string.sxmic_action_change_address))
+                }
+            },
+            secondary = unpairButton,
+            modifier = Modifier.padding(horizontal = Spacing.HorizontalPadding, vertical = Spacing.sm),
+        )
     }
 }
+
+/** The address change's state and callbacks, passed down as one value. */
+internal class SxmicAddressEdit(
+    val open: Boolean,
+    val value: String,
+    val verifying: Boolean,
+    @param:StringRes val error: Int?,
+    val onOpen: () -> Unit,
+    val onChange: (String) -> Unit,
+    val onSave: () -> Unit,
+    val onCancel: () -> Unit,
+)
 
 @Composable
 private fun ConnectionLine(connection: SxmicConnection, @StringRes connectionError: Int?) {
