@@ -179,6 +179,20 @@ internal object BackupSchemaContracts {
                 ),
             hasMigrationPathToCurrent = true,
         ),
+        // 18_19 adds listen_history and two playback_cursor columns.
+        BackupSchemaContract(
+            userVersion = 19,
+            roomIdentityHash = "4d8dfe15691bcb732970f05ef9e7775c",
+            expectedTables = coreTables +
+                setOf(
+                    "queue_items",
+                    "queue_baseline_items",
+                    "playback_cursor",
+                    "pending_cleanups",
+                    "listen_history",
+                ),
+            hasMigrationPathToCurrent = true,
+        ),
     ).associateBy { it.userVersion }
 
     val current: BackupSchemaContract

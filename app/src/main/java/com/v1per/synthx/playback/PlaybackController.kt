@@ -30,9 +30,12 @@ class PlaybackController(private val engine: PlaybackEngine) {
 
     suspend fun playQueue(songs: List<Song>, startIndex: Int, shuffle: Boolean? = null) =
         engine.playQueue(songs, startIndex, shuffle)
+    suspend fun playQueue(songs: List<Song>, startIndex: Int, shuffle: Boolean?, origin: PlayOrigin) =
+        engine.playQueue(songs, startIndex, shuffle, origin)
     suspend fun restoreSavedQueue() = engine.restoreSavedQueue()
     fun persistPlaybackState() = engine.persistPlaybackState()
     fun next() = engine.next()
+    fun nextFromTap() = engine.nextFromTap()
     fun previous() = engine.previous()
     suspend fun setShuffleEnabled(enabled: Boolean) = engine.setShuffleEnabled(enabled)
     fun setRepeatMode(mode: RepeatMode) = engine.setRepeatMode(mode)

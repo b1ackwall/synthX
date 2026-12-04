@@ -4,6 +4,7 @@ import com.v1per.synthx.data.repository.AdmittedQueuePersistenceRepository
 import com.v1per.synthx.data.repository.QueueExtraTag
 import com.v1per.synthx.data.repository.QueueSlot
 import com.v1per.synthx.data.repository.QueueSlotRecord
+import com.v1per.synthx.data.repository.QueueSourceWrite
 import com.v1per.synthx.data.repository.QueueSnapshot
 import com.v1per.synthx.data.repository.SongRepository
 import com.v1per.synthx.ui.testing.stubSongRepository
@@ -47,6 +48,9 @@ internal class RecordingQueueRepository :
     AdmittedQueuePersistenceRepository {
 
     val writes = CopyOnWriteArrayList<QueueWrite>()
+
+    /** The source write of each unified write, in order; kept out of [writes] so their equality is unchanged. */
+    val sourceWrites = CopyOnWriteArrayList<QueueSourceWrite>()
 
     /** What [getQueueSnapshot] serves; the default is "nothing saved". */
     @Volatile var snapshot: QueueSnapshot = QueueSnapshot(emptyList(), 0, null)
@@ -109,7 +113,9 @@ internal class RecordingQueueRepository :
         extras: Map<String, QueueExtraTag>,
         shuffleReordered: Boolean,
         queueCustomized: Boolean,
+        sourceWrite: QueueSourceWrite,
     ) {
+        sourceWrites += sourceWrite
         writes += QueueWrite.Unified(
             activeSlots,
             baselineSlots,

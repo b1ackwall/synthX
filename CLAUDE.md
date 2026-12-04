@@ -93,7 +93,7 @@ Packages under app/src/main/java/com/v1per/synthx/:
 - Root: MainActivity.kt, DatabaseStartupContent.kt (startup-failure composables MainActivity shows), SynthXApplication.kt
 - data/ (root files) - shared data-layer helpers: file-operation coordination, song deletion/remap events, safe flow collection
 - data/backup/ - backup, restore and startup gating: BackupManager (catalog and verification in BackupManager*.kt siblings), RestoreCoordinator (the admission authority), RestoreTransaction, DatabaseStartupGate
-- data/db/ - Room entities, DAOs, SynthXDatabase (see Architecture), SynthXLegacyMigrations (frozen MIGRATION_1_2 to MIGRATION_7_8; the chain itself stays in SynthXDatabase.ALL_MIGRATIONS)
+- data/db/ - Room entities, DAOs, SynthXDatabase (see Architecture), SynthXLegacyMigrations (frozen MIGRATION_1_2 to MIGRATION_7_8) and SynthXMigrations (MIGRATION_8_9 onward; new migrations go here); the chain itself stays in SynthXDatabase.ALL_MIGRATIONS
 - data/playlistart/ - generated playlist cover art support (hue selection, palette helpers, backfill for playlists that predate the art columns). The drawing itself lives in ui/components/PlaylistArt*.kt
 - data/repository/ - domain models, SongRepository/SongRepositoryImpl (override bodies in SongRepositoryImpl*.kt siblings), and the admission wrappers RepositoryDbOperation/RepositoryDbFlow (see Architecture - do not bypass these)
 - data/scanner/ - FolderScanner (scan body in FolderScannerScan.kt), scan workers, HashUtils (SHA-256 fingerprinting)
@@ -101,7 +101,7 @@ Packages under app/src/main/java/com/v1per/synthx/:
 - data/sxmic/sync/ - the phone side of a sync: SxmicSession (the one heartbeat of the process and the shared sync state), SxmicJobRunner (drives an accepted job: uploads, vector pulls, acknowledgements, reconciliation), SxmicJobStore (sxmic_job.json in noBackupFilesDir: the open job, no per-song data; like sxmic_pairing.json it is also excluded by name from cloud backup and device transfer in backup_rules.xml and data_extraction_rules.xml; SxmicSourceRulesTest checks the job file's entries), SxmicLibraryManifest (the library check), SxmicSongFiles (song rows through RepositoryDbOperation and the repository, file access through the content resolver), SxmicSyncService (the foreground service) and SxmicSyncNotification, SxmicVectorDatabase and SxmicVectorStore (the received vectors, see Architecture)
 - navigation/ - Screen.kt (nav routes)
 - perf/ - perf trace section names and test tags shared by app code and benchmarks
-- playback/ - PlaybackEngine -> ExoPlayerEngine (split across ExoPlayerEngine*.kt siblings) -> PlaybackController -> PlaybackViewModel, SynthXPlaybackService, QueuePersistence
+- playback/ - PlaybackEngine -> ExoPlayerEngine (split across ExoPlayerEngine*.kt siblings) -> PlaybackController -> PlaybackViewModel, SynthXPlaybackService, QueuePersistence, and the listening history: ListenSession (pure state machine), ListenHistoryRecorder (process singleton fed by the service's player and by the causes the engine records in ExoPlayerEngineListenHistory.kt) and ListenHistoryWriter
 - preferences/ - PreferencesManager and the small trackers/gates built on it
 - ui/ (root files) - MainScaffold.kt does shell-level gating on RestoreCoordinator.Mode/Terminal and switches between the normal nav graph, the restore-maintenance surface and the terminal (restart-required) surface (the two restore surfaces live in RestoreShellSurfaces.kt); SynthXNavHost.kt plus the *Routes.kt files hold the nav graph
 - ui/common/ - UiState and small shared UI helpers
@@ -153,10 +153,11 @@ unless SXMIC_WIRE_UI_PORT and SXMIC_WIRE_SYNC_PORT are set.
   a nested `class Factory` (ViewModelProvider.Factory) or a companion `fun factory(...)`
   returning one (used where the route passes an id). Follow the shape of the neighbouring screen.
   There is intentionally no di/ package — do not add one unless explicitly instructed.
-- Room DB (SynthXDatabase), version 18. Entities: songs (incl. album_art_full_uri, in_inbox), artists, albums,
+- Room DB (SynthXDatabase), version 19. Entities: songs (incl. album_art_full_uri, in_inbox), artists, albums,
   song_artists, playlist_groups, playlists (incl. art_hue, art_structure_seed), playlist_songs,
   queue_items, queue_baseline_items, pending_cleanups,
-  playback_cursor (single-row resume cursor + shuffle/repeat mode, see PlaybackCursorEntity).
+  playback_cursor (single-row resume cursor + shuffle/repeat mode + the saved queue's play source, see
+  PlaybackCursorEntity), listen_history (one row per play, no foreign key to songs, see ListenHistoryEntity).
 - ALL_MIGRATIONS in SynthXDatabase.kt is the single canonical migration chain — both the
   normal Room builder and createStandalone() (used for offline restore-candidate validation)
   must reference this same shared list. Never give createStandalone() or any other SynthXDatabase
@@ -169,8 +170,8 @@ unless SXMIC_WIRE_UI_PORT and SXMIC_WIRE_SYNC_PORT are set.
   Flow/operation must be constructed *inside* the lambda passed to these wrappers, never
   built outside and captured. Other direct entry points that call RestoreCoordinator
   themselves: WorkerDatabaseAccess.run (workers), PlaylistExportMaterialization.run,
-  FolderScannerAdmission.direct, FolderScanner.verify, BackupManager, SongGraduation and
-  QueuePersistence. This lets RestoreCoordinator safely quiesce/drain live DB work during a
+  FolderScannerAdmission.direct, FolderScanner.verify, BackupManager, SongGraduation,
+  QueuePersistence and ListenHistoryWriter. This lets RestoreCoordinator safely quiesce/drain live DB work during a
   restore. The only legitimate bypasses are restore's own internal machinery
   (getInstanceForRestore, createStandalone, RestoreTransaction) operating under
   RestoreCoordinator.exclusive — never bypass these gates for ordinary

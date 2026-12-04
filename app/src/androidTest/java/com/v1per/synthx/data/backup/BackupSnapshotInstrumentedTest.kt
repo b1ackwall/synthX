@@ -130,7 +130,7 @@ class BackupSnapshotInstrumentedTest {
         // identity hash for a freshly built database, not just internal self-consistency.
         // Update this to the new version's exported app/schemas/.../<N>.json identityHash on
         // every SynthXDatabase.VERSION bump (see CLAUDE.md's migration checklist).
-        assertEquals("42ff5d3f63069f191542dbfd4701700f", validated.schema.roomIdentityHash)
+        assertEquals("4d8dfe15691bcb732970f05ef9e7775c", validated.schema.roomIdentityHash)
         assertTrue(
             validated.schema.expectedTables.containsAll(
                 setOf(

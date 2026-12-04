@@ -63,7 +63,7 @@ class Migration10To11Test {
             name,
             11,
             true,
-            SynthXDatabase.MIGRATION_10_11,
+            MIGRATION_10_11,
         )
 
         migrated.use { database ->
@@ -89,7 +89,7 @@ class Migration10To11Test {
             name,
             11,
             true,
-            SynthXDatabase.MIGRATION_10_11,
+            MIGRATION_10_11,
         )
 
         migrated.use { database ->
@@ -119,7 +119,7 @@ class Migration10To11Test {
             name,
             11,
             true,
-            SynthXDatabase.MIGRATION_10_11,
+            MIGRATION_10_11,
         )
 
         migrated.use { database ->
@@ -141,7 +141,7 @@ class Migration10To11Test {
             name,
             11,
             true,
-            SynthXDatabase.MIGRATION_10_11,
+            MIGRATION_10_11,
         )
 
         migrated.use { database ->

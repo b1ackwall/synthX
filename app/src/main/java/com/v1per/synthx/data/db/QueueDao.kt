@@ -6,6 +6,8 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import com.v1per.synthx.data.repository.QueueExtraTag
+import com.v1per.synthx.data.repository.QueueSource
+import com.v1per.synthx.data.repository.QueueSourceWrite
 import com.v1per.synthx.data.repository.QueueSlotRecord
 
 @Dao
@@ -53,6 +55,8 @@ interface QueueDao {
                 shuffleReordered = previous?.shuffleReordered ?: false,
                 queueCustomized = previous?.queueCustomized ?: false,
                 currentQueuePosition = currentQueuePositionFor(currentSlotId, previous),
+                playSource = previous?.playSource,
+                sourceId = previous?.sourceId,
             ),
         )
     }
@@ -87,6 +91,8 @@ interface QueueDao {
                 shuffleReordered = shuffleReordered ?: previous?.shuffleReordered ?: false,
                 queueCustomized = queueCustomized ?: previous?.queueCustomized ?: false,
                 currentQueuePosition = currentQueuePositionFor(currentSlotId, previous),
+                playSource = previous?.playSource,
+                sourceId = previous?.sourceId,
             ),
         )
     }
@@ -157,7 +163,8 @@ interface QueueDao {
      * call sites (a plain track transition, Play Next, a drag-reorder) keep using those.
      * The session-extra tags [extras], the reorder flag [shuffleReordered] and the customised-queue
      * flag [queueCustomized] land in the same transaction, as given; the queue position is read from
-     * the rows just written.
+     * the rows just written. [sourceWrite] sets the saved queue's source (a fresh play) or keeps the
+     * stored one.
      */
     @Transaction
     suspend fun replaceQueueBaselineAndCursor(
@@ -170,6 +177,7 @@ interface QueueDao {
         extras: Map<String, QueueExtraTag>,
         shuffleReordered: Boolean,
         queueCustomized: Boolean,
+        sourceWrite: QueueSourceWrite = QueueSourceWrite.Keep,
     ) {
         clearQueue()
         insertQueueItems(queueItemRows(activeSlots, extras))
@@ -179,6 +187,11 @@ interface QueueDao {
                 BaselineQueueItemEntity(slotId = slot.slotId, position = index, songId = slot.songId)
             },
         )
+        val previous = getCursor()
+        val source = when (sourceWrite) {
+            QueueSourceWrite.Keep -> QueueSource.fromStored(previous?.playSource, previous?.sourceId)
+            is QueueSourceWrite.Set -> sourceWrite.source
+        }
         upsertCursor(
             PlaybackCursorEntity(
                 currentSlotId = currentSlotId,
@@ -187,7 +200,9 @@ interface QueueDao {
                 repeatMode = repeatMode,
                 shuffleReordered = shuffleReordered,
                 queueCustomized = queueCustomized,
-                currentQueuePosition = currentQueuePositionFor(currentSlotId, getCursor()),
+                currentQueuePosition = currentQueuePositionFor(currentSlotId, previous),
+                playSource = source?.source?.storedValue,
+                sourceId = source?.sourceId,
             ),
         )
     }

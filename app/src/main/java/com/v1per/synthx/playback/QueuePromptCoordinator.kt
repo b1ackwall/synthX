@@ -1,5 +1,6 @@
 package com.v1per.synthx.playback
 
+import com.v1per.synthx.data.repository.QueueSource
 import com.v1per.synthx.data.repository.Song
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -28,7 +29,7 @@ internal class QueuePromptCoordinator(
     private val isQueueCustomized: () -> Boolean,
     private val hasActivePlayback: () -> Boolean,
     private val isNextInQueue: (songId: String) -> Boolean,
-    private val playQueue: (songs: List<Song>, startIndex: Int, shuffle: Boolean?) -> Unit,
+    private val playQueue: (songs: List<Song>, startIndex: Int, shuffle: Boolean?, origin: PlayOrigin) -> Unit,
     private val holdWhilePending: (waitsForRestore: Boolean, action: suspend () -> Unit) -> Boolean,
     private val holdFreshPlay: (waitsForRestore: Boolean, action: suspend () -> Unit) -> Boolean,
     private val resume: () -> Unit,
@@ -57,9 +58,11 @@ internal class QueuePromptCoordinator(
             _queuePrompt.value = null
             _queueReplacePrompt.value = QueueReplacePromptEvent(request)
         } else {
-            playQueue(request.songs, request.startIndex, request.shuffle)
+            playQueue(request.songs, request.startIndex, request.shuffle, request.origin())
         }
     }
+
+    private fun PlayAllRequest.origin() = PlayOrigin(ListenCause.PLAYBTN, source)
 
     /**
      * Holds [decide] while the restore is pending and nothing is playing, dropping any earlier held
@@ -79,7 +82,7 @@ internal class QueuePromptCoordinator(
      * nothing to preserve, and "Keep" against a stopped player would insert into a dead
      * timeline. While the saved queue is restoring, the decision waits for it ([heldForRestore]).
      */
-    fun requestPlayQueue(songs: List<Song>, startIndex: Int) {
+    fun requestPlayQueue(songs: List<Song>, startIndex: Int, source: QueueSource? = null) {
         // The incoming list is whatever a screen displays, which can include missing songs
         // mixed in among playable ones (SongRow disables tapping them, but leaves them in
         // the list so the row still renders dimmed) — strip them here, once, upstream of
@@ -91,7 +94,12 @@ internal class QueuePromptCoordinator(
         val filteredSongs = songs.filterNot { it.isMissing }
         val filteredIndex = filteredSongs.indexOfFirst { it.id == tapped.id }
         if (filteredIndex < 0) return
-        val event = QueuePromptEvent(tappedSong = tapped, contextSongs = filteredSongs, startIndex = filteredIndex)
+        val event = QueuePromptEvent(
+            tappedSong = tapped,
+            contextSongs = filteredSongs,
+            startIndex = filteredIndex,
+            source = source,
+        )
         if (heldForRestore { decideTap(event, asksNow()) }) return
         decideTap(event, isQueueCustomized() && hasActivePlayback())
     }
@@ -101,7 +109,7 @@ internal class QueuePromptCoordinator(
             _queueReplacePrompt.value = null
             _queuePrompt.value = event
         } else {
-            playQueue(event.contextSongs, event.startIndex, null)
+            clearQueueAndPlay(event.contextSongs, event.startIndex, event.source)
         }
     }
 
@@ -110,7 +118,7 @@ internal class QueuePromptCoordinator(
 
     /** Clear on the pending prompt, closing it; nothing when none is pending. */
     fun answerClear() {
-        takeQueuePrompt()?.let { clearQueueAndPlay(it.contextSongs, it.startIndex) }
+        takeQueuePrompt()?.let { clearQueueAndPlay(it.contextSongs, it.startIndex, it.source) }
     }
 
     fun dismissQueuePrompt() {
@@ -121,7 +129,7 @@ internal class QueuePromptCoordinator(
     fun answerReplace() {
         val request = _queueReplacePrompt.value?.request ?: return
         _queueReplacePrompt.value = null
-        playQueue(request.songs, request.startIndex, request.shuffle)
+        playQueue(request.songs, request.startIndex, request.shuffle, request.origin())
     }
 
     fun dismissQueueReplacePrompt() {
@@ -157,21 +165,23 @@ internal class QueuePromptCoordinator(
         val song = prompt.tappedSong
         val active = hasActivePlayback()
         val held = holdWhilePending(!active) {
-            if (!controller.keepAfterWait(song, resume)) clearQueueAndPlay(prompt.contextSongs, prompt.startIndex)
+            if (!controller.keepAfterWait(song, resume)) {
+                clearQueueAndPlay(prompt.contextSongs, prompt.startIndex, prompt.source)
+            }
         }
         if (held) return true
         if (!active) {
-            clearQueueAndPlay(prompt.contextSongs, prompt.startIndex)
+            clearQueueAndPlay(prompt.contextSongs, prompt.startIndex, prompt.source)
             return true
         }
         if (!isNextInQueue(song.id) && !controller.playNext(song)) return null
-        controller.next()
+        controller.nextFromTap()
         resume()
         return true
     }
 
-    /** Clear: the ordinary fresh-queue path, discarding whatever the user had queued. */
-    fun clearQueueAndPlay(songs: List<Song>, startIndex: Int) {
-        playQueue(songs, startIndex, null)
+    /** Clear: the ordinary fresh-queue path of a song tap, discarding whatever the user had queued. */
+    fun clearQueueAndPlay(songs: List<Song>, startIndex: Int, source: QueueSource? = null) {
+        playQueue(songs, startIndex, null, PlayOrigin(ListenCause.CLICKROW, source))
     }
 }

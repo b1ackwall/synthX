@@ -375,6 +375,7 @@ class SongRepositoryImpl(
         extras: Map<String, QueueExtraTag>,
         shuffleReordered: Boolean,
         queueCustomized: Boolean,
+        sourceWrite: QueueSourceWrite,
     ) = setUnifiedQueueStateInternal(
         activeSlots,
         baselineSlots,
@@ -385,6 +386,7 @@ class SongRepositoryImpl(
         extras,
         shuffleReordered,
         queueCustomized,
+        sourceWrite,
     )
 
     internal fun PlaylistEntity.toDomain(): Playlist = Playlist(

@@ -121,7 +121,7 @@ class Migration15To16PinnedBehaviourTest {
         val spy = object : Migration(15, 16) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 foreignKeysDuringMigration = db.singleInt("PRAGMA foreign_keys")
-                SynthXDatabase.MIGRATION_15_16.migrate(db)
+                MIGRATION_15_16.migrate(db)
             }
         }
         // The full chain, with the spy standing in for the 15->16 step, so Room can open at the current version.
@@ -159,7 +159,7 @@ class Migration15To16PinnedBehaviourTest {
             assertEquals(1, db.singleInt("PRAGMA foreign_keys"))
             db.beginTransaction()
             val failure = try {
-                assertThrows(IllegalStateException::class.java) { SynthXDatabase.MIGRATION_15_16.migrate(db) }
+                assertThrows(IllegalStateException::class.java) { MIGRATION_15_16.migrate(db) }
             } finally {
                 db.endTransaction()
             }
@@ -223,7 +223,7 @@ class Migration15To16PinnedBehaviourTest {
     }
 
     private fun migrate(name: String): SupportSQLiteDatabase =
-        helper.runMigrationsAndValidate(name, 16, true, SynthXDatabase.MIGRATION_15_16)
+        helper.runMigrationsAndValidate(name, 16, true, MIGRATION_15_16)
 
     private fun databaseName(label: String) = "migration-15-16-pinned-$label-${UUID.randomUUID()}.db".also(names::add)
 }

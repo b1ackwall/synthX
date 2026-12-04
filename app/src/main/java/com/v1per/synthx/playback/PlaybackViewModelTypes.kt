@@ -1,5 +1,6 @@
 package com.v1per.synthx.playback
 
+import com.v1per.synthx.data.repository.QueueSource
 import com.v1per.synthx.data.repository.Song
 
 /**
@@ -8,9 +9,15 @@ import com.v1per.synthx.data.repository.Song
  * Carries both readings of the tap, because the two answers need different ones: "Keep"
  * only ever acts on [tappedSong], while "Clear" rebuilds the queue from [contextSongs] at
  * [startIndex]. Keeping [tappedSong] as its own field rather than making the UI index back
- * into the list is what stops the two from drifting apart.
+ * into the list is what stops the two from drifting apart. [source] is the tapped list's source,
+ * which a cleared queue records.
  */
-data class QueuePromptEvent(val tappedSong: Song, val contextSongs: List<Song>, val startIndex: Int)
+data class QueuePromptEvent(
+    val tappedSong: Song,
+    val contextSongs: List<Song>,
+    val startIndex: Int,
+    val source: QueueSource? = null,
+)
 
 /** Outcome of [PlaybackViewModel.playNext]/[PlaybackViewModel.addToQueue]. */
 sealed class QueueAddResult {

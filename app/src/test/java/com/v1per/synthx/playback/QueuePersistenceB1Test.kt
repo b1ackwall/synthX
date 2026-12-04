@@ -14,6 +14,7 @@ import com.v1per.synthx.data.repository.QueueCursor
 import com.v1per.synthx.data.repository.QueueSlot
 import com.v1per.synthx.data.repository.QueueExtraTag
 import com.v1per.synthx.data.repository.QueueSlotRecord
+import com.v1per.synthx.data.repository.QueueSourceWrite
 import com.v1per.synthx.data.repository.QueueSnapshot
 import com.v1per.synthx.data.repository.ReplaceSongMembershipSnapshot
 import com.v1per.synthx.data.repository.ReplaceSongPreviewResult
@@ -84,6 +85,7 @@ class QueuePersistenceB1Test {
             extras: Map<String, QueueExtraTag>,
             shuffleReordered: Boolean,
             queueCustomized: Boolean,
+            sourceWrite: QueueSourceWrite,
         ) {
             started.complete(Unit)
             gate?.await()

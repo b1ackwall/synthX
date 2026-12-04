@@ -203,5 +203,6 @@ internal fun ExoPlayerEngine.seekToQueueItemInternal(slotId: String) {
     controller ?: return
     val currentIndex = orderStore.indexOfSlot(_currentSlotId.value)
     val target = resolveUpcomingSeekTarget(currentIndex, orderStore.indexOfSlot(slotId)) ?: return
+    noteNavigationCause(orderStore.slotAt(target)?.slotId, ListenCause.CLICKROW)
     seekToLiveIndex(target, play = true)
 }

@@ -63,7 +63,7 @@ class Migration8To9Test {
             name,
             9,
             true,
-            SynthXDatabase.MIGRATION_8_9,
+            MIGRATION_8_9,
         )
 
         migrated.use { database ->
@@ -84,7 +84,7 @@ class Migration8To9Test {
             name,
             9,
             true,
-            SynthXDatabase.MIGRATION_8_9,
+            MIGRATION_8_9,
         )
 
         migrated.use { database ->
@@ -133,7 +133,7 @@ class Migration8To9Test {
             name,
             9,
             true,
-            SynthXDatabase.MIGRATION_8_9,
+            MIGRATION_8_9,
         )
 
         migrated.use { database ->

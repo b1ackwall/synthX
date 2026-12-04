@@ -269,6 +269,9 @@ private suspend fun SongRepositoryImpl.transplantIdentity(
         songDao.dismissFromStarred(newSongId)
     }
 
+    // The replacement takes over the old song's listening history in the same transaction.
+    database.listenHistoryDao().repointSong(oldSongId, newSongId)
+
     deleteSongRowWithArtRepoint(songDao, albumDao, oldSongId)
 
     val operationId = UUID.randomUUID().toString()

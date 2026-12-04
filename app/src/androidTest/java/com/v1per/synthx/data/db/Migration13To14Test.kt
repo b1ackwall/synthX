@@ -111,7 +111,7 @@ class Migration13To14Test {
         name,
         14,
         true,
-        SynthXDatabase.MIGRATION_13_14,
+        MIGRATION_13_14,
     )
 
     private fun assertNullArt(database: SupportSQLiteDatabase, playlistId: String) {

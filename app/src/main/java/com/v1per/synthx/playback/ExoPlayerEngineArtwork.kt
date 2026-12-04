@@ -2,6 +2,7 @@ package com.v1per.synthx.playback
 
 import android.annotation.SuppressLint
 import android.net.Uri
+import android.os.Bundle
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.createBitmap
 import androidx.core.net.toUri
@@ -94,6 +95,8 @@ internal fun buildMediaItem(slotId: String, song: Song, artworkData: ByteArray?)
     val metadata = MediaMetadata.Builder()
         .setTitle(song.title)
         .setArtist(song.artist)
+        // Read back by the listening history on the service's side of the session.
+        .setExtras(Bundle().apply { putString(SONG_ID_EXTRA, song.id) })
         .apply {
             artworkData?.let { setArtworkData(it, MediaMetadata.PICTURE_TYPE_FRONT_COVER) }
         }

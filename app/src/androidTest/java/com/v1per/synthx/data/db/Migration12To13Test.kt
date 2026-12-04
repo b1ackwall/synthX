@@ -109,7 +109,7 @@ class Migration12To13Test {
         name,
         13,
         true,
-        SynthXDatabase.MIGRATION_12_13,
+        MIGRATION_12_13,
     )
 
     private fun assertNullSwatches(database: SupportSQLiteDatabase, songId: String) {

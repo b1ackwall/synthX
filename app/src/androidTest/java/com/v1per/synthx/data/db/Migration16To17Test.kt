@@ -51,7 +51,7 @@ class Migration16To17Test {
             QUEUE_TABLES.associateWith { database.readRows(it, orderBy = ORDER_BY.getValue(it)) }
         }
 
-        helper.runMigrationsAndValidate(name, 17, true, SynthXDatabase.MIGRATION_16_17).use { database ->
+        helper.runMigrationsAndValidate(name, 17, true, MIGRATION_16_17).use { database ->
             assertEquals(
                 listOf("slot_id", "position", "song_id", "extra_kind", "extra_sequence"),
                 database.columnNames("queue_items"),
@@ -81,7 +81,7 @@ class Migration16To17Test {
         val name = databaseName("write")
         helper.createDatabase(name, 16).use(::seedV16Queue)
 
-        helper.runMigrationsAndValidate(name, 17, true, SynthXDatabase.MIGRATION_16_17).use { database ->
+        helper.runMigrationsAndValidate(name, 17, true, MIGRATION_16_17).use { database ->
             database.execSQL(
                 "INSERT INTO queue_items (slot_id, position, song_id, extra_kind, extra_sequence) " +
                     "VALUES ('slot-x', 3, ?, 1, 7)",

@@ -127,6 +127,13 @@ interface PlaybackEngine {
     suspend fun playQueue(songs: List<Song>, startIndex: Int, shuffle: Boolean? = null)
 
     /**
+     * [playQueue] with how the queue was started ([origin]), which the listening history records for
+     * its first song and for every play of the queue.
+     */
+    suspend fun playQueue(songs: List<Song>, startIndex: Int, shuffle: Boolean?, origin: PlayOrigin) =
+        playQueue(songs, startIndex, shuffle)
+
+    /**
      * Reloads the queue persisted by the previous session and prepares it *paused*, at the
      * saved item and position. A no-op when nothing was saved.
      */
@@ -136,6 +143,9 @@ interface PlaybackEngine {
     fun persistPlaybackState()
 
     fun next()
+
+    /** [next] on behalf of a tapped song (Keep), which the listening history records as a song tap. */
+    fun nextFromTap() = next()
 
     /**
      * Restarts the current item if more than

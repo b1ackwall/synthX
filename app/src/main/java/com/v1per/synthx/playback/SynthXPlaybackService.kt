@@ -6,6 +6,7 @@ import androidx.annotation.OptIn
 import androidx.annotation.VisibleForTesting
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.DefaultMediaNotificationProvider
@@ -28,6 +29,7 @@ class SynthXPlaybackService : MediaLibraryService() {
     // Everything in this service that inspects or stops playback still uses [player].
     private lateinit var sessionPlayer: SystemNavigationPlayer
     private lateinit var mediaLibrarySession: MediaLibrarySession
+    private lateinit var listenHistoryListener: Player.Listener
 
     // ExoPlayer.release() has no internal double-release guard (unlike MediaSession, which
     // does) — calling it a second time is not safe. Both onTaskRemoved() and onDestroy() can
@@ -81,6 +83,9 @@ class SynthXPlaybackService : MediaLibraryService() {
             .build()
 
         sessionPlayer = SystemNavigationPlayer(player)
+        // The listening history follows what this player actually loads and plays.
+        listenHistoryListener = ListenHistoryRecorder.playerListener(this)
+        player.addListener(listenHistoryListener)
 
         mediaLibrarySession = MediaLibrarySession.Builder(
             this,
@@ -100,6 +105,7 @@ class SynthXPlaybackService : MediaLibraryService() {
                         // Stop rather than let a long queue keep running
                         // unmaintained until it hits the loaded window's edge.
                         Log.d(TAG, "Last owning controller disconnected; stopping playback")
+                        ListenHistoryRecorder.closeForTeardown()
                         player.stop()
                     }
                 }
@@ -147,6 +153,7 @@ class SynthXPlaybackService : MediaLibraryService() {
                 positionMs = resumePositionMs(player.playbackState, player.currentPosition),
             )
         }
+        ListenHistoryRecorder.closeForRelease()
         releasePlayback()
         stopSelf()
         super.onTaskRemoved(rootIntent)
@@ -172,6 +179,7 @@ class SynthXPlaybackService : MediaLibraryService() {
                 positionMs = resumePositionMs(player.playbackState, player.currentPosition),
             )
         }
+        if (!released) ListenHistoryRecorder.closeForRelease()
         releasePlayback()
         super.onDestroy()
     }
@@ -182,6 +190,7 @@ class SynthXPlaybackService : MediaLibraryService() {
     private fun releasePlayback() {
         if (released) return
         released = true
+        player.removeListener(listenHistoryListener)
         sessionPlayer.detach()
         player.stop()
         player.release()

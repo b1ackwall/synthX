@@ -318,10 +318,16 @@ abstract class PlaybackServiceTestBase {
         internal lateinit var classExitPersistence: QueuePersistence
             private set
 
+        /** What the listening history wrote during the current class, in place of the database. */
+        @Volatile
+        internal lateinit var classListenSink: RecordingListenSink
+            private set
+
         /**
          * The engine's cache reconciliation reads the live repository, which the startup gate refuses
          * until MainActivity has run its startup: model a ready gate for the whole class, as the
-         * restore instrumentation does. A fresh recorder takes the service's exit checkpoints.
+         * restore instrumentation does. A fresh recorder takes the service's exit checkpoints, and a
+         * recording sink the listening history's writes.
          */
         @JvmStatic
         @BeforeClass
@@ -330,6 +336,11 @@ abstract class PlaybackServiceTestBase {
             classExitRecorder = RecordingQueueRepository()
             classExitPersistence = QueuePersistence(classExitRecorder)
             SynthXPlaybackService.exitPersistenceOverride = classExitPersistence
+            classListenSink = RecordingListenSink()
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                ListenHistoryRecorder.sinkOverride = classListenSink
+                ListenHistoryRecorder.resetForTest()
+            }
         }
 
         /**
@@ -343,6 +354,10 @@ abstract class PlaybackServiceTestBase {
             val context: Context = ApplicationProvider.getApplicationContext()
             PlaybackServiceLifecycle.stopUntilDestroyed(context)
             SynthXPlaybackService.exitPersistenceOverride = null
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                ListenHistoryRecorder.resetForTest()
+                ListenHistoryRecorder.sinkOverride = null
+            }
             // Lets the checkpoint's accepted write finish before the gate goes.
             runBlocking { classExitPersistence.quiesceForRestore() }
             resetGateOnceServiceIsDestroyed(context)

@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.v1per.synthx.data.repository.QueueSource
 import com.v1per.synthx.data.repository.Song
 import com.v1per.synthx.data.repository.QueueSlot
 import com.v1per.synthx.ui.components.next
@@ -170,9 +171,14 @@ class PlaybackViewModel(
     // Every fresh play closes a pending Keep/Clear or Replace prompt, and the newest load cancels
     // any earlier one still building its artwork or waiting for the session: only the most recent
     // tap may reach controller.playQueue's setMediaItems.
-    fun playQueue(songs: List<Song>, startIndex: Int, shuffle: Boolean? = null) {
+    fun playQueue(
+        songs: List<Song>,
+        startIndex: Int,
+        shuffle: Boolean? = null,
+        origin: PlayOrigin = PlayOrigin.UNSPECIFIED,
+    ) {
         prompts.clearPending()
-        loads.launch { controller.playQueue(songs, startIndex, shuffle) }
+        loads.launch { controller.playQueue(songs, startIndex, shuffle, origin) }
     }
 
     // The song-tap and Play/Shuffle entry points and their prompts.
@@ -197,19 +203,23 @@ class PlaybackViewModel(
     val queueDuplicateConfirmations = QueueDuplicateConfirmations()
 
     /** Play button: the playable [songs] in list order from the first, shuffle ending up off. */
-    fun playAll(songs: List<Song>) = prompts.requestPlayAll(playAllRequest(songs, shuffle = false, random))
+    fun playAll(songs: List<Song>, source: QueueSource? = null) =
+        prompts.requestPlayAll(playAllRequest(songs, shuffle = false, random, source))
 
     /** Shuffle button: a random first song with the rest shuffled after it, shuffle ending up on. */
-    fun shuffleAll(songs: List<Song>) = prompts.requestPlayAll(playAllRequest(songs, shuffle = true, random))
+    fun shuffleAll(songs: List<Song>, source: QueueSource? = null) =
+        prompts.requestPlayAll(playAllRequest(songs, shuffle = true, random, source))
 
-    /** Every song tap; see [QueuePromptCoordinator.requestPlayQueue]. */
-    fun requestPlayQueue(songs: List<Song>, startIndex: Int) = prompts.requestPlayQueue(songs, startIndex)
+    /** Every song tap, with the tapped list's [source]; see [QueuePromptCoordinator.requestPlayQueue]. */
+    fun requestPlayQueue(songs: List<Song>, startIndex: Int, source: QueueSource? = null) =
+        prompts.requestPlayQueue(songs, startIndex, source)
 
     /** Keep for [prompt]; see [QueuePromptCoordinator.keepQueueAndPlayNext]. */
     fun keepQueueAndPlayNext(prompt: QueuePromptEvent): Boolean? = prompts.keepQueueAndPlayNext(prompt)
 
     /** Clear: plays [songs] from [startIndex] as a fresh queue. */
-    fun clearQueueAndPlay(songs: List<Song>, startIndex: Int) = prompts.clearQueueAndPlay(songs, startIndex)
+    fun clearQueueAndPlay(songs: List<Song>, startIndex: Int, source: QueueSource? = null) =
+        prompts.clearQueueAndPlay(songs, startIndex, source)
 
     /** Keep on the pending [queuePrompt]; true shows "Playing next", null shows nothing. */
     fun answerKeep(): Boolean? = prompts.answerKeep()

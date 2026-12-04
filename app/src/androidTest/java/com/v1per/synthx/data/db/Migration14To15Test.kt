@@ -106,7 +106,7 @@ class Migration14To15Test {
         name,
         15,
         true,
-        SynthXDatabase.MIGRATION_14_15,
+        MIGRATION_14_15,
     )
 
     private fun seedV14Library(database: SupportSQLiteDatabase) {

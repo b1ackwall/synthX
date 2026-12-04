@@ -289,10 +289,14 @@ class ExoPlayerEngine(
         engineScope.launch {
             periodicCheckpointDriver(_isPlaying).collect { checkpointCursor() }
         }
+        startListenHistoryFeeds()
     }
 
     override suspend fun playQueue(songs: List<Song>, startIndex: Int, shuffle: Boolean?) =
-        playQueueInternal(songs, startIndex, shuffle)
+        playQueueInternal(songs, startIndex, shuffle, PlayOrigin.UNSPECIFIED)
+
+    override suspend fun playQueue(songs: List<Song>, startIndex: Int, shuffle: Boolean?, origin: PlayOrigin) =
+        playQueueInternal(songs, startIndex, shuffle, origin)
 
     override suspend fun restoreSavedQueue() = restoreSavedQueueInternal()
 
@@ -305,7 +309,12 @@ class ExoPlayerEngine(
 
     override fun next() {
         resetFailureBurst()
-        nextInternal()
+        nextInternal(ListenCause.FWDBTN)
+    }
+
+    override fun nextFromTap() {
+        resetFailureBurst()
+        nextInternal(ListenCause.CLICKROW)
     }
 
     override fun previous() {

@@ -261,7 +261,7 @@ class Migration15To16ScenariosTest {
     }
 
     private fun migrate(name: String): SupportSQLiteDatabase =
-        helper.runMigrationsAndValidate(name, 16, true, SynthXDatabase.MIGRATION_15_16)
+        helper.runMigrationsAndValidate(name, 16, true, MIGRATION_15_16)
 
     private fun databaseName(label: String) = "migration-15-16-scenario-$label-${UUID.randomUUID()}.db".also(names::add)
 

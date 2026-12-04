@@ -117,12 +117,13 @@ class BackupPrimitivesTest {
         // Update this to the new version's exported app/schemas/.../<N>.json identityHash on
         // every SynthXDatabase.VERSION bump (see CLAUDE.md's migration checklist), so this
         // literal never goes stale silently.
-        assertEquals("42ff5d3f63069f191542dbfd4701700f", current.roomIdentityHash)
+        assertEquals("4d8dfe15691bcb732970f05ef9e7775c", current.roomIdentityHash)
         assertTrue("songs" in current.expectedTables)
         assertTrue("queue_items" in current.expectedTables)
         assertTrue("queue_baseline_items" in current.expectedTables)
         assertTrue("playback_cursor" in current.expectedTables)
         assertTrue("pending_cleanups" in current.expectedTables)
+        assertTrue("listen_history" in current.expectedTables)
 
         // A trusted v8 backup is still a valid *source* to migrate forward from — the
         // contract map must keep describing it, not just the current version.

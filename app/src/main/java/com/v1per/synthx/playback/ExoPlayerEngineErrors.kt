@@ -121,6 +121,7 @@ internal fun ExoPlayerEngine.handlePlaybackFailure(errorCode: Int, title: String
         ExoPlayerEngine.TAG,
         "Skipping unplayable slot ${_currentSlotId.value}: failure $consecutiveFailures of this burst",
     )
+    noteNavigationCause(orderStore.slotAt(target)?.slotId, ListenCause.TRACKERROR)
     seekToLiveIndex(target, play = false)
 }
 

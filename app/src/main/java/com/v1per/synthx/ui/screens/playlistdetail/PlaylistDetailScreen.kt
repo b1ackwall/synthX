@@ -14,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -23,6 +24,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.v1per.synthx.R
 import com.v1per.synthx.data.repository.Playlist
+import com.v1per.synthx.data.repository.QueueSource
 import com.v1per.synthx.data.repository.Song
 import com.v1per.synthx.playback.PlaybackViewModel
 import com.v1per.synthx.ui.common.UiState
@@ -49,6 +51,7 @@ fun PlaylistDetailScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val currentSong by playbackViewModel.currentSong.collectAsState()
+    val source = remember(playlistId) { QueueSource.playlist(playlistId) }
 
     Column(modifier = Modifier.fillMaxSize().background(Background)) {
         topBar()
@@ -57,9 +60,9 @@ fun PlaylistDetailScreen(
             uiState = uiState,
             currentlyPlayingSongId = currentSong?.id,
             playlistId = playlistId,
-            onSongTap = playbackViewModel::requestPlayQueue,
-            onPlay = playbackViewModel::playAll,
-            onShuffle = playbackViewModel::shuffleAll,
+            onSongTap = { songs, index -> playbackViewModel.requestPlayQueue(songs, index, source) },
+            onPlay = { playbackViewModel.playAll(it, source) },
+            onShuffle = { playbackViewModel.shuffleAll(it, source) },
         )
     }
 }

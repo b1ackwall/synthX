@@ -16,8 +16,9 @@ import kotlinx.coroutines.launch
  * answer "what plays next" for anything but the next few dozen songs; [seekToLiveIndex]
  * seeks within the window when it can and rebuilds around the target when it cannot.
  */
-internal fun ExoPlayerEngine.nextInternal() {
+internal fun ExoPlayerEngine.nextInternal(cause: ListenCause) {
     val target = nextLiveIndex() ?: return
+    noteNavigationCause(orderStore.slotAt(target)?.slotId, cause)
     seekToLiveIndex(target, play = false)
 }
 
@@ -48,16 +49,22 @@ internal fun ExoPlayerEngine.previousInternal() {
         // Same idle/ended recovery seekToLiveIndex applies — the two direct-seek branches
         // seek the controller without going through it, so they need their own call.
         PreviousAction.RestartCurrent -> {
+            noteNavigationCause(_currentSlotId.value, ListenCause.BACKBTN)
             applyIdleRecovery(ctrl)
             ctrl.seekTo(/* positionMs = */ 0)
         }
 
         is PreviousAction.SeekLoaded -> {
+            val target = ctrl.getMediaItemAt(action.loadedIndex).mediaId.takeIf { it.isNotEmpty() }
+            noteNavigationCause(target, ListenCause.BACKBTN)
             applyIdleRecovery(ctrl)
             ctrl.seekTo(action.loadedIndex, C.TIME_UNSET)
         }
 
-        is PreviousAction.SeekOrder -> seekToLiveIndex(action.orderIndex, play = false)
+        is PreviousAction.SeekOrder -> {
+            noteNavigationCause(orderStore.slotAt(action.orderIndex)?.slotId, ListenCause.BACKBTN)
+            seekToLiveIndex(action.orderIndex, play = false)
+        }
     }
 }
 

@@ -9,6 +9,8 @@ import com.v1per.synthx.data.repository.QueueExtraTag
 import com.v1per.synthx.data.repository.QueueSlot
 import com.v1per.synthx.data.repository.QueueSlotRecord
 import com.v1per.synthx.data.repository.QueueSnapshot
+import com.v1per.synthx.data.repository.QueueSource
+import com.v1per.synthx.data.repository.QueueSourceWrite
 import com.v1per.synthx.data.backup.RestoreCoordinator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -82,6 +84,7 @@ class QueuePersistence(private val repository: SongRepository) : BaselineOrderWr
         val extras: Map<String, QueueExtraTag> = emptyMap(),
         val shuffleReordered: Boolean = false,
         val queueCustomized: Boolean = false,
+        val source: QueueSource? = null,
     )
 
     /** What a cold-start read found; see [loadRestore]. */
@@ -243,7 +246,7 @@ class QueuePersistence(private val repository: SongRepository) : BaselineOrderWr
      * write here, so it can never race or land out of order against them, and — being one
      * commit — can never itself be observed half-landed. The session-extra tags [extras], the
      * reorder flag [shuffleReordered] and the customised-queue flag [queueCustomized] are part of the
-     * same commit.
+     * same commit, and so is the saved queue's source ([sourceWrite]).
      */
     fun saveUnifiedQueueState(
         activeSlots: List<QueueSlotRecord>,
@@ -255,6 +258,7 @@ class QueuePersistence(private val repository: SongRepository) : BaselineOrderWr
         extras: Map<String, QueueExtraTag>,
         shuffleReordered: Boolean,
         queueCustomized: Boolean,
+        sourceWrite: QueueSourceWrite = QueueSourceWrite.Keep,
     ) {
         val permit = runCatching { RestoreCoordinator.acquireOperation() }.getOrNull() ?: return
         synchronized(admissionLock) {
@@ -277,6 +281,7 @@ class QueuePersistence(private val repository: SongRepository) : BaselineOrderWr
                         extras,
                         shuffleReordered,
                         queueCustomized,
+                        sourceWrite,
                     )
                 } catch (e: Exception) {
                     runCatching { Log.w(TAG, "Unified queue state save failed: ${e.message}") }
@@ -380,6 +385,7 @@ class QueuePersistence(private val repository: SongRepository) : BaselineOrderWr
             extras = snapshot.extras,
             shuffleReordered = cursor?.shuffleReordered ?: false,
             queueCustomized = cursor?.queueCustomized ?: false,
+            source = cursor?.source,
         )
     }
 

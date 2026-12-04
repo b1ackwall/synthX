@@ -4,6 +4,7 @@ import com.v1per.synthx.data.repository.QueueSlot
 import com.v1per.synthx.data.repository.Song
 import com.v1per.synthx.playback.PlaybackEngine
 import com.v1per.synthx.playback.PlaybackError
+import com.v1per.synthx.playback.PlayOrigin
 import com.v1per.synthx.playback.RepeatMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,6 +19,9 @@ class RecordingPlaybackEngine : PlaybackEngine {
     data class PlayCall(val songIds: List<String>, val startIndex: Int, val shuffle: Boolean?)
 
     val playQueueCalls = mutableListOf<PlayCall>()
+
+    /** The origin of each [playQueue] call that came with one, in call order. */
+    val playOrigins = mutableListOf<PlayOrigin>()
 
     override val isPlaying: Flow<Boolean> = MutableStateFlow(false)
     override val isBuffering: Flow<Boolean> = emptyFlow()
@@ -39,6 +43,10 @@ class RecordingPlaybackEngine : PlaybackEngine {
 
     override suspend fun playQueue(songs: List<Song>, startIndex: Int, shuffle: Boolean?) {
         playQueueCalls += PlayCall(songs.map { it.id }, startIndex, shuffle)
+    }
+    override suspend fun playQueue(songs: List<Song>, startIndex: Int, shuffle: Boolean?, origin: PlayOrigin) {
+        playOrigins += origin
+        playQueue(songs, startIndex, shuffle)
     }
     override suspend fun restoreSavedQueue() {}
     override fun persistPlaybackState() {}

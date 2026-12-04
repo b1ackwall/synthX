@@ -21,6 +21,7 @@ import java.util.UUID
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -29,7 +30,8 @@ import org.junit.runner.RunWith
  * Companion to [MigrationFullChainTest] with a richer, version-aware seed. For every start
  * version from 4 (right after the planned 3->4 wipe) to 15, real user rows walk the whole
  * chain: several songs (one outside every playlist), ordered playlist entries, groups,
- * case-duplicate albums (folded by 15->16), listen history (dropped by 6->7), queue rows
+ * case-duplicate albums (folded by 15->16), listen history (dropped by 6->7, a new empty table
+ * from 18->19), queue rows
  * (emptied by 11->12), the playback cursor (rebuilt by 11->12) and a pending cleanup.
  */
 @RunWith(AndroidJUnit4::class)
@@ -103,7 +105,13 @@ class MigrationFullChainUserDataTest {
                     listOf("0", "0", "0", "1"),
                     db.strings("SELECT in_inbox FROM songs ORDER BY id"),
                 )
-                assertFalse("$label: listen_history must be gone", "listen_history" in db.tableNames())
+                // 6->7 dropped the old table and its rows; 18->19 adds the new, unrelated one empty.
+                assertTrue("$label: listen_history exists", "listen_history" in db.tableNames())
+                assertEquals(
+                    "$label: the old listen history rows are gone",
+                    listOf("0"),
+                    db.strings("SELECT COUNT(*) FROM listen_history"),
+                )
                 assertEquals("$label: foreign keys", 0, db.foreignKeyViolations())
             }
         }

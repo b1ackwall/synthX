@@ -43,7 +43,7 @@ class Migration15To16Test {
             name,
             16,
             true,
-            SynthXDatabase.MIGRATION_15_16,
+            MIGRATION_15_16,
         ).use { database ->
             val albumSql = database.query(
                 "SELECT sql FROM sqlite_master WHERE type='table' AND name='albums'",

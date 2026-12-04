@@ -19,7 +19,8 @@ import androidx.room.PrimaryKey
  * deletion's cascade took. [currentQueuePosition] is the `queue_items.position` of [currentSlotId]'s
  * row, read from the rows inside every cursor write and kept while the slot is unchanged and its
  * row is gone, so a restore can still start at the slot after the missing song (see
- * `resolveRestoreStart`).
+ * `resolveRestoreStart`). [playSource] and [sourceId] are the saved queue's QueueSource, set by a
+ * fresh play and copied by every other cursor write, so a restored queue keeps recording its source.
  */
 @Entity(tableName = "playback_cursor")
 data class PlaybackCursorEntity(
@@ -35,4 +36,6 @@ data class PlaybackCursorEntity(
     @ColumnInfo(name = "queue_customized", defaultValue = "0") val queueCustomized: Boolean = false,
     /** The current slot's row position in the live order; NULL when there is no current slot. */
     @ColumnInfo(name = "current_queue_position") val currentQueuePosition: Int? = null,
+    @ColumnInfo(name = "play_source") val playSource: String? = null,
+    @ColumnInfo(name = "source_id") val sourceId: String? = null,
 )

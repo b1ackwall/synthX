@@ -8,6 +8,7 @@ import com.v1per.synthx.data.scanner.LibraryScanWorker
 import com.v1per.synthx.data.repository.SongRepositoryImpl
 import com.v1per.synthx.data.repository.RepositoryDbFlow
 import com.v1per.synthx.playback.ExoPlayerEngine
+import com.v1per.synthx.playback.ListenHistoryRecorder
 import com.v1per.synthx.playback.QueuePersistence
 import java.io.File
 import kotlinx.coroutines.Job
@@ -232,6 +233,7 @@ internal object RestoreTransaction {
                         writeState(dir, state, faults)
 
                         try {
+                            ListenHistoryRecorder.closeAndQuiesceForRestore()
                             ExoPlayerEngine.releaseAllForRestore()
                             QueuePersistence.quiesceAllForRestore()
                             RepositoryDbFlow.quiesceForRestore()

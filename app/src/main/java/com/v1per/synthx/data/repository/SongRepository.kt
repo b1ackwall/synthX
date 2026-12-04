@@ -237,7 +237,8 @@ sealed interface AudioFileRetryOutcome {
 /**
  * The saved resume position: an exact slot id plus position and playback modes.
  * [shuffleReordered] is true while the user has reordered a shuffled queue by hand, and
- * [queueCustomized] while the queue has been edited by hand since its last fresh play.
+ * [queueCustomized] while the queue has been edited by hand since its last fresh play. [source] is
+ * the saved queue's source.
  */
 data class QueueCursor(
     val currentSlotId: String?,
@@ -246,6 +247,7 @@ data class QueueCursor(
     val repeatMode: Int,
     val shuffleReordered: Boolean = false,
     val queueCustomized: Boolean = false,
+    val source: QueueSource? = null,
 )
 
 /**
@@ -298,7 +300,8 @@ internal interface AdmittedQueuePersistenceRepository {
      * The atomic write for a call site that changes more than one of {baseline order, active
      * order, shuffle flag, repeat mode, cursor} at once — see
      * [com.v1per.synthx.data.db.QueueDao.replaceQueueBaselineAndCursor]. [extras] tags the
-     * matching active rows; [shuffleReordered] and [queueCustomized] are written as given.
+     * matching active rows; [shuffleReordered] and [queueCustomized] are written as given;
+     * [sourceWrite] sets or keeps the saved queue's source.
      */
     suspend fun setUnifiedQueueState(
         activeSlots: List<QueueSlotRecord>,
@@ -310,5 +313,6 @@ internal interface AdmittedQueuePersistenceRepository {
         extras: Map<String, QueueExtraTag> = emptyMap(),
         shuffleReordered: Boolean = false,
         queueCustomized: Boolean = false,
+        sourceWrite: QueueSourceWrite = QueueSourceWrite.Keep,
     )
 }

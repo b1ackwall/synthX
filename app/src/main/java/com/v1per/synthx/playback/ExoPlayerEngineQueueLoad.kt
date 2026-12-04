@@ -10,10 +10,16 @@ import com.v1per.synthx.data.repository.Song
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.UUID
+import com.v1per.synthx.data.repository.QueueSourceWrite
 
 private const val TAG = "SynthXQueue"
 
-internal suspend fun ExoPlayerEngine.playQueueInternal(songs: List<Song>, startIndex: Int, shuffle: Boolean?) {
+internal suspend fun ExoPlayerEngine.playQueueInternal(
+    songs: List<Song>,
+    startIndex: Int,
+    shuffle: Boolean?,
+    origin: PlayOrigin,
+) {
     if (songs.isEmpty()) return
     // Captured BEFORE the snapshot below and the artwork suspension that follows — see
     // reconcileIfRevisionChanged's kdoc. A remap/deletion landing in that window is
@@ -67,6 +73,7 @@ internal suspend fun ExoPlayerEngine.playQueueInternal(songs: List<Song>, startI
         refreshCurrentIndex()
 
         val playIndex = orderStore.indexOfSlot(startSlot.slotId).coerceAtLeast(0)
+        noteQueueLoadCause(startSlot.slotId, origin.cause, origin.source)
         seedWindow(playIndex, C.TIME_UNSET, startArtwork)
         ctrl.play()
 
@@ -76,7 +83,7 @@ internal suspend fun ExoPlayerEngine.playQueueInternal(songs: List<Song>, startI
         _queueGeneration.value++
         _isQueueCustomized.value = false
         // Baseline + active order + shuffle + repeat + cursor, all in one atomic write.
-        persistUnifiedQueueState()
+        persistUnifiedQueueState(QueueSourceWrite.Set(origin.source))
         prefetchArtwork()
     }
     // After install, not inside the Main.immediate block above: reconciliation does its own
@@ -204,6 +211,7 @@ private fun ExoPlayerEngine.installRestoredQueue(ctrl: MediaController, read: Sa
 
     // The session player outlives the Activity, so it can still be set to play.
     ctrl.playWhenReady = false
+    noteQueueLoadCause(startSlot.slotId, ListenCause.APPLOAD, restored.source)
     seedWindow(restored.startIndex, restored.positionMs, read.startArtwork)
     ctrl.repeatMode = restored.repeatMode
 

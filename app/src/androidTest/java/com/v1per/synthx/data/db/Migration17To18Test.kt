@@ -52,7 +52,7 @@ class Migration17To18Test {
             QUEUE_TABLES.associateWith { database.readRows(it, orderBy = ORDER_BY.getValue(it)) }
         }
 
-        helper.runMigrationsAndValidate(name, 18, true, SynthXDatabase.MIGRATION_17_18).use { database ->
+        helper.runMigrationsAndValidate(name, 18, true, MIGRATION_17_18).use { database ->
             assertEquals(
                 listOf(
                     "id",
@@ -95,7 +95,7 @@ class Migration17To18Test {
         val name = databaseName("write")
         helper.createDatabase(name, 17).use(::seedV17Queue)
 
-        helper.runMigrationsAndValidate(name, 18, true, SynthXDatabase.MIGRATION_17_18).use { database ->
+        helper.runMigrationsAndValidate(name, 18, true, MIGRATION_17_18).use { database ->
             database.execSQL(
                 "UPDATE playback_cursor SET queue_customized = 1, current_queue_position = 1 WHERE id = 0",
             )
@@ -114,7 +114,7 @@ class Migration17To18Test {
             )
         }
 
-        helper.runMigrationsAndValidate(name, 18, true, SynthXDatabase.MIGRATION_17_18).use { database ->
+        helper.runMigrationsAndValidate(name, 18, true, MIGRATION_17_18).use { database ->
             assertEquals(0, database.singleInt("SELECT COUNT(*) FROM playback_cursor"))
             assertTrue("queue_customized" in database.columnNames("playback_cursor"))
         }

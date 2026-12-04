@@ -3,6 +3,7 @@ package com.v1per.synthx.playback
 import androidx.media3.session.MediaController
 import com.v1per.synthx.data.repository.QueueSlot
 import com.v1per.synthx.data.repository.QueueSlotRecord
+import com.v1per.synthx.data.repository.QueueSourceWrite
 
 /**
  * The single hook every structural change to the queue runs through: re-derives the queue
@@ -82,7 +83,7 @@ internal fun ExoPlayerEngine.persistQueue() {
  * interrupted write can never leave a torn combination. [persistQueue]/[writeBaselineOrder] etc.
  * remain correct for call sites that only ever touch one piece.
  */
-internal fun ExoPlayerEngine.persistUnifiedQueueState() {
+internal fun ExoPlayerEngine.persistUnifiedQueueState(sourceWrite: QueueSourceWrite = QueueSourceWrite.Keep) {
     val positionMs = controller?.let { resumePositionMs(it.playbackState, it.currentPosition) } ?: 0L
     val currentSlotId = _currentSlotId.value?.takeIf { orderStore.indexOfSlot(it) >= 0 }
     // This write saves the baseline itself.
@@ -97,6 +98,7 @@ internal fun ExoPlayerEngine.persistUnifiedQueueState() {
         extras = orderStore.extras,
         shuffleReordered = orderStore.shuffleReordered,
         queueCustomized = _isQueueCustomized.value,
+        sourceWrite = sourceWrite,
     )
 }
 
@@ -234,6 +236,7 @@ internal fun nextIndexInOrder(count: Int, currentIndex: Int, repeatMode: RepeatM
  */
 internal fun ExoPlayerEngine.advancePastWindowEnd(): Boolean {
     val target = nextLiveIndex() ?: return false
+    ListenHistoryRecorder.noteCause(appContext, orderStore.slotAt(target)?.slotId, ListenCause.TRACKDONE)
     return rebuildWindowAround(target, positionMs = 0L, play = true)
 }
 

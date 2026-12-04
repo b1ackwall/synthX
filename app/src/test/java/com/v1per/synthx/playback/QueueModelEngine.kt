@@ -116,6 +116,14 @@ internal class QueueModelEngine : PlaybackEngine {
 
     override fun persistPlaybackState() {}
 
+    /** How many of the [next] calls came through [nextFromTap]. */
+    var tapNexts = 0
+
+    override fun nextFromTap() {
+        tapNexts++
+        next()
+    }
+
     override fun next() {
         calls += "next"
         if (cursor.value + 1 < slots.value.size) moveTo(cursor.value + 1)

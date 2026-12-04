@@ -103,7 +103,7 @@ internal suspend fun PlaybackController.addToQueueAfterWait(song: Song, force: B
 internal suspend fun PlaybackController.keepAfterWait(song: Song, resume: () -> Unit): Boolean {
     if (!hasActivePlaybackNow()) return false
     if (isExactlyNextNow(song) || playNext(song)) {
-        next()
+        nextFromTap()
         resume()
     }
     return true

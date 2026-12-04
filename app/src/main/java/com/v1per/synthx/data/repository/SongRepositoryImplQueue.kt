@@ -40,6 +40,7 @@ private suspend fun SongRepositoryImpl.queueSnapshotOf(
                 repeatMode = it.repeatMode,
                 shuffleReordered = it.shuffleReordered,
                 queueCustomized = it.queueCustomized,
+                source = QueueSource.fromStored(it.playSource, it.sourceId),
             )
         },
         extras = items.mapNotNull { item ->
@@ -117,6 +118,7 @@ internal suspend fun SongRepositoryImpl.setUnifiedQueueStateInternal(
     extras: Map<String, QueueExtraTag>,
     shuffleReordered: Boolean,
     queueCustomized: Boolean,
+    sourceWrite: QueueSourceWrite,
 ) = withContext(Dispatchers.IO) {
     queueDao.replaceQueueBaselineAndCursor(
         activeSlots,
@@ -128,6 +130,7 @@ internal suspend fun SongRepositoryImpl.setUnifiedQueueStateInternal(
         extras,
         shuffleReordered,
         queueCustomized,
+        sourceWrite,
     )
     if (BuildConfig.DEBUG) {
         check(currentSlotId == null || activeSlots.any { it.slotId == currentSlotId }) {

@@ -164,6 +164,7 @@ internal fun ExoPlayerEngine.createPlayerListener(): Player.Listener = object : 
         // the user-facing snackbar below carries.
         Log.e(ExoPlayerEngine.TAG, playerErrorLogMessage(error, _currentSlotId.value, title), error)
         _isBuffering.value = false
+        noteListenPlaybackError()
         handlePlaybackFailure(error.errorCode, title)
     }
 }

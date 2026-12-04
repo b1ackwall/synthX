@@ -49,7 +49,7 @@ class Migration11To12Test {
             name,
             12,
             true,
-            SynthXDatabase.MIGRATION_11_12,
+            MIGRATION_11_12,
         )
 
         migrated.use { database ->
@@ -90,7 +90,7 @@ class Migration11To12Test {
             name,
             12,
             true,
-            SynthXDatabase.MIGRATION_11_12,
+            MIGRATION_11_12,
         )
 
         migrated.use { database ->

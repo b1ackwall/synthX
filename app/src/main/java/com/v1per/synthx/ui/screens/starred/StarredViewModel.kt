@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.v1per.synthx.data.repository.QueueSource
 import com.v1per.synthx.data.repository.Song
 import com.v1per.synthx.data.repository.SongRepository
 import com.v1per.synthx.data.repository.SongRepositoryImpl
@@ -61,7 +62,7 @@ class StarredViewModel(
         // the order the user can see — same contract as SongsViewModel.onSongTap.
         val songs = (_uiState.value as? UiState.Success)?.data ?: listOf(song)
         val index = songs.indexOfFirst { it.id == song.id }.takeIf { it >= 0 } ?: 0
-        playbackViewModel.requestPlayQueue(songs, index)
+        playbackViewModel.requestPlayQueue(songs, index, QueueSource.STARRED)
     }
 
     class Factory(private val context: Context, private val playbackViewModel: PlaybackViewModel) :
