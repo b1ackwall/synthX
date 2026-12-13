@@ -15,6 +15,7 @@ internal object SxmicSyncText {
     fun kind(kind: SxmicRequestKind): Int = when (kind) {
         SxmicRequestKind.LIBRARY -> R.string.sxmic_kind_library
         SxmicRequestKind.DELIVER -> R.string.sxmic_kind_deliver
+        SxmicRequestKind.SONGS -> R.string.sxmic_kind_songs
         SxmicRequestKind.TRANSFER, SxmicRequestKind.UNKNOWN -> R.string.sxmic_kind_transfer
     }
 
@@ -74,6 +75,8 @@ internal object SxmicSyncText {
     fun failure(reason: String?): Int = when (reason) {
         "manifest_timeout" -> R.string.sxmic_failed_manifest_timeout
         "manifest_invalid" -> R.string.sxmic_failed_manifest_invalid
+        "songs_timeout" -> R.string.sxmic_failed_songs_timeout
+        "songs_invalid" -> R.string.sxmic_failed_songs_invalid
         "storage_full" -> R.string.sxmic_failed_storage_full
         "reconcile_gap" -> R.string.sxmic_failed_reconcile_gap
         "phone_offline" -> R.string.sxmic_failed_phone_offline

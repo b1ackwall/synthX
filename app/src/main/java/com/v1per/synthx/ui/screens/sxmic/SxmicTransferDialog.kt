@@ -18,8 +18,8 @@ import com.v1per.synthx.ui.components.SynthXSecondaryButton
 import com.v1per.synthx.ui.theme.Spacing
 
 /**
- * The one Accept / Decline prompt of a transfer or deliver request (PROTOCOL.md 7.3): the mode, the song count and
- * the size, or the number of results. Accept is Primary, Decline Secondary. Dismissing it only hides it: the page
+ * The one Accept / Decline prompt of a transfer, deliver or songs request (PROTOCOL.md 7.3 and 10.11): the mode, the
+ * song count and the size, the number of results, or what the song details hold and how many songs they cover. Accept is Primary, Decline Secondary. Dismissing it only hides it: the page
  * keeps an Answer request button.
  */
 @Composable
@@ -33,16 +33,21 @@ internal fun SxmicTransferDialog(
 ) {
     if (prompt == null || !visible) return
     val deliver = prompt.kind == SxmicRequestKind.DELIVER
+    val songs = prompt.kind == SxmicRequestKind.SONGS
     SynthXAlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
                 stringResource(
-                    if (deliver) R.string.sxmic_prompt_deliver_title else R.string.sxmic_prompt_transfer_title,
+                    when {
+                        songs -> R.string.sxmic_prompt_songs_title
+                        deliver -> R.string.sxmic_prompt_deliver_title
+                        else -> R.string.sxmic_prompt_transfer_title
+                    },
                 ),
             )
         },
-        text = { PromptText(prompt, deliver) },
+        text = { if (songs) SongsPromptText(prompt.ownSongs) else PromptText(prompt, deliver) },
         confirmButton = {
             SynthXPrimaryButton(onClick = onAccept, width = SynthXButtonWidth.Dialog, enabled = !busy) {
                 Text(stringResource(R.string.sxmic_action_accept))
@@ -75,4 +80,16 @@ private fun PromptText(prompt: SxmicTransferPrompt, deliver: Boolean) {
             Text(pluralStringResource(R.plurals.sxmic_prompt_vectors, vectors, vectors))
         }
     }
+}
+
+/** PROTOCOL.md 10.11's text, with the phone's own song count. It never says that file names stay on the phone. */
+@Composable
+private fun SongsPromptText(ownSongs: Int?) {
+    Text(
+        if (ownSongs != null) {
+            pluralStringResource(R.plurals.sxmic_prompt_songs, ownSongs, ownSongs)
+        } else {
+            stringResource(R.string.sxmic_prompt_songs_uncounted)
+        },
+    )
 }

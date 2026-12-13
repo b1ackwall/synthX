@@ -5,6 +5,8 @@ import com.v1per.synthx.R
 import com.v1per.synthx.data.sxmic.sync.SxmicJobStore
 import com.v1per.synthx.data.sxmic.sync.SxmicLibraryCheckState
 import com.v1per.synthx.data.sxmic.sync.SxmicLibraryRunner
+import com.v1per.synthx.data.sxmic.sync.SxmicSongsRunner
+import com.v1per.synthx.data.sxmic.sync.SxmicSongsSendState
 import com.v1per.synthx.data.sxmic.sync.SxmicSession
 import com.v1per.synthx.ui.screens.sxmic.SxmicConnection
 import com.v1per.synthx.ui.screens.sxmic.SxmicSyncController
@@ -93,6 +95,8 @@ class SxmicWireCompatibilityTest {
                     libraryRunner = { api ->
                         SxmicLibraryRunner { request, _ -> SxmicLibraryCheckState.Closed(request.id) }
                     },
+                    songsRunner = { SxmicSongsRunner { request -> SxmicSongsSendState.Closed(request.id) } },
+                    songCount = { null },
                 )
             },
             io = Dispatchers.IO,

@@ -1,0 +1,87 @@
+package com.v1per.synthx.data.db
+
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.v1per.synthx.ui.testing.TestTimeouts
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * [SongDao.getSxmicSongDetails], the sXmic song information's read: every song (missing and stale rows included)
+ * joined to its album's title, and every artist link with its name and position, against real SQLite.
+ */
+@RunWith(AndroidJUnit4::class)
+class SxmicSongDetailsDaoInstrumentedTest {
+    @get:Rule(order = TestTimeouts.RULE_ORDER)
+    val testTimeout = TestTimeouts.device()
+
+    private lateinit var database: SynthXDatabase
+
+    @Before fun setUp() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        database = Room.inMemoryDatabaseBuilder(context, SynthXDatabase::class.java).build()
+    }
+
+    @After fun tearDown() {
+        database.close()
+    }
+
+    private fun song(
+        id: String,
+        title: String,
+        albumId: String?,
+        isMissing: Boolean = false,
+        path: String = "content://$id",
+    ) = SongEntity(
+        id = id,
+        title = title,
+        albumId = albumId,
+        duration = 201_000,
+        filePath = path,
+        albumArtUri = null,
+        year = null,
+        dateAdded = 1L,
+        isMissing = isMissing,
+        missingSince = if (isMissing) 1_704_067_200_000 else null,
+    )
+
+    @Test fun everySongIsReadWithItsAlbumAndOrderedArtists() = runBlocking {
+        database.albumDao().upsertAlbum(AlbumEntity("al1", "Invented Album", null, null))
+        val artistNames = listOf("Invented One", "Invented Two", "Invented Three")
+        artistNames.forEachIndexed { n, name ->
+            database.artistDao().upsertArtist(ArtistEntity("ar$n", name, name.lowercase()))
+        }
+        val songs = database.songDao()
+        songs.upsertSong(song("s1", "Invented Duet", "al1"))
+        songs.upsertSong(song("s2", "invented_track_07", null))
+        songs.upsertSong(song("s3", "Invented Missing Song", "al1", isMissing = true))
+        songs.upsertSong(song("s4", "Retagged", null, path = "stale://retag/s4"))
+        // Inserted out of position order: the reader orders by position, never by row order.
+        val links = database.songArtistDao()
+        links.insertSongArtist(SongArtistEntity("s1", "ar2", 2))
+        links.insertSongArtist(SongArtistEntity("s1", "ar0", 0))
+        links.insertSongArtist(SongArtistEntity("s1", "ar1", 1))
+        links.insertSongArtist(SongArtistEntity("s3", "ar0", 0))
+
+        val details = songs.getSxmicSongDetails()
+
+        val byId = details.songs.associateBy { it.id }
+        assertEquals(setOf("s1", "s2", "s3", "s4"), byId.keys)
+        assertEquals("Invented Album", byId.getValue("s1").albumTitle)
+        assertEquals(null, byId.getValue("s2").albumTitle)
+        assertEquals(201_000L, byId.getValue("s1").duration)
+        assertEquals(true, byId.getValue("s3").isMissing)
+        assertEquals(1_704_067_200_000, byId.getValue("s3").missingSince)
+        assertEquals("stale://retag/s4", byId.getValue("s4").filePath)
+        val s1 = details.artists.filter { it.songId == "s1" }.sortedBy { it.position }
+        assertEquals(artistNames, s1.map { it.name })
+        assertEquals(listOf(SxmicSongArtistRow("s3", 0, "Invented One")), details.artists.filter { it.songId == "s3" })
+        assertEquals(4, details.artists.size)
+    }
+}

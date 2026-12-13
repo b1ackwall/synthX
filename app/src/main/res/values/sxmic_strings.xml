@@ -100,6 +100,7 @@
     <!-- Sync: requests and jobs. Counts only, never a song title or path. -->
     <string name="sxmic_section_sync">Sync</string>
     <string name="sxmic_sync_error_service">synthX couldn’t start the transfer. Open this page again and retry.</string>
+    <string name="sxmic_songs_failed">Sending song details failed. Ask again on the PC.</string>
     <string name="sxmic_sync_error_save">The transfer was accepted, but this phone couldn’t save it. Open this page again.</string>
     <string name="sxmic_state_pending">The PC has a new request.</string>
     <string name="sxmic_state_picked_up">Waiting for your answer.</string>
@@ -119,6 +120,8 @@
     <string name="sxmic_pause_unknown">Paused on the PC for a reason this app doesn’t know.</string>
     <string name="sxmic_failed_manifest_timeout">The song list stopped arriving at the PC.</string>
     <string name="sxmic_failed_manifest_invalid">The PC could not use the song list.</string>
+    <string name="sxmic_failed_songs_timeout">The song details stopped arriving at the PC.</string>
+    <string name="sxmic_failed_songs_invalid">The PC could not use the song details.</string>
     <string name="sxmic_failed_storage_full">The PC’s disk is full.</string>
     <string name="sxmic_failed_reconcile_gap">Some results could not be matched. Run the transfer again.</string>
     <string name="sxmic_failed_phone_offline">This phone was away too long.</string>
@@ -136,6 +139,7 @@
     <string name="sxmic_kind_library">Library check</string>
     <string name="sxmic_kind_transfer">Transfer to the PC</string>
     <string name="sxmic_kind_deliver">Results from the PC</string>
+    <string name="sxmic_kind_songs">Song details</string>
     <string name="sxmic_phase_queued">Waiting for another phone’s transfer.</string>
     <plurals name="sxmic_phase_queued_position">
         <item quantity="one">%1$d transfer ahead of this one.</item>
@@ -168,6 +172,12 @@
     <!-- The Accept / Decline prompt. -->
     <string name="sxmic_prompt_transfer_title">Send songs to the PC?</string>
     <string name="sxmic_prompt_deliver_title">Get results from the PC?</string>
+    <string name="sxmic_prompt_songs_title">Send song details to the PC?</string>
+    <plurals name="sxmic_prompt_songs">
+        <item quantity="one">The title, artists, album and length of your %1$d song are sent to the PC, missing songs included. For songs without tags the title may come from the file name. The PC keeps a copy and replaces it the next time you send.</item>
+        <item quantity="other">The title, artists, album and length of each of your %1$d songs are sent to the PC, missing songs included. For songs without tags the title may come from the file name. The PC keeps a copy and replaces it the next time you send.</item>
+    </plurals>
+    <string name="sxmic_prompt_songs_uncounted">The title, artists, album and length of each of your songs are sent to the PC, missing songs included. For songs without tags the title may come from the file name. The PC keeps a copy and replaces it the next time you send.</string>
     <plurals name="sxmic_prompt_transfer_download">
         <item quantity="one">sXmic asks for %1$d song (%2$s). The PC works on it after it arrives, so you can disconnect once it is sent.</item>
         <item quantity="other">sXmic asks for %1$d songs (%2$s). The PC works on them after they arrive, so you can disconnect once they are sent.</item>

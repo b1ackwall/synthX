@@ -29,7 +29,7 @@ import kotlin.test.assertTrue
 
 /**
  * Reproduces the sync half of sXmic's test vectors (test resources sxmic/test-vectors.json): song IDs, vector
- * messages (and every rejection, in the spec's order), the manifest chunks, and every one of the 81 examples,
+ * messages (and every rejection, in the spec's order), the manifest chunks, and every one of the 95 examples,
  * including each error code's.
  */
 class SxmicSyncVectorsTest {
@@ -279,8 +279,8 @@ class SxmicSyncVectorsTest {
         assertEquals(example("reconcile_chunk").obj("request").str("body_text"), body)
     }
 
-    @Test fun all81ExamplesAreRead() {
-        assertEquals(81, examples.size)
+    @Test fun all95ExamplesAreRead() {
+        assertEquals(95, examples.size)
         val read = mutableListOf<String>()
         for (example in examples) {
             val name = example.str("name")
@@ -308,6 +308,15 @@ class SxmicSyncVectorsTest {
 
                 name == "manifest_complete" -> decode(assertNotNull(body), ManifestCompleteAnswer.serializer())
 
+                name.startsWith("songs_chunk") -> decode(assertNotNull(body), SongsChunkAnswer.serializer())
+
+                name == "songs_complete" -> decode(assertNotNull(body), SongsCompleteAnswer.serializer())
+
+                name.startsWith("songs_") -> assertTrue(
+                    decode(assertNotNull(body), RequestWire.serializer()).toDomain().state.wire.isNotEmpty(),
+                    name,
+                )
+
                 name == "upload" || name.startsWith("upload_") -> decode(assertNotNull(body), UploadAnswer.serializer())
 
                 name == "vectors_pull" -> assertIs<SxmicVectorMessage.Result.Accepted>(
@@ -334,7 +343,7 @@ class SxmicSyncVectorsTest {
                 }
             }
         }
-        assertEquals(81, read.size)
+        assertEquals(95, read.size)
     }
 
     @Test fun everyErrorExampleMapsToItsCodeAndAFixedMessage() {

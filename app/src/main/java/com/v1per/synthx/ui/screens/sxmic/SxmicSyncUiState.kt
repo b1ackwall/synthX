@@ -10,7 +10,7 @@ import com.v1per.synthx.data.sxmic.SxmicTransferMode
 import com.v1per.synthx.data.sxmic.sync.SxmicJobProgress
 import com.v1per.synthx.data.sxmic.sync.SxmicLibraryCheckState
 
-/** A transfer or deliver request waiting for Accept or Decline. Counts only. */
+/** A transfer, deliver or songs request waiting for Accept or Decline. Counts only. */
 data class SxmicTransferPrompt(
     val requestId: String,
     val kind: SxmicRequestKind,
@@ -18,6 +18,8 @@ data class SxmicTransferPrompt(
     val songs: Long,
     val bytes: Long,
     val vectors: Long,
+    /** A `songs` request only: how many songs this phone would send; null when it could not be counted. */
+    val ownSongs: Int? = null,
 )
 
 /** The job section: the request's state, the phase and the counts. Never a song detail. */
@@ -56,7 +58,8 @@ data class SxmicSyncUiState(
     @param:StringRes val error: Int? = null,
 )
 
-internal fun SxmicRequest.toPrompt() = SxmicTransferPrompt(id, kind, mode, songs, bytes, vectors)
+internal fun SxmicRequest.toPrompt(ownSongs: Int? = null) =
+    SxmicTransferPrompt(id, kind, mode, songs, bytes, vectors, ownSongs)
 
 /** The request alone, before the job's counts are known. */
 internal fun SxmicRequest.toJobView(running: Boolean = false) = SxmicJobView(

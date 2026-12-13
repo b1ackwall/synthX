@@ -8,11 +8,14 @@ import com.v1per.synthx.data.sxmic.SxmicPauseReason
 import com.v1per.synthx.data.sxmic.SxmicRequest
 import com.v1per.synthx.data.sxmic.SxmicRequestKind
 import com.v1per.synthx.data.sxmic.SxmicRequestState
+import com.v1per.synthx.data.sxmic.SxmicSongsLimits
 import com.v1per.synthx.data.sxmic.SxmicSyncApi
 import com.v1per.synthx.data.sxmic.sync.SxmicJobState
 import com.v1per.synthx.data.sxmic.sync.SxmicLibraryRunner
 import com.v1per.synthx.data.sxmic.sync.SxmicLink
 import com.v1per.synthx.data.sxmic.sync.SxmicSession
+import com.v1per.synthx.data.sxmic.sync.SxmicSongsRunner
+import com.v1per.synthx.data.sxmic.sync.SxmicSongsSendState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,6 +34,9 @@ import kotlinx.coroutines.sync.withLock
  * The sXmic page's part of sync, owned by SxmicViewModel: after every heartbeat answer it applies
  * [SxmicSyncDecision] (library check, pickup and prompt, starting the service, reporting a reboot, offering
  * resume, reading a final state), and it carries out the user's answers. Steps run one at a time.
+ *
+ * A `songs` request's Accept starts its send in the session ([SxmicSession.startSongsSend]); the page shows no
+ * progress for it (the PC shows the result), only a failure.
  */
 internal class SxmicSyncController(
     private val session: SxmicSession,
@@ -38,6 +44,9 @@ internal class SxmicSyncController(
     private val startService: () -> Boolean,
     private val stopService: () -> Unit,
     private val libraryRunner: (SxmicSyncApi) -> SxmicLibraryRunner,
+    private val songsRunner: (SxmicSyncApi) -> SxmicSongsRunner,
+    /** The number of songs a `songs` request would send now; null when the database cannot be read. */
+    private val songCount: suspend (SxmicSongsLimits) -> Int?,
 ) {
     private val _state = MutableStateFlow(SxmicSyncUiState())
     val state: StateFlow<SxmicSyncUiState> = _state.asStateFlow()
@@ -46,6 +55,8 @@ internal class SxmicSyncController(
     private var promptShownFor: String? = null
     private var resumeShownFor: String? = null
     private var runningKind = SxmicRequestKind.TRANSFER
+    private var songCountFor: Pair<String, Int?>? = null
+    private var songsFailureShownFor: String? = null
 
     /** Runs while the page is visible: reacts to heartbeat answers, the service's progress and library checks. */
     suspend fun runWhileVisible(): Unit = coroutineScope {
@@ -55,6 +66,7 @@ internal class SxmicSyncController(
             }
         }
         launch { session.libraryCheck.collect { check -> _state.update { it.copy(library = check) } } }
+        launch { session.songsSend.collect(::onSongsSend) }
         // A service that stops changes what the page offers: ask the PC again instead of waiting a whole interval.
         launch { session.serviceRunning.drop(1).filter { !it }.collect { session.pingSoon() } }
         session.state
@@ -178,17 +190,33 @@ internal class SxmicSyncController(
         session.pingSoon()
     }
 
-    private fun showPrompt(request: SxmicRequest) {
+    private suspend fun showPrompt(request: SxmicRequest) {
         val first = promptShownFor != request.id
         promptShownFor = request.id
+        val ownSongs = if (request.kind == SxmicRequestKind.SONGS) songCountOf(request) else null
         _state.update {
             it.copy(
-                prompt = request.toPrompt(),
+                prompt = request.toPrompt(ownSongs),
                 promptDialogVisible = it.promptDialogVisible || first,
                 job = null,
                 library = null,
             )
         }
+    }
+
+    /** The phone's own song count for a `songs` prompt, read once per request. */
+    private suspend fun songCountOf(request: SxmicRequest): Int? {
+        songCountFor?.takeIf { it.first == request.id }?.let { return it.second }
+        val count = songCount(request.songsLimits ?: SxmicSongsLimits.DEFAULT)
+        songCountFor = request.id to count
+        return count
+    }
+
+    /** A failed send is the one thing the page shows of it; the user asks again on the PC. */
+    private fun onSongsSend(send: SxmicSongsSendState?) {
+        if (send !is SxmicSongsSendState.Failed || songsFailureShownFor == send.requestId) return
+        songsFailureShownFor = send.requestId
+        _state.update { it.copy(error = R.string.sxmic_songs_failed) }
     }
 
     private fun offerResume(offer: SxmicResumeOffer) {
@@ -231,7 +259,10 @@ internal class SxmicSyncController(
                 val request = accepted.value
                 _state.update { it.copy(prompt = null, promptDialogVisible = false) }
                 val jobId = request.job?.id
-                if (jobId != null && remember(request, jobId, serviceRunning = false) != null) {
+                if (request.kind == SxmicRequestKind.SONGS) {
+                    // The accepted request carries the limits; the send outlives the page.
+                    session.startSongsSend(request.id) { songsRunner(api).run(request) }
+                } else if (jobId != null && remember(request, jobId, serviceRunning = false) != null) {
                     _state.update { it.copy(job = request.toJobView()) }
                     start(request.kind)
                 } else if (jobId != null) {

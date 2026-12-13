@@ -151,6 +151,30 @@ interface SongDao {
     @Query("SELECT id, file_path FROM songs WHERE is_missing = 0 AND file_path NOT LIKE 'stale://%'")
     suspend fun getSxmicManifestRows(): List<SongFileRow>
 
+    /** Every song joined to its album's title (null when it has none), missing and stale rows included. */
+    @Query(
+        """
+        SELECT songs.id, songs.title, albums.title AS album_title, songs.duration, songs.file_path,
+            songs.is_missing, songs.missing_since
+        FROM songs LEFT JOIN albums ON albums.id = songs.album_id
+        """,
+    )
+    suspend fun getSxmicSongDetailRows(): List<SxmicSongDetailRow>
+
+    /** Every song-artist link with the artist's name and position, unordered. */
+    @Query(
+        """
+        SELECT song_artists.song_id, song_artists.position, artists.name
+        FROM song_artists INNER JOIN artists ON artists.id = song_artists.artist_id
+        """,
+    )
+    suspend fun getSxmicSongArtistRows(): List<SxmicSongArtistRow>
+
+    /** The sXmic song information's read (PROTOCOL.md 7.15): songs and artists in one transaction. */
+    @Transaction
+    suspend fun getSxmicSongDetails(): SxmicSongDetails =
+        SxmicSongDetails(getSxmicSongDetailRows(), getSxmicSongArtistRows())
+
     // Deliberately unfiltered by is_missing, like getSongsWithDetailsForPlaylist — the
     // playlist export needs a missing song's last-known title/artist/filePath too, not just
     // the songs still playable.

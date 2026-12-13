@@ -156,4 +156,13 @@ class SxmicSyncDecisionTest {
     @Test fun anUnknownKindIsIgnored() {
         assertEquals(SxmicSyncStep.Idle, decide(SxmicRequestState.PENDING, kind = SxmicRequestKind.UNKNOWN))
     }
+
+    /** A `songs` request: pickup, prompt, then nothing from a heartbeat (the Accept starts the one send). */
+    @Test fun aSongsRequestIsPickedUpAndPromptedButNeverSentFromAHeartbeat() {
+        val songs = SxmicRequestKind.SONGS
+        assertIs<SxmicSyncStep.PickUp>(decide(SxmicRequestState.PENDING, kind = songs))
+        assertIs<SxmicSyncStep.Prompt>(decide(SxmicRequestState.PICKED_UP, kind = songs))
+        assertEquals(SxmicSyncStep.Idle, decide(SxmicRequestState.ACCEPTED, kind = songs))
+        assertEquals(SxmicSyncStep.Idle, decide(SxmicRequestState.IN_PROGRESS, kind = songs))
+    }
 }

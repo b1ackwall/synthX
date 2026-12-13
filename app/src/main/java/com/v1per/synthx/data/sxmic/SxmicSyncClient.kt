@@ -43,6 +43,10 @@ internal interface SxmicSyncApi {
 
     suspend fun manifestComplete(requestId: String): SxmicOutcome<SxmicLibrarySummary>
 
+    suspend fun songsChunk(requestId: String, index: Int, chunk: SongsChunkWire): SxmicOutcome<SongsChunkAnswer>
+
+    suspend fun songsComplete(requestId: String, entries: Int): SxmicOutcome<SxmicSongsSummary>
+
     suspend fun job(jobId: String): SxmicOutcome<SxmicJob>
 
     suspend fun upload(jobId: String, song: SxmicUploadSong, body: SxmicUploadBody): SxmicOutcome<SxmicUploadState>
@@ -118,6 +122,26 @@ internal class SxmicSyncClient(
                 it.summary.needsCompute,
                 it.summary.cannotEmbed,
             )
+        }
+    }
+
+    override suspend fun songsChunk(requestId: String, index: Int, chunk: SongsChunkWire) =
+        if (!isRequestId(requestId)) {
+            malformed()
+        } else {
+            json(
+                "PUT",
+                "$REQUESTS/$requestId/songs/$index",
+                encode(SongsChunkWire.serializer(), chunk),
+                SongsChunkAnswer.serializer(),
+            )
+        }
+
+    override suspend fun songsComplete(requestId: String, entries: Int): SxmicOutcome<SxmicSongsSummary> {
+        if (!isRequestId(requestId)) return malformed()
+        val body = encode(SongsCompleteBody.serializer(), SongsCompleteBody(entries))
+        return json("POST", "$REQUESTS/$requestId/songs/complete", body, SongsCompleteAnswer.serializer()).map {
+            SxmicSongsSummary(it.entries, it.missing)
         }
     }
 

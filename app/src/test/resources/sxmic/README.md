@@ -1,7 +1,7 @@
 # sXmic protocol test vectors
 
 `test-vectors.json` is an unmodified copy of `webapp/protocol/test-vectors.json` from the sXmic repo at commit
-`83bab3a6ee42be6336c8988e2455a837e12bf7c5` (the file itself last changed in that commit). The values are invented
+`23b19efb4d83cf413bb6688ad18ed5a43b43a2f9` (the file itself last changed in that commit). The values are invented
 examples from sXmic's `PROTOCOL.md`; they are not secrets.
 
 `SxmicProtocolVectorsTest` reproduces every vector the phone's typed-code route and heartbeat use, byte for byte;

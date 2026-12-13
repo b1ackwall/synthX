@@ -18,6 +18,9 @@ import com.v1per.synthx.data.sxmic.SxmicProtocol
 import com.v1per.synthx.data.sxmic.SxmicService
 import com.v1per.synthx.data.db.SynthXDatabase
 import com.v1per.synthx.data.sxmic.sync.AndroidSxmicLibraryFiles
+import com.v1per.synthx.data.sxmic.sync.AndroidSxmicSongsSource
+import com.v1per.synthx.data.sxmic.sync.SxmicSongsSender
+import com.v1per.synthx.data.sxmic.sync.countOrNull
 import com.v1per.synthx.data.sxmic.sync.RoomSxmicVectorStore
 import com.v1per.synthx.data.sxmic.sync.SxmicLibraryCheck
 import com.v1per.synthx.data.sxmic.sync.SxmicLink
@@ -400,7 +403,11 @@ class SxmicViewModel internal constructor(
                     io = Dispatchers.IO,
                 )
             },
+            songsRunner = { api -> SxmicSongsSender(api, songsSource(app), Dispatchers.IO) },
+            songCount = { limits -> withContext(Dispatchers.IO) { songsSource(app).countOrNull(limits) } },
         )
+
+        private fun songsSource(app: Context) = AndroidSxmicSongsSource { SynthXDatabase.getInstance(app) }
     }
 
     private companion object {

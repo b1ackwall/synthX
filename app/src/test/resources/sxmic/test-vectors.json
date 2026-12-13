@@ -863,6 +863,184 @@
       "cannot_embed": 1
     }
   },
+  "songs": {
+    "note": "a songs request's song information: five invented songs (one missing, one untagged with a title from its file name, one with three artists, one whose title the phone truncated to 512 bytes) in chunks of at most chunk_entries songs filled to at most fill_bytes (bodies measured as compact UTF-8 JSON); by count alone they would be two chunks",
+    "chunk_entries": 3,
+    "fill_bytes": 800,
+    "max_string_bytes": 512,
+    "truncation": [
+      {
+        "text": "Invented Title",
+        "max_bytes": 8,
+        "truncated": "Invented"
+      },
+      {
+        "text": "Caf\u00e9 Invented",
+        "max_bytes": 4,
+        "truncated": "Caf"
+      },
+      {
+        "text": "Invented \ud83c\udfb5 Song",
+        "max_bytes": 11,
+        "truncated": "Invented "
+      },
+      {
+        "text": "\u767a\u660e\u3055\u308c\u305f\u66f2",
+        "max_bytes": 10,
+        "truncated": "\u767a\u660e\u3055"
+      },
+      {
+        "text": "Invented Long Title: \u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9",
+        "max_bytes": 512,
+        "truncated": "Invented Long Title: \u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9"
+      },
+      {
+        "text": "Invented Title",
+        "max_bytes": 512,
+        "truncated": "Invented Title"
+      }
+    ],
+    "entries": [
+      {
+        "id": "37137c20dfaa3c9cedc18eca41d1c6d9045c823127f29923f3f717bd6c1eb026",
+        "title": "Invented Morning Song",
+        "artists": [
+          "Invented Artist"
+        ],
+        "album": "Invented Album",
+        "duration_ms": 201000,
+        "missing": false,
+        "missing_since": null
+      },
+      {
+        "id": "bc7a6f58be279a27732c219643e7a9cbc163784538c995c7e527e81cbd55de36",
+        "title": "Invented Duet",
+        "artists": [
+          "Invented One",
+          "Invented Two",
+          "Invented Three"
+        ],
+        "album": null,
+        "duration_ms": 245500,
+        "missing": false,
+        "missing_since": null
+      },
+      {
+        "id": "2fc6a99bc02087a45800bd9dc21cfe44b25d0d0be3cd5a89a56055503df7e7dc",
+        "title": "Invented Missing Song",
+        "artists": [
+          "Invented Artist"
+        ],
+        "album": "Invented Album",
+        "duration_ms": 187000,
+        "missing": true,
+        "missing_since": 1704067200000
+      },
+      {
+        "id": "a89855da8e02fd8ea46bfc893925d1d343945b7a917ce88de2e0cde077e23b8e",
+        "title": "invented_track_07",
+        "artists": [],
+        "album": null,
+        "duration_ms": 0,
+        "missing": false,
+        "missing_since": null
+      },
+      {
+        "id": "73107edf86b6dc4313e4d2eecd9d73a9114b2cc2165570c0f09f2159c24034cd",
+        "title": "Invented Long Title: \u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9",
+        "artists": [
+          "Invented Artist"
+        ],
+        "album": "Invented Album",
+        "duration_ms": 61000,
+        "missing": false,
+        "missing_since": null
+      }
+    ],
+    "chunks": [
+      {
+        "total_chunks": 3,
+        "total_entries": 5,
+        "entries": [
+          {
+            "id": "37137c20dfaa3c9cedc18eca41d1c6d9045c823127f29923f3f717bd6c1eb026",
+            "title": "Invented Morning Song",
+            "artists": [
+              "Invented Artist"
+            ],
+            "album": "Invented Album",
+            "duration_ms": 201000,
+            "missing": false,
+            "missing_since": null
+          },
+          {
+            "id": "bc7a6f58be279a27732c219643e7a9cbc163784538c995c7e527e81cbd55de36",
+            "title": "Invented Duet",
+            "artists": [
+              "Invented One",
+              "Invented Two",
+              "Invented Three"
+            ],
+            "album": null,
+            "duration_ms": 245500,
+            "missing": false,
+            "missing_since": null
+          },
+          {
+            "id": "2fc6a99bc02087a45800bd9dc21cfe44b25d0d0be3cd5a89a56055503df7e7dc",
+            "title": "Invented Missing Song",
+            "artists": [
+              "Invented Artist"
+            ],
+            "album": "Invented Album",
+            "duration_ms": 187000,
+            "missing": true,
+            "missing_since": 1704067200000
+          }
+        ]
+      },
+      {
+        "total_chunks": 3,
+        "total_entries": 5,
+        "entries": [
+          {
+            "id": "a89855da8e02fd8ea46bfc893925d1d343945b7a917ce88de2e0cde077e23b8e",
+            "title": "invented_track_07",
+            "artists": [],
+            "album": null,
+            "duration_ms": 0,
+            "missing": false,
+            "missing_since": null
+          }
+        ]
+      },
+      {
+        "total_chunks": 3,
+        "total_entries": 5,
+        "entries": [
+          {
+            "id": "73107edf86b6dc4313e4d2eecd9d73a9114b2cc2165570c0f09f2159c24034cd",
+            "title": "Invented Long Title: \u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9",
+            "artists": [
+              "Invented Artist"
+            ],
+            "album": "Invented Album",
+            "duration_ms": 61000,
+            "missing": false,
+            "missing_since": null
+          }
+        ]
+      }
+    ],
+    "complete": {
+      "entries": 5
+    },
+    "result": {
+      "state": "done",
+      "entries": 5,
+      "missing": 1
+    }
+  },
   "vector_message": {
     "note": "PROTOCOL.md, 8: the stored float64 vector (unit length) of one song, and the message the PC sends for it: float32, flags 1, dim 2048, the locked model's ID, revision and vector version",
     "song_id": "dbe6c9a6e4e84ffdda1fa6c965eddec882db882eeef7b344319e95d94c3c5dbb",
@@ -1744,6 +1922,313 @@
       "note": "ends the request and its job"
     },
     {
+      "name": "ping_with_songs_request",
+      "request": {
+        "method": "POST",
+        "target": "/sync/v1/ping",
+        "headers": {
+          "Authorization": "Bearer FH80gxmOjqV-XKYIOMt3DefZUd_ZveZzRFcxfZhEhNk"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "device_id": "d_6yuQMIee0j9E",
+          "server_time": 1767226805,
+          "heartbeat_s": 10,
+          "requests": [
+            {
+              "id": "r_Sg4nB8vXq1Lc",
+              "kind": "songs",
+              "state": "pending",
+              "reason": null,
+              "created_at": 1767226800,
+              "expires_at": 1767227400,
+              "params": {
+                "chunk_entries": 3,
+                "max_entries": 100000,
+                "max_body_bytes": 16384,
+                "fill_bytes": 800,
+                "max_string_bytes": 512
+              },
+              "job": null
+            }
+          ]
+        }
+      },
+      "note": "the History page asked for the phone's song information (here with chunk_entries 3 and fill_bytes 800, as in the songs vectors; the PC sends 100 and 15000); a phone that does not know the kind skips it"
+    },
+    {
+      "name": "songs_pickup",
+      "request": {
+        "method": "POST",
+        "target": "/sync/v1/requests/r_Sg4nB8vXq1Lc/pickup",
+        "headers": {
+          "Authorization": "Bearer FH80gxmOjqV-XKYIOMt3DefZUd_ZveZzRFcxfZhEhNk",
+          "Content-Type": "application/json"
+        },
+        "body_text": "{}"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "id": "r_Sg4nB8vXq1Lc",
+          "kind": "songs",
+          "state": "picked_up",
+          "reason": null,
+          "created_at": 1767226800,
+          "expires_at": 1767227405,
+          "params": {
+            "chunk_entries": 3,
+            "max_entries": 100000,
+            "max_body_bytes": 16384,
+            "fill_bytes": 800,
+            "max_string_bytes": 512
+          },
+          "job": null
+        }
+      },
+      "note": "the phone now asks its user: Send song details to the PC?"
+    },
+    {
+      "name": "songs_accept",
+      "request": {
+        "method": "POST",
+        "target": "/sync/v1/requests/r_Sg4nB8vXq1Lc/accept",
+        "headers": {
+          "Authorization": "Bearer FH80gxmOjqV-XKYIOMt3DefZUd_ZveZzRFcxfZhEhNk",
+          "Content-Type": "application/json"
+        },
+        "body_text": "{}"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "id": "r_Sg4nB8vXq1Lc",
+          "kind": "songs",
+          "state": "accepted",
+          "reason": null,
+          "created_at": 1767226800,
+          "expires_at": null,
+          "params": {
+            "chunk_entries": 3,
+            "max_entries": 100000,
+            "max_body_bytes": 16384,
+            "fill_bytes": 800,
+            "max_string_bytes": 512
+          },
+          "job": null
+        }
+      },
+      "note": "no job: the request waits for its chunks; the song information timeout applies"
+    },
+    {
+      "name": "songs_chunk",
+      "request": {
+        "method": "PUT",
+        "target": "/sync/v1/requests/r_Sg4nB8vXq1Lc/songs/0",
+        "headers": {
+          "Authorization": "Bearer FH80gxmOjqV-XKYIOMt3DefZUd_ZveZzRFcxfZhEhNk",
+          "Content-Type": "application/json"
+        },
+        "body_text": "{\"total_chunks\":3,\"total_entries\":5,\"entries\":[{\"id\":\"37137c20dfaa3c9cedc18eca41d1c6d9045c823127f29923f3f717bd6c1eb026\",\"title\":\"Invented Morning Song\",\"artists\":[\"Invented Artist\"],\"album\":\"Invented Album\",\"duration_ms\":201000,\"missing\":false,\"missing_since\":null},{\"id\":\"bc7a6f58be279a27732c219643e7a9cbc163784538c995c7e527e81cbd55de36\",\"title\":\"Invented Duet\",\"artists\":[\"Invented One\",\"Invented Two\",\"Invented Three\"],\"album\":null,\"duration_ms\":245500,\"missing\":false,\"missing_since\":null},{\"id\":\"2fc6a99bc02087a45800bd9dc21cfe44b25d0d0be3cd5a89a56055503df7e7dc\",\"title\":\"Invented Missing Song\",\"artists\":[\"Invented Artist\"],\"album\":\"Invented Album\",\"duration_ms\":187000,\"missing\":true,\"missing_since\":1704067200000}]}"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "duplicate": false,
+          "received_chunks": 1,
+          "received_entries": 3,
+          "total_chunks": 3,
+          "total_entries": 5
+        }
+      }
+    },
+    {
+      "name": "songs_chunk_repeated",
+      "request": {
+        "method": "PUT",
+        "target": "/sync/v1/requests/r_Sg4nB8vXq1Lc/songs/0",
+        "headers": {
+          "Authorization": "Bearer FH80gxmOjqV-XKYIOMt3DefZUd_ZveZzRFcxfZhEhNk",
+          "Content-Type": "application/json"
+        },
+        "body_text": "{\"total_chunks\":3,\"total_entries\":5,\"entries\":[{\"id\":\"37137c20dfaa3c9cedc18eca41d1c6d9045c823127f29923f3f717bd6c1eb026\",\"title\":\"Invented Morning Song\",\"artists\":[\"Invented Artist\"],\"album\":\"Invented Album\",\"duration_ms\":201000,\"missing\":false,\"missing_since\":null},{\"id\":\"bc7a6f58be279a27732c219643e7a9cbc163784538c995c7e527e81cbd55de36\",\"title\":\"Invented Duet\",\"artists\":[\"Invented One\",\"Invented Two\",\"Invented Three\"],\"album\":null,\"duration_ms\":245500,\"missing\":false,\"missing_since\":null},{\"id\":\"2fc6a99bc02087a45800bd9dc21cfe44b25d0d0be3cd5a89a56055503df7e7dc\",\"title\":\"Invented Missing Song\",\"artists\":[\"Invented Artist\"],\"album\":\"Invented Album\",\"duration_ms\":187000,\"missing\":true,\"missing_since\":1704067200000}]}"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "duplicate": true,
+          "received_chunks": 1,
+          "received_entries": 3,
+          "total_chunks": 3,
+          "total_entries": 5
+        }
+      },
+      "note": "the same chunk again changes nothing"
+    },
+    {
+      "name": "songs_chunk_last",
+      "request": {
+        "method": "PUT",
+        "target": "/sync/v1/requests/r_Sg4nB8vXq1Lc/songs/2",
+        "headers": {
+          "Authorization": "Bearer FH80gxmOjqV-XKYIOMt3DefZUd_ZveZzRFcxfZhEhNk",
+          "Content-Type": "application/json"
+        },
+        "body_text": "{\"total_chunks\":3,\"total_entries\":5,\"entries\":[{\"id\":\"73107edf86b6dc4313e4d2eecd9d73a9114b2cc2165570c0f09f2159c24034cd\",\"title\":\"Invented Long Title: \u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\",\"artists\":[\"Invented Artist\"],\"album\":\"Invented Album\",\"duration_ms\":61000,\"missing\":false,\"missing_since\":null}]}"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "duplicate": false,
+          "received_chunks": 2,
+          "received_entries": 4,
+          "total_chunks": 3,
+          "total_entries": 5
+        }
+      },
+      "note": "chunks may arrive in any order; this one holds a title the phone truncated to 512 bytes"
+    },
+    {
+      "name": "songs_complete_missing",
+      "request": {
+        "method": "POST",
+        "target": "/sync/v1/requests/r_Sg4nB8vXq1Lc/songs/complete",
+        "headers": {
+          "Authorization": "Bearer FH80gxmOjqV-XKYIOMt3DefZUd_ZveZzRFcxfZhEhNk",
+          "Content-Type": "application/json"
+        },
+        "body_text": "{\"entries\":5}"
+      },
+      "response": {
+        "status": 409,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "error": {
+            "code": "songs_incomplete",
+            "message": "1 chunks are missing",
+            "retryable": true,
+            "missing_chunks": [
+              1
+            ]
+          }
+        }
+      },
+      "note": "send the chunks named, then complete again"
+    },
+    {
+      "name": "songs_chunk_middle",
+      "request": {
+        "method": "PUT",
+        "target": "/sync/v1/requests/r_Sg4nB8vXq1Lc/songs/1",
+        "headers": {
+          "Authorization": "Bearer FH80gxmOjqV-XKYIOMt3DefZUd_ZveZzRFcxfZhEhNk",
+          "Content-Type": "application/json"
+        },
+        "body_text": "{\"total_chunks\":3,\"total_entries\":5,\"entries\":[{\"id\":\"a89855da8e02fd8ea46bfc893925d1d343945b7a917ce88de2e0cde077e23b8e\",\"title\":\"invented_track_07\",\"artists\":[],\"album\":null,\"duration_ms\":0,\"missing\":false,\"missing_since\":null}]}"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "duplicate": false,
+          "received_chunks": 3,
+          "received_entries": 5,
+          "total_chunks": 3,
+          "total_entries": 5
+        }
+      }
+    },
+    {
+      "name": "songs_complete",
+      "request": {
+        "method": "POST",
+        "target": "/sync/v1/requests/r_Sg4nB8vXq1Lc/songs/complete",
+        "headers": {
+          "Authorization": "Bearer FH80gxmOjqV-XKYIOMt3DefZUd_ZveZzRFcxfZhEhNk",
+          "Content-Type": "application/json"
+        },
+        "body_text": "{\"entries\":5}"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "state": "done",
+          "entries": 5,
+          "missing": 1
+        }
+      },
+      "note": "the device's snapshot is replaced; completing again answers the same"
+    },
+    {
+      "name": "songs_request_timed_out",
+      "request": {
+        "method": "GET",
+        "target": "/sync/v1/requests/r_Sg4nB8vXq1Lc",
+        "headers": {
+          "Authorization": "Bearer FH80gxmOjqV-XKYIOMt3DefZUd_ZveZzRFcxfZhEhNk"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "id": "r_Sg4nB8vXq1Lc",
+          "kind": "songs",
+          "state": "failed",
+          "reason": "songs_timeout",
+          "created_at": 1767226800,
+          "expires_at": null,
+          "params": {
+            "chunk_entries": 3,
+            "max_entries": 100000,
+            "max_body_bytes": 16384,
+            "fill_bytes": 800,
+            "max_string_bytes": 512
+          },
+          "job": null
+        }
+      },
+      "note": "another time: the phone stopped sending for 2 minutes; the user asks again on the PC"
+    },
+    {
       "name": "vectors_pull",
       "request": {
         "method": "GET",
@@ -2192,6 +2677,23 @@
       }
     },
     {
+      "name": "error_not_a_songs_request",
+      "request": "any route that can give it (PROTOCOL.md, section 9)",
+      "response": {
+        "status": 409,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "error": {
+            "code": "not_a_songs_request",
+            "message": "this request does not take song information",
+            "retryable": false
+          }
+        }
+      }
+    },
+    {
       "name": "error_chunk_conflict",
       "request": "any route that can give it (PROTOCOL.md, section 9)",
       "response": {
@@ -2221,6 +2723,26 @@
             "code": "manifest_incomplete",
             "message": "1 chunks are missing",
             "retryable": true
+          }
+        }
+      }
+    },
+    {
+      "name": "error_songs_incomplete",
+      "request": "any route that can give it (PROTOCOL.md, section 9)",
+      "response": {
+        "status": 409,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "error": {
+            "code": "songs_incomplete",
+            "message": "1 chunks are missing",
+            "retryable": true,
+            "missing_chunks": [
+              1
+            ]
           }
         }
       }
@@ -2577,6 +3099,40 @@
           "error": {
             "code": "manifest_invalid",
             "message": "the chunks hold another number of songs than total_entries",
+            "retryable": false
+          }
+        }
+      }
+    },
+    {
+      "name": "error_field_too_long",
+      "request": "any route that can give it (PROTOCOL.md, section 9)",
+      "response": {
+        "status": 422,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "error": {
+            "code": "field_too_long",
+            "message": "title is longer than 512 bytes in UTF-8",
+            "retryable": false
+          }
+        }
+      }
+    },
+    {
+      "name": "error_songs_invalid",
+      "request": "any route that can give it (PROTOCOL.md, section 9)",
+      "response": {
+        "status": 422,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "error": {
+            "code": "songs_invalid",
+            "message": "the chunks hold another number of songs than announced",
             "retryable": false
           }
         }

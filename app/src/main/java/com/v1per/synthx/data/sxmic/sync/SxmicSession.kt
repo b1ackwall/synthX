@@ -97,10 +97,16 @@ class SxmicSession internal constructor(
     /** The latest library check of this process, running or finished. */
     val libraryCheck: StateFlow<SxmicLibraryCheckState?> = _libraryCheck.asStateFlow()
 
+    private val _songsSend = MutableStateFlow<SxmicSongsSendState?>(null)
+
+    /** The latest song information send of this process, running or finished. Counts only. */
+    val songsSend: StateFlow<SxmicSongsSendState?> = _songsSend.asStateFlow()
+
     private val lock = Any()
     private val holders = IntArray(Holder.entries.size)
     private var loop: Job? = null
     private var libraryJob: Job? = null
+    private var songsJob: Job? = null
     private val wake = Channel<Unit>(Channel.CONFLATED)
     private val loadMutex = Mutex()
     private val pauseMutex = Mutex()
@@ -207,6 +213,18 @@ class SxmicSession internal constructor(
             val publish: (SxmicLibraryCheckState) -> Unit = { _libraryCheck.value = it }
             publish(check(publish))
         }
+        true
+    }
+
+    /**
+     * Sends the song information of the accepted `songs` request [requestId] in the process scope, so leaving the
+     * page does not cut it in half. Each request is sent at most once per process: false when a send runs, or this
+     * request was already sent (a resend is the user's to ask for on the PC).
+     */
+    fun startSongsSend(requestId: String, send: suspend () -> SxmicSongsSendState): Boolean = synchronized(lock) {
+        if (songsJob?.isActive == true || _songsSend.value?.requestId == requestId) return false
+        _songsSend.value = SxmicSongsSendState.Sending(requestId)
+        songsJob = scope.launch { _songsSend.value = send() }
         true
     }
 

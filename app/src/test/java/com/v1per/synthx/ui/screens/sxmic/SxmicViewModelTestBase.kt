@@ -20,6 +20,9 @@ import com.v1per.synthx.data.sxmic.sync.SxmicJobState
 import com.v1per.synthx.data.sxmic.sync.SxmicJobStore
 import com.v1per.synthx.data.sxmic.sync.SxmicLibraryCheckState
 import com.v1per.synthx.data.sxmic.sync.SxmicLibraryRunner
+import com.v1per.synthx.data.sxmic.sync.SxmicSongsRunner
+import com.v1per.synthx.data.sxmic.sync.SxmicSongsSendState
+import com.v1per.synthx.data.sxmic.SxmicSongsSummary
 import com.v1per.synthx.data.sxmic.sync.SxmicSession
 import com.v1per.synthx.data.sxmic.sync.SxmicSyncFixtures
 import com.v1per.synthx.data.sxmic.sync.SxmicSyncFixtures.PAIRING
@@ -61,6 +64,13 @@ internal abstract class SxmicViewModelTestBase {
     protected var granted = true
     protected var serviceStarts = 0
     protected var serviceStops = 0
+
+    /** The `songs` requests whose send the page started, and what each send ends in. */
+    protected val songsSends = mutableListOf<String>()
+    protected var songsResult: (
+        String,
+    ) -> SxmicSongsSendState = { SxmicSongsSendState.Done(it, SxmicSongsSummary(3, 1)) }
+    protected var ownSongCount: Int? = 7
     protected val viewModels = mutableListOf<SxmicViewModel>()
     protected val sessionScope = CoroutineScope(dispatcher)
     protected val jobStore by lazy { SxmicJobStore(folder.root) }
@@ -112,6 +122,13 @@ internal abstract class SxmicViewModelTestBase {
                             SxmicLibraryCheckState.Failed(request.id, null, null)
                         }
                     },
+                    songsRunner = {
+                        SxmicSongsRunner { request ->
+                            songsSends += request.id
+                            songsResult(request.id)
+                        }
+                    },
+                    songCount = { ownSongCount },
                 )
             },
             io = dispatcher,

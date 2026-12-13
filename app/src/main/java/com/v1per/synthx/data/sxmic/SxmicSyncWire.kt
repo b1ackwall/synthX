@@ -30,6 +30,9 @@ internal data class RequestParamsWire(
     val songs: Long? = null,
     val bytes: Long? = null,
     val vectors: Long? = null,
+    @SerialName("max_body_bytes") val maxBodyBytes: Int? = null,
+    @SerialName("fill_bytes") val fillBytes: Int? = null,
+    @SerialName("max_string_bytes") val maxStringBytes: Int? = null,
 )
 
 @Serializable
@@ -164,6 +167,7 @@ enum class SxmicRequestKind(val wire: String) {
     LIBRARY("library"),
     TRANSFER("transfer"),
     DELIVER("deliver"),
+    SONGS("songs"),
     UNKNOWN(""),
     ;
 
@@ -253,6 +257,8 @@ data class SxmicRequest(
     val chunkEntries: Int,
     val maxEntries: Int,
     val job: SxmicRequestJob?,
+    /** A `songs` request's limits (section 7.15); null for every other kind. */
+    val songsLimits: SxmicSongsLimits? = null,
 ) {
     val pauseReason: SxmicPauseReason? get() = if (state ==
         SxmicRequestState.PAUSED
@@ -353,6 +359,7 @@ internal fun RequestWire.toDomain(): SxmicRequest = SxmicRequest(
     chunkEntries = params.chunkEntries ?: SxmicSyncLimits.MANIFEST_CHUNK_ENTRIES,
     maxEntries = params.maxEntries ?: SxmicSyncLimits.MANIFEST_MAX_ENTRIES,
     job = job?.let { SxmicRequestJob(it.id, it.phase, it.action, it.mayDisconnect) },
+    songsLimits = if (kind == SxmicRequestKind.SONGS.wire) params.toSongsLimits() else null,
 )
 
 internal fun JobWire.toDomain(): SxmicJob = SxmicJob(

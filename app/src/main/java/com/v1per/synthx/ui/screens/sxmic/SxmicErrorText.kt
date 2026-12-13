@@ -80,6 +80,8 @@ internal object SxmicErrorText {
 
         SxmicErrorCode.MANIFEST_INVALID -> R.string.sxmic_error_manifest_invalid
 
+        SxmicErrorCode.SONGS_INVALID -> R.string.sxmic_failed_songs_invalid
+
         SxmicErrorCode.BAD_REQUEST,
         SxmicErrorCode.METHOD_NOT_ALLOWED,
         SxmicErrorCode.NOT_PICKED_UP,
@@ -88,6 +90,9 @@ internal object SxmicErrorText {
         SxmicErrorCode.NOT_ACCEPTED,
         SxmicErrorCode.NOT_A_JOB,
         SxmicErrorCode.NOT_A_LIBRARY_REQUEST,
+        SxmicErrorCode.NOT_A_SONGS_REQUEST,
+        SxmicErrorCode.SONGS_INCOMPLETE,
+        SxmicErrorCode.FIELD_TOO_LONG,
         SxmicErrorCode.CHUNK_CONFLICT,
         SxmicErrorCode.MANIFEST_INCOMPLETE,
         SxmicErrorCode.NOT_RECEIVED,

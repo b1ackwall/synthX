@@ -35,6 +35,9 @@ class SxmicSourceRulesTest {
             "sync/SxmicJobRunner.kt",
             "sync/SxmicSyncNotification.kt",
             "sync/SxmicVectorStore.kt",
+            "sync/SxmicSongsSnapshot.kt",
+            "sync/SxmicSongsSender.kt",
+            "SxmicSongsWire.kt",
         )) {
             assertTrue(
                 sxmicCode.keys.any {
@@ -45,16 +48,37 @@ class SxmicSourceRulesTest {
         }
     }
 
-    /** The notification and the page show counts only: no song title, file name or path reaches them. */
+    /**
+     * The notification, the page and the session's shared state show counts only: no song title, file name or path
+     * reaches them, the song information's prompt and send state included.
+     */
     @Test fun theNotificationAndTheSyncSectionShowCountsOnly() {
-        val shown = sxmicCode.filterKeys { path ->
-            path.endsWith("SxmicSyncNotification.kt") || path.endsWith("SxmicJobSection.kt") ||
-                path.endsWith("SxmicSyncUiState.kt")
-        }
-        assertEquals(3, shown.size)
+        val counted = listOf(
+            "SxmicSyncNotification.kt",
+            "SxmicJobSection.kt",
+            "SxmicSyncUiState.kt",
+            "SxmicTransferDialog.kt",
+            "SxmicSyncController.kt",
+            "SxmicSongsSender.kt",
+            "SxmicSession.kt",
+        )
+        val shown = sxmicCode.filterKeys { path -> counted.any { path.endsWith(it) } }
+        assertEquals(counted.size, shown.size)
         val songDetail = Regex("""\.(title|artist|album)\b|\b(displayName|filePath|fileUri)\b""")
         val comment = Regex("""/\*[\s\S]*?\*/|//[^\n]*""")
         assertEquals(emptySet(), shown.filterValues { songDetail.containsMatchIn(it.replace(comment, "")) }.keys)
+    }
+
+    /**
+     * Song details leave the phone only in a `songs` request's song information (PROTOCOL.md 7.15), and only one
+     * file builds it: no other sXmic file reads a title, an artist or an album.
+     */
+    @Test fun onlyTheSongsSnapshotReadsSongDetails() {
+        val comment = Regex("""/\*[\s\S]*?\*/|//[^\n]*""")
+        val reads = Regex("""\.(title|artists?|album|albumTitle)\b|\bSxmicSongArtistRow\b|\bSxmicSongDetailRow\b""")
+        val readers = sxmicCode.filterValues { reads.containsMatchIn(it.replace(comment, "")) }.keys
+            .map { it.replace(File.separatorChar, '/') }
+        assertEquals(listOf("com/v1per/synthx/data/sxmic/sync/SxmicSongsSnapshot.kt"), readers)
     }
 
     @Test fun theTransferServiceIsDeclaredInTheDebugManifestOnly() {

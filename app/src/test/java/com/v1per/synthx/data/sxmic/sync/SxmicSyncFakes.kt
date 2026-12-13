@@ -4,6 +4,9 @@ import com.v1per.synthx.data.db.SongFileRow
 import com.v1per.synthx.data.sxmic.AckAnswer
 import com.v1per.synthx.data.sxmic.ManifestChunkAnswer
 import com.v1per.synthx.data.sxmic.ManifestChunkWire
+import com.v1per.synthx.data.sxmic.SongsChunkAnswer
+import com.v1per.synthx.data.sxmic.SongsChunkWire
+import com.v1per.synthx.data.sxmic.SxmicSongsSummary
 import com.v1per.synthx.data.sxmic.ReconcileCompleteAnswer
 import com.v1per.synthx.data.sxmic.SxmicCallControl
 import com.v1per.synthx.data.sxmic.SxmicEndpoint
@@ -139,6 +142,10 @@ internal class FakeSyncApi : SxmicSyncApi {
     var onComplete: () -> SxmicOutcome<SxmicLibrarySummary> = {
         SxmicOutcome.Ok(SxmicLibrarySummary(entries = 0, onPhone = 0, pcReady = 0, needsCompute = 0, cannotEmbed = 0))
     }
+    var onSongsChunk: (Int, SongsChunkWire) -> SxmicOutcome<SongsChunkAnswer> = { _, _ ->
+        SxmicOutcome.Ok(SongsChunkAnswer())
+    }
+    var onSongsComplete: (Int) -> SxmicOutcome<SxmicSongsSummary> = { SxmicOutcome.Ok(SxmicSongsSummary(it, 0)) }
     val jobs = ArrayDeque<SxmicOutcome<SxmicJob>>()
     var onUpload: (SxmicUploadSong) -> SxmicOutcome<SxmicUploadState> = { SxmicOutcome.Ok(SxmicUploadState.RECEIVED) }
 
@@ -175,6 +182,12 @@ internal class FakeSyncApi : SxmicSyncApi {
         record("chunk $index") { onChunk(index, chunk) }
 
     override suspend fun manifestComplete(requestId: String) = record("complete") { onComplete() }
+
+    override suspend fun songsChunk(requestId: String, index: Int, chunk: SongsChunkWire) =
+        record("songs chunk $index") { onSongsChunk(index, chunk) }
+
+    override suspend fun songsComplete(requestId: String, entries: Int) =
+        record("songs complete $entries") { onSongsComplete(entries) }
 
     override suspend fun job(jobId: String) = record("job") {
         jobs.removeFirstOrNull() ?: SxmicOutcome.Ok(SxmicSyncFixtures.job(SxmicNextAction.Done))

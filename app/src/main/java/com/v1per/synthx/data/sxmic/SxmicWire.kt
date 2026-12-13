@@ -53,7 +53,7 @@ internal data class ErrorBody(
     val message: String? = null,
     val retryable: Boolean = false,
     @SerialName("retry_after_s") val retryAfterSeconds: Double? = null,
-    /** Only with `manifest_incomplete` and `reconcile_incomplete` (sections 7.5 and 7.12). */
+    /** Only with `manifest_incomplete`, `songs_incomplete` and `reconcile_incomplete` (sections 7.5, 7.15, 7.12). */
     @SerialName("missing_chunks") val missingChunks: List<Int> = emptyList(),
 )
 
@@ -78,8 +78,10 @@ enum class SxmicErrorCode(val wire: String) {
     NOT_ACCEPTED("not_accepted"),
     NOT_A_JOB("not_a_job"),
     NOT_A_LIBRARY_REQUEST("not_a_library_request"),
+    NOT_A_SONGS_REQUEST("not_a_songs_request"),
     CHUNK_CONFLICT("chunk_conflict"),
     MANIFEST_INCOMPLETE("manifest_incomplete"),
+    SONGS_INCOMPLETE("songs_incomplete"),
     NO_LIBRARY("no_library"),
     REQUEST_PAUSED("request_paused"),
     PAUSED_ON_PC("paused_on_pc"),
@@ -100,6 +102,8 @@ enum class SxmicErrorCode(val wire: String) {
     UNSUPPORTED_MEDIA_TYPE("unsupported_media_type"),
     DUPLICATE_ID("duplicate_id"),
     MANIFEST_INVALID("manifest_invalid"),
+    FIELD_TOO_LONG("field_too_long"),
+    SONGS_INVALID("songs_invalid"),
     ID_MISMATCH("id_mismatch"),
     CONTENT_MISMATCH("content_mismatch"),
     ACK_MISMATCH("ack_mismatch"),
@@ -118,7 +122,7 @@ enum class SxmicErrorCode(val wire: String) {
 sealed interface SxmicFailure {
     /**
      * The PC answered with an error body (or an error status without one: [SxmicErrorCode.UNKNOWN]).
-     * [missingChunks] is filled only for `manifest_incomplete` and `reconcile_incomplete`.
+     * [missingChunks] is filled only for `manifest_incomplete`, `songs_incomplete` and `reconcile_incomplete`.
      */
     data class Server(
         val code: SxmicErrorCode,

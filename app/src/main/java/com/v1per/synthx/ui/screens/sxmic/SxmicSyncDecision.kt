@@ -88,6 +88,7 @@ internal object SxmicSyncDecision {
         return when (request.kind) {
             SxmicRequestKind.LIBRARY -> library(request, check)
             SxmicRequestKind.TRANSFER, SxmicRequestKind.DELIVER -> job(request, stored, serviceRunning)
+            SxmicRequestKind.SONGS -> songs(request)
             SxmicRequestKind.UNKNOWN -> SxmicSyncStep.Idle
         }
     }
@@ -101,6 +102,17 @@ internal object SxmicSyncDecision {
         val retry = mine is SxmicLibraryCheckState.Failed && mine.reported == null &&
             mine.failure?.let(SxmicBackoff::isTransient) == true
         return if (retry) SxmicSyncStep.CheckLibrary(request) else SxmicSyncStep.LibraryShown(request)
+    }
+
+    /**
+     * A `songs` request has no job: pick it up, then prompt. Once accepted the send is started by the Accept
+     * itself (SxmicSyncController.accept), never from a heartbeat: an accepted request seen here is either that
+     * send in flight or one a dead process left behind, which the PC fails with `songs_timeout` (no silent resend).
+     */
+    private fun songs(request: SxmicRequest): SxmicSyncStep = when (request.state) {
+        SxmicRequestState.PENDING -> SxmicSyncStep.PickUp(request)
+        SxmicRequestState.PICKED_UP -> SxmicSyncStep.Prompt(request)
+        else -> SxmicSyncStep.Idle
     }
 
     private fun job(request: SxmicRequest, stored: SxmicJobState?, serviceRunning: Boolean): SxmicSyncStep =

@@ -19,7 +19,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.util.Locale
 
-/** A library check as the page shows it. Counts only, never a song detail. */
+/**
+ * A library check as the page shows it. Counts only, never a song detail: the manifest carries IDs, sizes,
+ * extensions and vector versions. Titles, artists and albums leave the phone only in a `songs` request's song
+ * information, after the user accepts it (SxmicSongsSnapshot).
+ */
 sealed interface SxmicLibraryCheckState {
     val requestId: String
 
@@ -38,7 +42,11 @@ sealed interface SxmicLibraryCheckState {
     data class Closed(override val requestId: String) : SxmicLibraryCheckState
 }
 
-/** Building the manifest (PROTOCOL.md 7.5): pure, so it is tested with thousands of synthetic songs. */
+/**
+ * Building the manifest (PROTOCOL.md 7.5): pure, so it is tested with thousands of synthetic songs. It reads only
+ * each song's ID, file size and extension, never its title, artists or album; those are the song information's
+ * (PROTOCOL.md 7.15, SxmicSongsSnapshot), sent only for an accepted `songs` request.
+ */
 internal object SxmicManifest {
     private val EXTENSION = Regex("[a-z0-9]{1,8}")
 
