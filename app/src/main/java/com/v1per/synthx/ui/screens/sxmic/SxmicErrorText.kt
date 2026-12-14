@@ -78,27 +78,21 @@ internal object SxmicErrorText {
         SxmicErrorCode.NOT_UPLOADING, SxmicErrorCode.SONG_SKIPPED, SxmicErrorCode.NOT_REQUESTED ->
             R.string.sxmic_error_not_needed
 
-        SxmicErrorCode.MANIFEST_INVALID -> R.string.sxmic_error_manifest_invalid
-
-        SxmicErrorCode.SONGS_INVALID -> R.string.sxmic_failed_songs_invalid
+        SxmicErrorCode.METADATA_INVALID -> R.string.sxmic_failed_metadata_invalid
 
         SxmicErrorCode.BAD_REQUEST,
         SxmicErrorCode.METHOD_NOT_ALLOWED,
-        SxmicErrorCode.NOT_PICKED_UP,
-        SxmicErrorCode.NOT_A_PROMPT,
         SxmicErrorCode.ALREADY_ACCEPTED,
         SxmicErrorCode.NOT_ACCEPTED,
         SxmicErrorCode.NOT_A_JOB,
-        SxmicErrorCode.NOT_A_LIBRARY_REQUEST,
-        SxmicErrorCode.NOT_A_SONGS_REQUEST,
-        SxmicErrorCode.SONGS_INCOMPLETE,
+        SxmicErrorCode.NOT_A_METADATA_REQUEST,
+        SxmicErrorCode.METADATA_INCOMPLETE,
         SxmicErrorCode.COVERS_INCOMPLETE,
         SxmicErrorCode.COVER_NOT_REFERENCED,
         SxmicErrorCode.COVER_INVALID,
         SxmicErrorCode.COVER_MISMATCH,
         SxmicErrorCode.FIELD_TOO_LONG,
         SxmicErrorCode.CHUNK_CONFLICT,
-        SxmicErrorCode.MANIFEST_INCOMPLETE,
         SxmicErrorCode.NOT_RECEIVED,
         SxmicErrorCode.NOT_SKIPPABLE,
         SxmicErrorCode.UNKNOWN_MESSAGE,

@@ -35,20 +35,16 @@ internal interface SxmicSyncApi {
 
     suspend fun report(requestId: String, problem: SxmicProblem): SxmicOutcome<SxmicRequest>
 
-    suspend fun manifestChunk(
+    suspend fun metadataChunk(
         requestId: String,
         index: Int,
-        chunk: ManifestChunkWire,
-    ): SxmicOutcome<ManifestChunkAnswer>
+        chunk: MetadataChunkWire,
+    ): SxmicOutcome<MetadataChunkAnswer>
 
-    suspend fun manifestComplete(requestId: String): SxmicOutcome<SxmicLibrarySummary>
+    suspend fun metadataComplete(requestId: String, entries: Int): SxmicOutcome<SxmicMetadataSummary>
 
-    suspend fun songsChunk(requestId: String, index: Int, chunk: SongsChunkWire): SxmicOutcome<SongsChunkAnswer>
-
-    suspend fun songsComplete(requestId: String, entries: Int): SxmicOutcome<SxmicSongsSummary>
-
-    /** Sends one cover thumbnail of the song information, [jpeg] being exactly the bytes [coverId] hashes. */
-    suspend fun songsCover(requestId: String, coverId: String, jpeg: ByteArray): SxmicOutcome<SongsCoverAnswer>
+    /** Sends one cover as stored, [jpeg] being exactly the bytes [coverId] hashes (section 7.5, "Covers"). */
+    suspend fun cover(requestId: String, coverId: String, jpeg: ByteArray): SxmicOutcome<CoverAnswer>
 
     suspend fun job(jobId: String): SxmicOutcome<SxmicJob>
 
@@ -102,59 +98,38 @@ internal class SxmicSyncClient(
     override suspend fun report(requestId: String, problem: SxmicProblem) =
         requestCall(requestId, "POST", "/report", encode(ReportBody.serializer(), ReportBody(problem.wire)))
 
-    override suspend fun manifestChunk(requestId: String, index: Int, chunk: ManifestChunkWire) =
+    override suspend fun metadataChunk(requestId: String, index: Int, chunk: MetadataChunkWire) =
         if (!isRequestId(requestId)) {
             malformed()
         } else {
             json(
                 "PUT",
-                "$REQUESTS/$requestId/manifest/$index",
-                encode(ManifestChunkWire.serializer(), chunk),
-                ManifestChunkAnswer.serializer(),
+                "$REQUESTS/$requestId/metadata/$index",
+                encode(MetadataChunkWire.serializer(), chunk),
+                MetadataChunkAnswer.serializer(),
             )
         }
 
-    override suspend fun manifestComplete(requestId: String): SxmicOutcome<SxmicLibrarySummary> {
+    override suspend fun metadataComplete(requestId: String, entries: Int): SxmicOutcome<SxmicMetadataSummary> {
         if (!isRequestId(requestId)) return malformed()
-        val path = "$REQUESTS/$requestId/manifest/complete"
-        return json("POST", path, EMPTY_JSON, ManifestCompleteAnswer.serializer()).map {
-            SxmicLibrarySummary(
-                it.entries,
-                it.summary.onPhone,
-                it.summary.pcReady,
-                it.summary.needsCompute,
-                it.summary.cannotEmbed,
-            )
+        val body = encode(MetadataCompleteBody.serializer(), MetadataCompleteBody(entries))
+        return json("POST", "$REQUESTS/$requestId/metadata/complete", body, MetadataCompleteAnswer.serializer()).map {
+            SxmicMetadataSummary(it.entries, it.missing, it.covers, it.files)
         }
     }
 
-    override suspend fun songsChunk(requestId: String, index: Int, chunk: SongsChunkWire) =
-        if (!isRequestId(requestId)) {
-            malformed()
-        } else {
-            json(
-                "PUT",
-                "$REQUESTS/$requestId/songs/$index",
-                encode(SongsChunkWire.serializer(), chunk),
-                SongsChunkAnswer.serializer(),
-            )
-        }
-
-    override suspend fun songsCover(requestId: String, coverId: String, jpeg: ByteArray) =
+    override suspend fun cover(requestId: String, coverId: String, jpeg: ByteArray) =
         if (!isRequestId(requestId) || !isCoverId(coverId)) {
             malformed()
         } else {
-            call("PUT", "$REQUESTS/$requestId/covers/$coverId", jpeg, contentType = SxmicHttpClient.JPEG)
-                .decoded(SongsCoverAnswer.serializer())
+            call(
+                "PUT",
+                "$REQUESTS/$requestId/covers/$coverId",
+                jpeg,
+                contentType = SxmicHttpClient.JPEG,
+                maxBodyBytes = SxmicHttpClient.MAX_COVER_BYTES,
+            ).decoded(CoverAnswer.serializer())
         }
-
-    override suspend fun songsComplete(requestId: String, entries: Int): SxmicOutcome<SxmicSongsSummary> {
-        if (!isRequestId(requestId)) return malformed()
-        val body = encode(SongsCompleteBody.serializer(), SongsCompleteBody(entries))
-        return json("POST", "$REQUESTS/$requestId/songs/complete", body, SongsCompleteAnswer.serializer()).map {
-            SxmicSongsSummary(it.entries, it.missing, it.covers)
-        }
-    }
 
     override suspend fun job(jobId: String): SxmicOutcome<SxmicJob> = if (!isJobId(jobId)) {
         malformed()
@@ -272,6 +247,7 @@ internal class SxmicSyncClient(
         maxAnswerBytes: Int = SxmicHttpClient.MAX_BODY_BYTES,
         accept: String = SxmicHttpClient.JSON,
         contentType: String = SxmicHttpClient.JSON,
+        maxBodyBytes: Int = SxmicHttpClient.MAX_BODY_BYTES,
     ): SxmicOutcome<SxmicHttpResponse> = guarded { control ->
         http.execute(
             endpoint = pairing.endpoint,
@@ -284,6 +260,7 @@ internal class SxmicSyncClient(
             accept = accept,
             control = control,
             contentType = contentType,
+            maxBodyBytes = maxBodyBytes,
         )
     }
 

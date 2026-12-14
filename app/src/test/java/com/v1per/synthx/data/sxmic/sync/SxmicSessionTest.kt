@@ -7,7 +7,9 @@ import com.v1per.synthx.data.sxmic.SxmicPermissionCheck
 import com.v1per.synthx.data.sxmic.SxmicPing
 import com.v1per.synthx.data.sxmic.SxmicRequestKind
 import com.v1per.synthx.ui.testing.TestTimeouts
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.TestCoroutineScheduler
@@ -21,7 +23,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** One heartbeat per process, held by the page and the job; the open request it publishes. */
+/** One heartbeat per process, held only by the visible page and re-sent as each answer arrives; its open request. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class SxmicSessionTest {
     @get:Rule(order = TestTimeouts.RULE_ORDER)
@@ -52,24 +54,60 @@ class SxmicSessionTest {
 
     @After fun tearDown() = scope.cancel()
 
-    @Test fun twoHoldersShareOneLoopThatStopsWithTheLast() {
-        val page = session.acquire(SxmicSession.Holder.PAGE)
-        assertEquals(1, service.pings)
-        val job = session.acquire(SxmicSession.Holder.JOB)
-        assertEquals(1, service.pings, "a second holder adds no second loop")
-        scheduler.advanceTimeBy(10_001)
-        assertEquals(2, service.pings)
-        page.release()
-        scheduler.advanceTimeBy(10_001)
-        assertEquals(3, service.pings, "the job still holds it")
-        job.release()
-        scheduler.advanceTimeBy(60_000)
-        assertEquals(3, service.pings)
-        assertFailsWith<IllegalStateException> { job.release() }
+    @Test fun onlyThePageHoldsTheHeartbeat() {
+        assertEquals(listOf(SxmicSession.Holder.PAGE), SxmicSession.Holder.entries)
     }
 
-    @Test fun pingSoonSendsTheNextHeartbeatAtOnce() {
+    @Test fun twoHoldsShareOneLoopThatStopsWithTheLast() {
+        val first = session.acquire(SxmicSession.Holder.PAGE)
+        assertEquals(1, service.pings)
+        val second = session.acquire(SxmicSession.Holder.PAGE)
+        assertEquals(1, service.pings, "a second hold adds no second loop")
+        first.release()
+        scheduler.advanceTimeBy(1_001)
+        assertEquals(2, service.pings, "the other hold still runs it")
+        second.release()
+        scheduler.advanceTimeBy(60_000)
+        assertEquals(2, service.pings)
+        assertFailsWith<IllegalStateException> { second.release() }
+    }
+
+    /** The PC holds each ping; the next goes out as soon as an answer arrives, but never within 1 s of the last. */
+    @Test fun theNextPingFollowsAnAnswerAtOnceButNotInATightLoop() {
         val hold = session.acquire(SxmicSession.Holder.PAGE)
+        assertEquals(1, service.pings)
+        scheduler.advanceTimeBy(SxmicSession.MIN_PING_GAP_MS - 1)
+        assertEquals(1, service.pings, "a PC that answers at once is not pinged in a tight loop")
+        scheduler.advanceTimeBy(2)
+        assertEquals(2, service.pings)
+
+        val held = CompletableDeferred<Unit>()
+        service.hold = { held.await() }
+        scheduler.advanceTimeBy(SxmicSession.MIN_PING_GAP_MS)
+        assertEquals(3, service.pings)
+        scheduler.advanceTimeBy(20_000)
+        assertEquals(3, service.pings, "held on the PC")
+        service.hold = {}
+        held.complete(Unit)
+        assertEquals(4, service.pings, "answered after more than 1 s: the next ping goes out at once")
+        hold.release()
+    }
+
+    @Test fun afterAFailedPingTheNextWaitsTheHeartbeatInterval() {
+        service.pingResult = { SxmicOutcome.Failed(SxmicFailure.Unreachable) }
+        val hold = session.acquire(SxmicSession.Holder.PAGE)
+        scheduler.advanceTimeBy(9_999)
+        assertEquals(1, service.pings)
+        scheduler.advanceTimeBy(2)
+        assertEquals(2, service.pings)
+        hold.release()
+    }
+
+    /** pingSoon gives up a held ping and sends a new one at once (the PC answers the older itself). */
+    @Test fun pingSoonReplacesAHeldPing() {
+        service.hold = { awaitCancellation() }
+        val hold = session.acquire(SxmicSession.Holder.PAGE)
+        assertEquals(1, service.pings)
         session.pingSoon()
         assertEquals(2, service.pings)
         hold.release()
@@ -109,7 +147,7 @@ class SxmicSessionTest {
 
     @Test fun withoutThePermissionNothingIsSent() {
         granted = false
-        val hold = session.acquire(SxmicSession.Holder.JOB)
+        val hold = session.acquire(SxmicSession.Holder.PAGE)
         assertEquals(0, service.pings)
         assertEquals(SxmicLink.PERMISSION_NEEDED, session.state.value.link)
         hold.release()

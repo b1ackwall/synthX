@@ -2,7 +2,7 @@ package com.v1per.synthx.data.db
 
 import androidx.room.ColumnInfo
 
-/** One song as the sXmic song information reads it (SongDao.getSxmicSongDetails): every row, missing ones included. */
+/** One song as the sXmic library information reads it (SongDao.getSxmicSongDetails): every row, missing ones included. */
 data class SxmicSongDetailRow(
     val id: String,
     val title: String,

@@ -53,6 +53,8 @@ class SxmicPairingService internal constructor(
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val cpu: CoroutineDispatcher = Dispatchers.Default,
     private val newNonce: () -> String = SxmicProtocol::newNonce,
+    /** Longer than the PC's hold of a ping (PROTOCOL.md 7.0). */
+    private val pingReadTimeoutMs: Int = SxmicHttpClient.PING_READ_TIMEOUT_MS,
 ) : SxmicService {
 
     constructor() : this(SxmicHttpClient())
@@ -130,7 +132,15 @@ class SxmicPairingService internal constructor(
 
     override suspend fun ping(pairing: SxmicPairing): SxmicOutcome<SxmicPing> {
         val answer = when (
-            val outcome = call(pairing.endpoint, "POST", PING_PATH, pairing.fingerprint, EMPTY_JSON, pairing.deviceKey)
+            val outcome = call(
+                pairing.endpoint,
+                "POST",
+                PING_PATH,
+                pairing.fingerprint,
+                PING_BODY,
+                pairing.deviceKey,
+                readTimeoutMs = pingReadTimeoutMs,
+            )
         ) {
             is SxmicOutcome.Failed -> return outcome
             is SxmicOutcome.Ok -> outcome.value
@@ -148,9 +158,19 @@ class SxmicPairingService internal constructor(
         fingerprint: ByteArray?,
         body: ByteArray? = null,
         bearer: String? = null,
+        readTimeoutMs: Int? = null,
     ): SxmicOutcome<SxmicHttpResponse> = withContext(io) {
         SxmicCallGuard.run(SxmicSyncLimits.UPLOAD_STALL_MS) { control ->
-            client.execute(endpoint, method, path, fingerprint, body, bearer, control = control)
+            client.execute(
+                endpoint,
+                method,
+                path,
+                fingerprint,
+                body,
+                bearer,
+                control = control,
+                readTimeoutMs = readTimeoutMs,
+            )
         }
     }
 
@@ -183,7 +203,9 @@ class SxmicPairingService internal constructor(
         const val MAX_DEVICE_ID_CHARS = 32
         const val MIN_HEARTBEAT_SECONDS = 1
         const val MAX_HEARTBEAT_SECONDS = 300
-        val EMPTY_JSON = "{}".toByteArray(Charsets.US_ASCII)
+
+        /** The ping's body: the request kinds this phone knows (PROTOCOL.md 7.0). */
+        val PING_BODY: ByteArray = encode(PingBody.serializer(), PingBody(SxmicRequestKind.KNOWN.map { it.wire }))
     }
 }
 

@@ -18,11 +18,9 @@ import com.v1per.synthx.data.sxmic.sync.FakePairingStore
 import com.v1per.synthx.data.sxmic.sync.FakeSyncApi
 import com.v1per.synthx.data.sxmic.sync.SxmicJobState
 import com.v1per.synthx.data.sxmic.sync.SxmicJobStore
-import com.v1per.synthx.data.sxmic.sync.SxmicLibraryCheckState
-import com.v1per.synthx.data.sxmic.sync.SxmicLibraryRunner
-import com.v1per.synthx.data.sxmic.sync.SxmicSongsRunner
-import com.v1per.synthx.data.sxmic.sync.SxmicSongsSendState
-import com.v1per.synthx.data.sxmic.SxmicSongsSummary
+import com.v1per.synthx.data.sxmic.SxmicMetadataSummary
+import com.v1per.synthx.data.sxmic.sync.SxmicMetadataRunner
+import com.v1per.synthx.data.sxmic.sync.SxmicMetadataSendState
 import com.v1per.synthx.data.sxmic.sync.SxmicSession
 import com.v1per.synthx.data.sxmic.sync.SxmicSyncFixtures
 import com.v1per.synthx.data.sxmic.sync.SxmicSyncFixtures.PAIRING
@@ -65,11 +63,11 @@ internal abstract class SxmicViewModelTestBase {
     protected var serviceStarts = 0
     protected var serviceStops = 0
 
-    /** The `songs` requests whose send the page started, and what each send ends in. */
-    protected val songsSends = mutableListOf<String>()
-    protected var songsResult: (
-        String,
-    ) -> SxmicSongsSendState = { SxmicSongsSendState.Done(it, SxmicSongsSummary(3, 1)) }
+    /** The `metadata` requests whose send the page started, and what each send ends in. */
+    protected val metadataSends = mutableListOf<String>()
+    protected var metadataResult: (String) -> SxmicMetadataSendState = {
+        SxmicMetadataSendState.Done(it, SxmicMetadataSummary(3, 1, 1, 2))
+    }
     protected var ownSongCount: Int? = 7
     protected val viewModels = mutableListOf<SxmicViewModel>()
     protected val sessionScope = CoroutineScope(dispatcher)
@@ -115,17 +113,10 @@ internal abstract class SxmicViewModelTestBase {
                         true
                     },
                     stopService = { serviceStops++ },
-                    libraryRunner = { api ->
-                        SxmicLibraryRunner { request, publish ->
-                            api.pickup(request.id)
-                            publish(SxmicLibraryCheckState.Sending(request.id, 1, 2))
-                            SxmicLibraryCheckState.Failed(request.id, null, null)
-                        }
-                    },
-                    songsRunner = {
-                        SxmicSongsRunner { request ->
-                            songsSends += request.id
-                            songsResult(request.id)
+                    metadataRunner = {
+                        SxmicMetadataRunner { request ->
+                            metadataSends += request.id
+                            metadataResult(request.id)
                         }
                     },
                     songCount = { ownSongCount },

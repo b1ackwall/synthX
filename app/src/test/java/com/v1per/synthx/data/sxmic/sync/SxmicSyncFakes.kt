@@ -1,18 +1,16 @@
 package com.v1per.synthx.data.sxmic.sync
 
-import com.v1per.synthx.data.db.SongFileRow
+import com.v1per.synthx.data.db.SxmicSongDetails
 import com.v1per.synthx.data.sxmic.AckAnswer
-import com.v1per.synthx.data.sxmic.ManifestChunkAnswer
-import com.v1per.synthx.data.sxmic.ManifestChunkWire
-import com.v1per.synthx.data.sxmic.SongsChunkAnswer
-import com.v1per.synthx.data.sxmic.SongsChunkWire
-import com.v1per.synthx.data.sxmic.SongsCoverAnswer
-import com.v1per.synthx.data.sxmic.SxmicSongsSummary
+import com.v1per.synthx.data.sxmic.CoverAnswer
+import com.v1per.synthx.data.sxmic.MetadataChunkAnswer
+import com.v1per.synthx.data.sxmic.MetadataChunkWire
+import com.v1per.synthx.data.sxmic.SxmicMetadataLimits
+import com.v1per.synthx.data.sxmic.SxmicMetadataSummary
 import com.v1per.synthx.data.sxmic.ReconcileCompleteAnswer
 import com.v1per.synthx.data.sxmic.SxmicCallControl
 import com.v1per.synthx.data.sxmic.SxmicEndpoint
 import com.v1per.synthx.data.sxmic.SxmicJob
-import com.v1per.synthx.data.sxmic.SxmicLibrarySummary
 import com.v1per.synthx.data.sxmic.SxmicNextAction
 import com.v1per.synthx.data.sxmic.SxmicOutcome
 import com.v1per.synthx.data.sxmic.SxmicPairing
@@ -77,9 +75,8 @@ internal object SxmicSyncFixtures {
         songs = 2,
         bytes = 431_073,
         vectors = 3,
-        chunkEntries = 100,
-        maxEntries = 100_000,
         job = action?.let { SxmicRequestJob(JOB_ID, "uploading", it, false) },
+        metadataLimits = if (kind == SxmicRequestKind.METADATA) SxmicMetadataLimits.DEFAULT else null,
     )
 
     fun job(
@@ -140,19 +137,13 @@ internal class FakeSyncApi : SxmicSyncApi {
     var onReport: (SxmicProblem) -> SxmicOutcome<SxmicRequest> = {
         SxmicOutcome.Ok(SxmicSyncFixtures.request(state = SxmicRequestState.FAILED, reason = it.wire))
     }
-    var onChunk: (Int, ManifestChunkWire) -> SxmicOutcome<ManifestChunkAnswer> = { _, _ ->
-        SxmicOutcome.Ok(ManifestChunkAnswer())
+    var onMetadataChunk: (Int, MetadataChunkWire) -> SxmicOutcome<MetadataChunkAnswer> = { _, _ ->
+        SxmicOutcome.Ok(MetadataChunkAnswer())
     }
-    var onComplete: () -> SxmicOutcome<SxmicLibrarySummary> = {
-        SxmicOutcome.Ok(SxmicLibrarySummary(entries = 0, onPhone = 0, pcReady = 0, needsCompute = 0, cannotEmbed = 0))
+    var onMetadataComplete: (Int) -> SxmicOutcome<SxmicMetadataSummary> = {
+        SxmicOutcome.Ok(SxmicMetadataSummary(it, 0, 0, 0))
     }
-    var onSongsChunk: (Int, SongsChunkWire) -> SxmicOutcome<SongsChunkAnswer> = { _, _ ->
-        SxmicOutcome.Ok(SongsChunkAnswer())
-    }
-    var onSongsComplete: (Int) -> SxmicOutcome<SxmicSongsSummary> = { SxmicOutcome.Ok(SxmicSongsSummary(it, 0)) }
-    var onSongsCover: (String, ByteArray) -> SxmicOutcome<SongsCoverAnswer> = { _, _ ->
-        SxmicOutcome.Ok(SongsCoverAnswer())
-    }
+    var onCover: (String, ByteArray) -> SxmicOutcome<CoverAnswer> = { _, _ -> SxmicOutcome.Ok(CoverAnswer()) }
     val jobs = ArrayDeque<SxmicOutcome<SxmicJob>>()
     var onUpload: (SxmicUploadSong) -> SxmicOutcome<SxmicUploadState> = { SxmicOutcome.Ok(SxmicUploadState.RECEIVED) }
 
@@ -185,19 +176,14 @@ internal class FakeSyncApi : SxmicSyncApi {
     override suspend fun report(requestId: String, problem: SxmicProblem) =
         record("report $requestId ${problem.wire}") { onReport(problem) }
 
-    override suspend fun manifestChunk(requestId: String, index: Int, chunk: ManifestChunkWire) =
-        record("chunk $index") { onChunk(index, chunk) }
+    override suspend fun metadataChunk(requestId: String, index: Int, chunk: MetadataChunkWire) =
+        record("metadata chunk $index") { onMetadataChunk(index, chunk) }
 
-    override suspend fun manifestComplete(requestId: String) = record("complete") { onComplete() }
+    override suspend fun metadataComplete(requestId: String, entries: Int) =
+        record("metadata complete $entries") { onMetadataComplete(entries) }
 
-    override suspend fun songsChunk(requestId: String, index: Int, chunk: SongsChunkWire) =
-        record("songs chunk $index") { onSongsChunk(index, chunk) }
-
-    override suspend fun songsComplete(requestId: String, entries: Int) =
-        record("songs complete $entries") { onSongsComplete(entries) }
-
-    override suspend fun songsCover(requestId: String, coverId: String, jpeg: ByteArray) =
-        record("songs cover ${coverId.take(SxmicSyncFixtures.COVER_ID_SHOWN)}") { onSongsCover(coverId, jpeg) }
+    override suspend fun cover(requestId: String, coverId: String, jpeg: ByteArray) =
+        record("cover ${coverId.take(SxmicSyncFixtures.COVER_ID_SHOWN)}") { onCover(coverId, jpeg) }
 
     override suspend fun job(jobId: String) = record("job") {
         jobs.removeFirstOrNull() ?: SxmicOutcome.Ok(SxmicSyncFixtures.job(SxmicNextAction.Done))
@@ -294,20 +280,25 @@ internal class FakeSongFiles : SxmicSongFiles {
         if (fileUri in unreadable) null else files[fileUri]?.let(::ByteArrayInputStream)
 }
 
-internal class FakeLibraryFiles(
-    val rows: List<SongFileRow>,
-    val info: Map<String, SxmicFileInfo>,
+/** synthX's database and the content provider in memory; [info] is keyed by file URI. */
+internal class FakeMetadataSource(
+    var details: SxmicSongDetails,
+    val info: Map<String, SxmicFileInfo> = emptyMap(),
     var closedForRestore: Boolean = false,
-) : SxmicLibraryFiles {
+) : SxmicMetadataSource {
     var reads = 0
+    val asked = mutableListOf<String>()
 
-    override suspend fun songs(): List<SongFileRow> {
+    override suspend fun read(): SxmicSongDetails {
         check(!closedForRestore) { "The database is closed for a restore" }
         reads++
-        return rows
+        return details
     }
 
-    override fun info(fileUri: String) = info[fileUri]
+    override fun info(fileUri: String): SxmicFileInfo? {
+        asked += fileUri
+        return info[fileUri]
+    }
 }
 
 /** The pairing store in memory. */
@@ -332,6 +323,12 @@ internal class FakePairingStore(var pairing: SxmicPairing? = null) : SxmicPairin
         pairing = current.withEndpoint(endpoint)
         return true
     }
+
+    override fun allowMetadataAlways(deviceId: String): Boolean {
+        val current = pairing?.takeIf { it.deviceId == deviceId } ?: return false
+        pairing = current.withMetadataAlwaysAllowed()
+        return true
+    }
 }
 
 /** A PC for the heartbeat and pairing. */
@@ -343,6 +340,9 @@ internal class FakePairingService : SxmicService {
     var pings = 0
     val pinged = mutableListOf<SxmicEndpoint>()
     var pingResult: (SxmicPairing) -> SxmicOutcome<SxmicPing> = { SxmicOutcome.Ok(SxmicPing(10)) }
+
+    /** Runs inside every ping before it answers: a held ping on the PC. */
+    var hold: suspend () -> Unit = {}
 
     override suspend fun pair(
         endpoint: SxmicEndpoint,
@@ -359,6 +359,7 @@ internal class FakePairingService : SxmicService {
     override suspend fun ping(pairing: SxmicPairing): SxmicOutcome<SxmicPing> {
         pings++
         pinged += pairing.endpoint
+        hold()
         return pingResult(pairing)
     }
 }

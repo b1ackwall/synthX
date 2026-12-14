@@ -7,7 +7,7 @@ import android.provider.OpenableColumns
 import androidx.core.net.toUri
 import com.v1per.synthx.data.FileOperationCoordinator
 import com.v1per.synthx.data.backup.DatabaseStartupGate
-import com.v1per.synthx.data.db.SongFileRow
+import com.v1per.synthx.data.db.SxmicSongDetails
 import com.v1per.synthx.data.db.SynthXDatabase
 import com.v1per.synthx.data.repository.RepositoryDbOperation
 import com.v1per.synthx.data.repository.SongRepository
@@ -33,15 +33,6 @@ interface SxmicSongFiles {
 
     /** The file's bytes, or null when it cannot be opened. */
     fun open(fileUri: String): InputStream?
-}
-
-/** What the library check reads. Faked in the manifest tests. */
-interface SxmicLibraryFiles {
-    /** Every offerable song (ID and file URI), in one read of the songs table. */
-    suspend fun songs(): List<SongFileRow>
-
-    /** One provider query for the file's size and display name; null when the provider has no answer. */
-    fun info(fileUri: String): SxmicFileInfo?
 }
 
 /** Content-resolver access to a song file's metadata and bytes. Unit tests never reach it (toUri throws on the JVM stub). */
@@ -99,14 +90,22 @@ internal class AndroidSxmicSongFiles(
     override fun open(fileUri: String): InputStream? = provider.open(fileUri)
 }
 
-/** [SxmicLibraryFiles] over one admitted read of the songs table and the content resolver. */
-internal class AndroidSxmicLibraryFiles(
+/** What a send reads: every song with its artists in one read, and a song file's size and name. Faked in tests. */
+internal interface SxmicMetadataSource {
+    suspend fun read(): SxmicSongDetails
+
+    /** One provider query for the file's size and display name; null when the provider has no answer. */
+    fun info(fileUri: String): SxmicFileInfo?
+}
+
+/** [SxmicMetadataSource] over one admitted read of the songs, albums and artists tables and the content resolver. */
+internal class AndroidSxmicMetadataSource(
     private val database: () -> SynthXDatabase,
     private val provider: SxmicProviderFiles,
-) : SxmicLibraryFiles {
-    override suspend fun songs(): List<SongFileRow> {
+) : SxmicMetadataSource {
+    override suspend fun read(): SxmicSongDetails {
         DatabaseStartupGate.awaitReady()
-        return RepositoryDbOperation.run { database().songDao().getSxmicManifestRows() }
+        return RepositoryDbOperation.run { database().songDao().getSxmicSongDetails() }
     }
 
     override fun info(fileUri: String): SxmicFileInfo? = provider.info(fileUri)

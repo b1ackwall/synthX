@@ -34,7 +34,7 @@ internal data class RequestParamsWire(
     @SerialName("fill_bytes") val fillBytes: Int? = null,
     @SerialName("max_string_bytes") val maxStringBytes: Int? = null,
     @SerialName("max_cover_bytes") val maxCoverBytes: Int? = null,
-    @SerialName("cover_px") val coverPx: Int? = null,
+    val fields: List<String>? = null,
 )
 
 @Serializable
@@ -90,42 +90,6 @@ internal data class NextWire(
 @Serializable
 internal data class UploadSongWire(val id: String, val size: Long, val ext: String = "")
 
-/** `PUT .../manifest/{index}` body (section 7.5), fields in the spec's order. */
-@Serializable
-internal data class ManifestChunkWire(
-    @SerialName("total_chunks") val totalChunks: Int,
-    @SerialName("total_entries") val totalEntries: Int,
-    val entries: List<ManifestEntryWire>,
-)
-
-/** One manifest entry. [vector] is always written, as null when the phone holds no vector. */
-@Serializable
-internal data class ManifestEntryWire(val id: String, val size: Long, val ext: String, val vector: String?)
-
-@Serializable
-internal data class ManifestChunkAnswer(
-    val duplicate: Boolean = false,
-    @SerialName("received_chunks") val receivedChunks: Int = 0,
-    @SerialName("received_entries") val receivedEntries: Int = 0,
-    @SerialName("total_chunks") val totalChunks: Int = 0,
-    @SerialName("total_entries") val totalEntries: Int = 0,
-)
-
-@Serializable
-internal data class ManifestCompleteAnswer(
-    val state: String = "",
-    val entries: Int = 0,
-    val summary: ManifestSummaryWire = ManifestSummaryWire(),
-)
-
-@Serializable
-internal data class ManifestSummaryWire(
-    @SerialName("on_phone") val onPhone: Int = 0,
-    @SerialName("pc_ready") val pcReady: Int = 0,
-    @SerialName("needs_compute") val needsCompute: Int = 0,
-    @SerialName("cannot_embed") val cannotEmbed: Int = 0,
-)
-
 /** `PUT .../songs/{id}` answer (section 7.9): `received`, `verified` or `not_needed`. */
 @Serializable
 internal data class UploadAnswer(val state: String = "", val bytes: Long? = null)
@@ -166,14 +130,16 @@ internal data class ReconcileCompleteAnswer(val complete: Boolean = false, val m
 
 /** Request kinds (section 7.3). A phone skips [UNKNOWN] kinds: they expire on the PC. */
 enum class SxmicRequestKind(val wire: String) {
-    LIBRARY("library"),
+    METADATA("metadata"),
     TRANSFER("transfer"),
     DELIVER("deliver"),
-    SONGS("songs"),
     UNKNOWN(""),
     ;
 
     companion object {
+        /** The kinds this phone knows, advertised in every ping (section 7.0). */
+        val KNOWN: List<SxmicRequestKind> = entries.filter { it != UNKNOWN }
+
         fun fromWire(value: String?): SxmicRequestKind =
             entries.firstOrNull { it != UNKNOWN && it.wire == value } ?: UNKNOWN
     }
@@ -256,11 +222,9 @@ data class SxmicRequest(
     val songs: Long,
     val bytes: Long,
     val vectors: Long,
-    val chunkEntries: Int,
-    val maxEntries: Int,
     val job: SxmicRequestJob?,
-    /** A `songs` request's limits (section 7.15); null for every other kind. */
-    val songsLimits: SxmicSongsLimits? = null,
+    /** A `metadata` request's limits (section 7.5); null for every other kind. */
+    val metadataLimits: SxmicMetadataLimits? = null,
 ) {
     val pauseReason: SxmicPauseReason? get() = if (state ==
         SxmicRequestState.PAUSED
@@ -340,15 +304,6 @@ private fun NextWire.waitAction(): SxmicNextAction.Wait = SxmicNextAction.Wait(
     (retrySeconds ?: SxmicNextAction.DEFAULT_RETRY_SECONDS).coerceIn(1, SxmicNextAction.MAX_RETRY_SECONDS),
 )
 
-/** A finished library check's summary (section 7.5). */
-data class SxmicLibrarySummary(
-    val entries: Int,
-    val onPhone: Int,
-    val pcReady: Int,
-    val needsCompute: Int,
-    val cannotEmbed: Int,
-)
-
 internal fun RequestWire.toDomain(): SxmicRequest = SxmicRequest(
     id = id,
     kind = SxmicRequestKind.fromWire(kind),
@@ -358,10 +313,8 @@ internal fun RequestWire.toDomain(): SxmicRequest = SxmicRequest(
     songs = params.songs ?: 0,
     bytes = params.bytes ?: 0,
     vectors = params.vectors ?: 0,
-    chunkEntries = params.chunkEntries ?: SxmicSyncLimits.MANIFEST_CHUNK_ENTRIES,
-    maxEntries = params.maxEntries ?: SxmicSyncLimits.MANIFEST_MAX_ENTRIES,
     job = job?.let { SxmicRequestJob(it.id, it.phase, it.action, it.mayDisconnect) },
-    songsLimits = if (kind == SxmicRequestKind.SONGS.wire) params.toSongsLimits() else null,
+    metadataLimits = if (kind == SxmicRequestKind.METADATA.wire) params.toMetadataLimits() else null,
 )
 
 internal fun JobWire.toDomain(): SxmicJob = SxmicJob(
@@ -390,8 +343,6 @@ internal fun JobWire.toDomain(): SxmicJob = SxmicJob(
 
 /** The limits of section 3.3 the phone needs. */
 object SxmicSyncLimits {
-    const val MANIFEST_CHUNK_ENTRIES = 100
-    const val MANIFEST_MAX_ENTRIES = 100_000
     const val RECONCILE_CHUNK_IDS = 200
     const val VECTORS_PER_MESSAGE = 16
 

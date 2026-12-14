@@ -36,6 +36,10 @@ internal data class PairResponse(
 
 /** `POST /sync/v1/ping` answer (section 7.0). [requests] holds the device's open request, at most one. */
 @Serializable
+internal data class PingBody(val kinds: List<String>)
+
+/** `POST /sync/v1/ping` answer (section 7.0). */
+@Serializable
 internal data class PingResponse(
     @SerialName("device_id") val deviceId: String,
     @SerialName("server_time") val serverTime: Long = 0,
@@ -53,9 +57,9 @@ internal data class ErrorBody(
     val message: String? = null,
     val retryable: Boolean = false,
     @SerialName("retry_after_s") val retryAfterSeconds: Double? = null,
-    /** Only with `manifest_incomplete`, `songs_incomplete` and `reconcile_incomplete` (sections 7.5, 7.15, 7.12). */
+    /** Only with `metadata_incomplete` and `reconcile_incomplete` (sections 7.5 and 7.12). */
     @SerialName("missing_chunks") val missingChunks: List<Int> = emptyList(),
-    /** Only with `covers_incomplete` (section 7.15): the cover IDs still missing, at most 100. */
+    /** Only with `covers_incomplete` (section 7.5): the cover IDs still missing, at most 100. */
     @SerialName("missing_covers") val missingCovers: List<String> = emptyList(),
 )
 
@@ -74,16 +78,12 @@ enum class SxmicErrorCode(val wire: String) {
     REQUEST_TIMEOUT("request_timeout"),
     TOO_MANY_DEVICES("too_many_devices"),
     REQUEST_CLOSED("request_closed"),
-    NOT_PICKED_UP("not_picked_up"),
-    NOT_A_PROMPT("not_a_prompt"),
     ALREADY_ACCEPTED("already_accepted"),
     NOT_ACCEPTED("not_accepted"),
     NOT_A_JOB("not_a_job"),
-    NOT_A_LIBRARY_REQUEST("not_a_library_request"),
-    NOT_A_SONGS_REQUEST("not_a_songs_request"),
+    NOT_A_METADATA_REQUEST("not_a_metadata_request"),
     CHUNK_CONFLICT("chunk_conflict"),
-    MANIFEST_INCOMPLETE("manifest_incomplete"),
-    SONGS_INCOMPLETE("songs_incomplete"),
+    METADATA_INCOMPLETE("metadata_incomplete"),
     COVERS_INCOMPLETE("covers_incomplete"),
     COVER_NOT_REFERENCED("cover_not_referenced"),
     NO_LIBRARY("no_library"),
@@ -105,9 +105,8 @@ enum class SxmicErrorCode(val wire: String) {
     PAYLOAD_TOO_LARGE("payload_too_large"),
     UNSUPPORTED_MEDIA_TYPE("unsupported_media_type"),
     DUPLICATE_ID("duplicate_id"),
-    MANIFEST_INVALID("manifest_invalid"),
     FIELD_TOO_LONG("field_too_long"),
-    SONGS_INVALID("songs_invalid"),
+    METADATA_INVALID("metadata_invalid"),
     COVER_INVALID("cover_invalid"),
     COVER_MISMATCH("cover_mismatch"),
     ID_MISMATCH("id_mismatch"),
@@ -128,7 +127,7 @@ enum class SxmicErrorCode(val wire: String) {
 sealed interface SxmicFailure {
     /**
      * The PC answered with an error body (or an error status without one: [SxmicErrorCode.UNKNOWN]).
-     * [missingChunks] is filled only for `manifest_incomplete`, `songs_incomplete` and `reconcile_incomplete`,
+     * [missingChunks] is filled only for `metadata_incomplete` and `reconcile_incomplete`,
      * [missingCovers] only for `covers_incomplete`.
      */
     data class Server(

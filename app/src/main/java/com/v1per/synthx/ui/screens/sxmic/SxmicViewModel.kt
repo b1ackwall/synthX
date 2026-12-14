@@ -17,13 +17,11 @@ import com.v1per.synthx.data.sxmic.SxmicPermissionCheck
 import com.v1per.synthx.data.sxmic.SxmicProtocol
 import com.v1per.synthx.data.sxmic.SxmicService
 import com.v1per.synthx.data.db.SynthXDatabase
-import com.v1per.synthx.data.sxmic.sync.AndroidSxmicLibraryFiles
-import com.v1per.synthx.data.sxmic.sync.AndroidSxmicSongsSource
-import com.v1per.synthx.data.sxmic.sync.SxmicSongsSender
+import com.v1per.synthx.data.sxmic.sync.AndroidSxmicMetadataSource
+import com.v1per.synthx.data.sxmic.sync.SxmicMetadataSender
+import com.v1per.synthx.data.sxmic.sync.SxmicStoredCovers
 import com.v1per.synthx.data.sxmic.sync.countOrNull
 import com.v1per.synthx.data.sxmic.sync.RoomSxmicVectorStore
-import com.v1per.synthx.data.sxmic.sync.SxmicCoverThumbnails
-import com.v1per.synthx.data.sxmic.sync.SxmicLibraryCheck
 import com.v1per.synthx.data.sxmic.sync.SxmicLink
 import com.v1per.synthx.data.sxmic.sync.SxmicProviderFiles
 import com.v1per.synthx.data.sxmic.sync.SxmicSyncService
@@ -291,6 +289,8 @@ class SxmicViewModel internal constructor(
 
     fun dismissTransferPrompt() = sync.dismissPrompt()
 
+    fun setAlwaysAllow(checked: Boolean) = sync.setAlwaysAllow(checked)
+
     fun reopenTransferPrompt() = sync.reopenPrompt()
 
     fun dismissResume() = sync.dismissResume()
@@ -394,29 +394,22 @@ class SxmicViewModel internal constructor(
                     // The page is in front whenever Stop is pressed; Android refuses only from the background.
                 }
             },
-            libraryRunner = { api ->
-                SxmicLibraryCheck(
+            metadataRunner = { api ->
+                SxmicMetadataSender(
                     api = api,
-                    files = AndroidSxmicLibraryFiles(
-                        database = { SynthXDatabase.getInstance(app) },
-                        provider = SxmicProviderFiles(app.contentResolver),
-                    ),
+                    source = metadataSource(app),
                     vectors = RoomSxmicVectorStore(SxmicVectorDatabase.getInstance(app).vectorDao()),
+                    covers = SxmicStoredCovers(File(app.filesDir, SxmicStoredCovers.ART_DIR)),
                     io = Dispatchers.IO,
                 )
             },
-            songsRunner = { api ->
-                SxmicSongsSender(
-                    api,
-                    songsSource(app),
-                    Dispatchers.IO,
-                    covers = SxmicCoverThumbnails(File(app.filesDir, SxmicCoverThumbnails.ART_DIR)),
-                )
-            },
-            songCount = { limits -> withContext(Dispatchers.IO) { songsSource(app).countOrNull(limits) } },
+            songCount = { limits -> withContext(Dispatchers.IO) { metadataSource(app).countOrNull(limits) } },
         )
 
-        private fun songsSource(app: Context) = AndroidSxmicSongsSource { SynthXDatabase.getInstance(app) }
+        private fun metadataSource(app: Context) = AndroidSxmicMetadataSource(
+            database = { SynthXDatabase.getInstance(app) },
+            provider = SxmicProviderFiles(app.contentResolver),
+        )
     }
 
     private companion object {

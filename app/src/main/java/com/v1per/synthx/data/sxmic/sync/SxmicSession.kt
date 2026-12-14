@@ -24,6 +24,11 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
@@ -36,6 +41,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.io.IOException
 
 /** The link to the paired PC as the heartbeat sees it. */
 enum class SxmicLink { CHECKING, CONNECTED, NOT_REACHABLE, IDENTITY_CHANGED, PERMISSION_NEEDED, FAILED }
@@ -63,9 +69,10 @@ fun interface SxmicHold {
 
 /**
  * The one heartbeat of the process (PROTOCOL.md 7.0 and 10.1 to 10.2) and the shared sync state. The ping loop runs
- * while at least one holder holds it: the sXmic page while it is visible ([Holder.PAGE]) and the transfer service
- * while a job runs ([Holder.JOB]), so there is never a second loop. It publishes the open request, which the page and
- * the service both read. Built once per process by [get] (manual DI, like RestoreCoordinator).
+ * only while the sXmic page is visible and holds it ([Holder.PAGE]); the transfer service never pings (its own calls
+ * count as contact). Each ping is held by the PC for up to 25 s and the next one goes out as soon as an answer
+ * arrives. It publishes the open request, which the page reads. Built once per process by [get] (manual DI, like
+ * RestoreCoordinator).
  */
 class SxmicSession internal constructor(
     val pairingStore: SxmicPairingStore,
@@ -77,7 +84,8 @@ class SxmicSession internal constructor(
     private val apiFactory: (SxmicPairing) -> SxmicSyncApi,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
-    enum class Holder { PAGE, JOB }
+    /** Who may hold the heartbeat: only the visible sXmic page (PROTOCOL.md 10.1). */
+    enum class Holder { PAGE, }
 
     private val _state = MutableStateFlow(SxmicSessionState())
     val state: StateFlow<SxmicSessionState> = _state.asStateFlow()
@@ -92,21 +100,15 @@ class SxmicSession internal constructor(
     /** True while the transfer service runs in this process. */
     val serviceRunning: StateFlow<Boolean> = _serviceRunning.asStateFlow()
 
-    private val _libraryCheck = MutableStateFlow<SxmicLibraryCheckState?>(null)
+    private val _metadataSend = MutableStateFlow<SxmicMetadataSendState?>(null)
 
-    /** The latest library check of this process, running or finished. */
-    val libraryCheck: StateFlow<SxmicLibraryCheckState?> = _libraryCheck.asStateFlow()
-
-    private val _songsSend = MutableStateFlow<SxmicSongsSendState?>(null)
-
-    /** The latest song information send of this process, running or finished. Counts only. */
-    val songsSend: StateFlow<SxmicSongsSendState?> = _songsSend.asStateFlow()
+    /** The latest library information send of this process, running or finished. Counts only. */
+    val metadataSend: StateFlow<SxmicMetadataSendState?> = _metadataSend.asStateFlow()
 
     private val lock = Any()
     private val holders = IntArray(Holder.entries.size)
     private var loop: Job? = null
-    private var libraryJob: Job? = null
-    private var songsJob: Job? = null
+    private var metadataJob: Job? = null
     private val wake = Channel<Unit>(Channel.CONFLATED)
     private val loadMutex = Mutex()
     private val pauseMutex = Mutex()
@@ -150,10 +152,10 @@ class SxmicSession internal constructor(
         }
     }
 
-    /** How many holders hold the heartbeat now, by kind (for tests and the service's checks). */
+    /** How many holders hold the heartbeat now, by kind (for tests). */
     fun holderCount(holder: Holder): Int = synchronized(lock) { holders[holder.ordinal] }
 
-    /** Sends the next heartbeat now instead of at the end of the interval. */
+    /** Sends the next heartbeat now: a held ping is given up and a new one sent (the PC answers the older one). */
     fun pingSoon() {
         wake.trySend(Unit)
     }
@@ -174,7 +176,10 @@ class SxmicSession internal constructor(
         pingSoon()
     }
 
-    /** Forgets the pairing and its job (the vectors stay). [removedOnPc] marks a removal the PC reported. */
+    /**
+     * Forgets the pairing, with its "Always allow for this PC" choice, and its job (the vectors stay). [removedOnPc]
+     * marks a removal the PC reported.
+     */
     suspend fun forgetPairing(removedOnPc: Boolean) {
         withContext(io) {
             pairingStore.clear()
@@ -200,32 +205,40 @@ class SxmicSession internal constructor(
     }
 
     /**
-     * Runs a library check for [requestId] in the process scope, so leaving the page does not cut a manifest in
-     * half. False when a check is already running.
+     * Sends the library information of the accepted `metadata` request [requestId] in the process scope, so leaving
+     * the page does not cut it in half. Each request is sent at most once per process: false when a send runs, or
+     * this request was already sent (a resend is the user's to ask for on the PC).
      */
-    fun startLibraryCheck(
-        requestId: String,
-        check: suspend (publish: (SxmicLibraryCheckState) -> Unit) -> SxmicLibraryCheckState,
-    ): Boolean = synchronized(lock) {
-        if (libraryJob?.isActive == true) return false
-        _libraryCheck.value = SxmicLibraryCheckState.Preparing(requestId)
-        libraryJob = scope.launch {
-            val publish: (SxmicLibraryCheckState) -> Unit = { _libraryCheck.value = it }
-            publish(check(publish))
-        }
+    fun startMetadataSend(requestId: String, send: suspend () -> SxmicMetadataSendState): Boolean = synchronized(lock) {
+        if (metadataJob?.isActive == true || _metadataSend.value?.requestId == requestId) return false
+        _metadataSend.value = SxmicMetadataSendState.Sending(requestId)
+        metadataJob = scope.launch { _metadataSend.value = send() }
         true
     }
 
+    /** Whether the user chose "Always allow for this PC" on a metadata prompt of the current pairing. */
+    fun metadataAlwaysAllowed(): Boolean = _state.value.pairing?.metadataAlwaysAllowed == true
+
     /**
-     * Sends the song information of the accepted `songs` request [requestId] in the process scope, so leaving the
-     * page does not cut it in half. Each request is sent at most once per process: false when a send runs, or this
-     * request was already sent (a resend is the user's to ask for on the PC).
+     * Stores "Always allow for this PC" with the current pairing (PROTOCOL.md 10.11): it is deleted with the pairing,
+     * on unpair or a 401. False when it could not be stored.
      */
-    fun startSongsSend(requestId: String, send: suspend () -> SxmicSongsSendState): Boolean = synchronized(lock) {
-        if (songsJob?.isActive == true || _songsSend.value?.requestId == requestId) return false
-        _songsSend.value = SxmicSongsSendState.Sending(requestId)
-        songsJob = scope.launch { _songsSend.value = send() }
-        true
+    suspend fun allowMetadataAlways(): Boolean {
+        val pairing = _state.value.pairing ?: return false
+        if (pairing.metadataAlwaysAllowed) return true
+        val saved = withContext(io) {
+            try {
+                pairingStore.allowMetadataAlways(pairing.deviceId)
+            } catch (_: IOException) {
+                false
+            }
+        }
+        if (saved) {
+            _state.update { if (it.pairing === pairing) it.copy(pairing = pairing.withMetadataAlwaysAllowed()) else it }
+            // The ping in flight belongs to the replaced pairing object, so its answer is dropped: ask again now.
+            pingSoon()
+        }
+        return saved
     }
 
     /** The sync API of the current pairing, or null when there is none. */
@@ -271,12 +284,39 @@ class SxmicSession internal constructor(
     private suspend fun runLoop() {
         load()
         while (true) {
-            val seconds = pingOnce()
-            withTimeoutOrNull(seconds * MILLIS_PER_SECOND) { wake.receive() }
+            val waitMs = coroutineScope { pingOrWake() }
+            if (waitMs > 0) withTimeoutOrNull(waitMs) { wake.receive() }
         }
     }
 
-    /** One heartbeat; returns the seconds to the next one. */
+    /**
+     * One ping, given up when [pingSoon] wakes the loop meanwhile; returns the milliseconds to wait before the next.
+     * After an answer the next ping follows at once, but never sooner than [MIN_PING_GAP_MS] after this one started,
+     * so a PC that does not hold pings is not pinged in a tight loop.
+     */
+    private suspend fun CoroutineScope.pingOrWake(): Long {
+        val gap = launch { delay(MIN_PING_GAP_MS) }
+        val ping = async { pingOnce() }
+        val seconds = select {
+            ping.onAwait { it }
+            wake.onReceive { null }
+        }
+        if (seconds == null) {
+            ping.cancel()
+            gap.cancel()
+            return 0
+        }
+        if (seconds == 0) {
+            select {
+                gap.onJoin { }
+                wake.onReceive { }
+            }
+        }
+        gap.cancel()
+        return seconds * MILLIS_PER_SECOND
+    }
+
+    /** One heartbeat; returns the seconds to wait before the next one: 0 after an answer. */
     private suspend fun pingOnce(): Int {
         val pairing = _state.value.pairing ?: return SxmicProtocol.DEFAULT_HEARTBEAT_SECONDS
         if (!permission.granted()) {
@@ -299,13 +339,14 @@ class SxmicSession internal constructor(
                         answers = it.answers + 1,
                     )
                 }
-                outcome.value.heartbeatSeconds
+                0
             }
 
             is SxmicOutcome.Failed -> {
                 val failure = outcome.failure
                 if (failure.isUnauthenticated()) {
-                    forgetPairing(removedOnPc = true)
+                    // Not cut short by a wake: the pairing and its "Always allow" choice go together.
+                    withContext(NonCancellable) { forgetPairing(removedOnPc = true) }
                     return SxmicProtocol.DEFAULT_HEARTBEAT_SECONDS
                 }
                 val link = when (failure) {
@@ -321,6 +362,9 @@ class SxmicSession internal constructor(
 
     companion object {
         private const val MILLIS_PER_SECOND = 1_000L
+
+        /** The shortest time from one ping to the next, however fast the PC answers. */
+        const val MIN_PING_GAP_MS = 1_000L
 
         @Volatile private var instance: SxmicSession? = null
 

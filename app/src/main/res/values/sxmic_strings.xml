@@ -59,15 +59,14 @@
     <string name="sxmic_error_incompatible">sXmic and synthX don’t understand each other. Update sXmic or synthX.</string>
     <string name="sxmic_error_unknown">The PC refused the request. Try again.</string>
     <string name="sxmic_error_request_closed">The PC has ended this request.</string>
-    <string name="sxmic_error_no_library">The PC has no song list from this phone. Check the library again on the PC.</string>
+    <string name="sxmic_error_no_library">The PC has no library information with file details from this phone. Fetch it again on the PC.</string>
     <string name="sxmic_error_request_paused">The transfer is paused.</string>
     <string name="sxmic_error_paused_on_pc">Paused on the PC (it restarted). Resume it on the PC.</string>
     <string name="sxmic_error_job_queued">Another phone’s transfer runs first. This one waits.</string>
     <string name="sxmic_error_wait">The PC is not ready for this yet. synthX waits and tries again.</string>
     <string name="sxmic_error_resend">A song did not arrive whole. synthX sends it again.</string>
-    <string name="sxmic_error_song_changed">A song changed on this phone after the check, so it was skipped.</string>
+    <string name="sxmic_error_song_changed">A song changed on this phone after its library information was sent, so it was skipped.</string>
     <string name="sxmic_error_not_needed">The PC no longer needs this song.</string>
-    <string name="sxmic_error_manifest_invalid">The song list did not add up. Check the library again on the PC.</string>
     <string name="sxmic_error_save">Couldn’t save the pairing on this phone. Remove the new entry on the PC, then pair again.</string>
     <!-- Transfer service notification (counts only, never a song title or path). -->
     <string name="sxmic_channel_name">sXmic transfer</string>
@@ -100,7 +99,7 @@
     <!-- Sync: requests and jobs. Counts only, never a song title or path. -->
     <string name="sxmic_section_sync">Sync</string>
     <string name="sxmic_sync_error_service">synthX couldn’t start the transfer. Open this page again and retry.</string>
-    <string name="sxmic_songs_failed">Sending song details failed. Ask again on the PC.</string>
+    <string name="sxmic_metadata_failed">Sending the library information failed. Ask again on the PC.</string>
     <string name="sxmic_sync_error_save">The transfer was accepted, but this phone couldn’t save it. Open this page again.</string>
     <string name="sxmic_state_pending">The PC has a new request.</string>
     <string name="sxmic_state_picked_up">Waiting for your answer.</string>
@@ -118,10 +117,8 @@
     <string name="sxmic_pause_reboot">The transfer stopped when the phone restarted or synthX closed.</string>
     <string name="sxmic_pause_backend_restarted">Paused on the PC (it restarted). Resume it on the PC.</string>
     <string name="sxmic_pause_unknown">Paused on the PC for a reason this app doesn’t know.</string>
-    <string name="sxmic_failed_manifest_timeout">The song list stopped arriving at the PC.</string>
-    <string name="sxmic_failed_manifest_invalid">The PC could not use the song list.</string>
-    <string name="sxmic_failed_songs_timeout">The song details stopped arriving at the PC.</string>
-    <string name="sxmic_failed_songs_invalid">The PC could not use the song details.</string>
+    <string name="sxmic_failed_metadata_timeout">The library information stopped arriving at the PC.</string>
+    <string name="sxmic_failed_metadata_invalid">The library information did not add up on the PC. Ask again there.</string>
     <string name="sxmic_failed_storage_full">The PC’s disk is full.</string>
     <string name="sxmic_failed_reconcile_gap">Some results could not be matched. Run the transfer again.</string>
     <string name="sxmic_failed_phone_offline">This phone was away too long.</string>
@@ -136,10 +133,9 @@
     <string name="sxmic_cancelled_declined">You declined it.</string>
     <string name="sxmic_cancelled_pc_cancelled">Cancelled on the PC.</string>
     <string name="sxmic_cancelled_device_removed">This phone was removed on the PC.</string>
-    <string name="sxmic_kind_library">Library check</string>
+    <string name="sxmic_kind_metadata">Library information</string>
     <string name="sxmic_kind_transfer">Transfer to the PC</string>
     <string name="sxmic_kind_deliver">Results from the PC</string>
-    <string name="sxmic_kind_songs">Song details</string>
     <string name="sxmic_phase_queued">Waiting for another phone’s transfer.</string>
     <plurals name="sxmic_phase_queued_position">
         <item quantity="one">%1$d transfer ahead of this one.</item>
@@ -172,12 +168,13 @@
     <!-- The Accept / Decline prompt. -->
     <string name="sxmic_prompt_transfer_title">Send songs to the PC?</string>
     <string name="sxmic_prompt_deliver_title">Get results from the PC?</string>
-    <string name="sxmic_prompt_songs_title">Send song details and covers to the PC?</string>
-    <plurals name="sxmic_prompt_songs">
-        <item quantity="one">The title, artists, album, length and album cover of your %1$d song are sent to the PC, missing songs included. Covers are sent as small thumbnails. For songs without tags the title may come from the file name. The PC keeps a copy and replaces it the next time you send.</item>
-        <item quantity="other">The title, artists, album, length and album cover of each of your %1$d songs are sent to the PC, missing songs included. Covers are sent as small thumbnails. For songs without tags the title may come from the file name. The PC keeps a copy and replaces it the next time you send.</item>
+    <string name="sxmic_prompt_metadata_title">Send your library information to the PC?</string>
+    <plurals name="sxmic_prompt_metadata">
+        <item quantity="one">The title, artists, album, length, file size and type, album cover and vector status of your %1$d song are sent to the PC, missing songs included. Covers are sent as they are stored in synthX. For songs without tags the title may come from the file name. The PC keeps a copy and replaces it the next time you send.</item>
+        <item quantity="other">The title, artists, album, length, file size and type, album cover and vector status of each of your %1$d songs are sent to the PC, missing songs included. Covers are sent as they are stored in synthX. For songs without tags the title may come from the file name. The PC keeps a copy and replaces it the next time you send.</item>
     </plurals>
-    <string name="sxmic_prompt_songs_uncounted">The title, artists, album, length and album cover of each of your songs are sent to the PC, missing songs included. Covers are sent as small thumbnails. For songs without tags the title may come from the file name. The PC keeps a copy and replaces it the next time you send.</string>
+    <string name="sxmic_prompt_metadata_uncounted">The title, artists, album, length, file size and type, album cover and vector status of each of your songs are sent to the PC, missing songs included. Covers are sent as they are stored in synthX. For songs without tags the title may come from the file name. The PC keeps a copy and replaces it the next time you send.</string>
+    <string name="sxmic_prompt_always_allow">Always allow for this PC</string>
     <plurals name="sxmic_prompt_transfer_download">
         <item quantity="one">sXmic asks for %1$d song (%2$s). The PC works on it after it arrives, so you can disconnect once it is sent.</item>
         <item quantity="other">sXmic asks for %1$d songs (%2$s). The PC works on them after they arrive, so you can disconnect once they are sent.</item>
@@ -192,17 +189,4 @@
     </plurals>
     <string name="sxmic_action_accept">Accept</string>
     <string name="sxmic_action_decline">Decline</string>
-
-    <!-- Library check. -->
-    <string name="sxmic_library_preparing">Reading the library…</string>
-    <plurals name="sxmic_library_sending">
-        <item quantity="one">Sending the song list: %1$d of %2$d song</item>
-        <item quantity="other">Sending the song list: %1$d of %2$d songs</item>
-    </plurals>
-    <plurals name="sxmic_library_done">
-        <item quantity="one">Song list sent: %1$d song.</item>
-        <item quantity="other">Song list sent: %1$d songs.</item>
-    </plurals>
-    <string name="sxmic_library_closed">The PC ended this library check.</string>
-    <string name="sxmic_library_failed">The library check could not be sent.</string>
 </resources>

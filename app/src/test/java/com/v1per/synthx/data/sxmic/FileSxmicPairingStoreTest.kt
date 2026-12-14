@@ -108,6 +108,27 @@ class FileSxmicPairingStoreTest {
         assertFalse(file.exists())
     }
 
+    /**
+     * "Always allow for this PC" is stored with the pairing: off by default (also for a file written before the
+     * field existed), kept when the address changes, only for this PC's device ID, and gone with the pairing.
+     */
+    @Test fun alwaysAllowIsStoredWithThePairingAndGoesWithIt() {
+        store.save(pairing)
+        assertFalse(assertNotNull(store.load()).metadataAlwaysAllowed)
+        assertFalse(store.allowMetadataAlways("d_AAAAAAAAAAAA"), "another PC's ID changes nothing")
+        assertFalse(assertNotNull(store.load()).metadataAlwaysAllowed)
+        assertTrue(store.allowMetadataAlways(pairing.deviceId))
+        assertTrue(assertNotNull(store.load()).metadataAlwaysAllowed)
+        assertTrue("\"metadata_always_allowed\":true" in file.readText())
+        assertTrue(store.updateEndpoint(pairing.deviceId, SxmicEndpoint("192.168.50.21", 8713)))
+        assertTrue(assertNotNull(store.load()).metadataAlwaysAllowed, "kept when the address changes")
+        file.writeText(file.readText().replace(",\"metadata_always_allowed\":true", ""))
+        assertFalse(assertNotNull(store.load()).metadataAlwaysAllowed, "an older file reads as not allowed")
+        store.clear()
+        assertNull(store.load())
+        assertFalse(store.allowMetadataAlways(pairing.deviceId), "nothing to allow once unpaired")
+    }
+
     @Test fun clearDeletesTheFileAndTheWrappingKey() {
         store.save(pairing)
         store.clear()

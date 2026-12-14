@@ -110,7 +110,9 @@ internal class SxmicHttpClient(
      * [SxmicFailure.IdentityChanged] before anything is sent. Without it (only the typed route's first
      * `GET /sync/v1/pair`), any certificate is accepted and its fingerprint returned. An answer longer than
      * [maxAnswerBytes] is [SxmicFailure.MalformedResponse]. A [body] is sent as [contentType] (JSON, or `image/jpeg`
-     * for a cover), buffered, so `Content-Length` is always sent; it is at most 16 KiB whatever its type.
+     * for a cover), buffered, so `Content-Length` is always sent; one longer than [maxBodyBytes] (16 KiB, or
+     * [MAX_COVER_BYTES] for a cover) is refused before anything is sent. [readTimeoutMs] replaces the client's read
+     * timeout for this call (the held ping's is longer than the PC's hold).
      */
     fun execute(
         endpoint: SxmicEndpoint,
@@ -123,16 +125,19 @@ internal class SxmicHttpClient(
         accept: String = JSON,
         control: SxmicCallControl? = null,
         contentType: String = JSON,
+        maxBodyBytes: Int = MAX_BODY_BYTES,
+        readTimeoutMs: Int? = null,
     ): SxmicOutcome<SxmicHttpResponse> {
-        if (body != null && body.size > MAX_BODY_BYTES) return SxmicOutcome.Failed(SxmicFailure.MalformedResponse)
+        if (body != null && body.size > maxBodyBytes) return SxmicOutcome.Failed(SxmicFailure.MalformedResponse)
         val trustManager = FingerprintTrustManager(expectedFingerprint)
         val connection = open(endpoint, method, path, expectedFingerprint, trustManager, bearer, accept, control)
+        if (readTimeoutMs != null) connection.readTimeout = readTimeoutMs
         control?.attach(connection)
         return try {
             if (body != null) {
                 connection.doOutput = true
                 connection.setRequestProperty("Content-Type", contentType)
-                // No fixed-length streaming: the body is at most 16 KiB, and in streaming mode the JVM's
+                // No fixed-length streaming: the body is at most 256 KiB, and in streaming mode the JVM's
                 // HttpURLConnection hides a 401 answer's body behind an HttpRetryException.
                 connection.outputStream.use { it.write(body) }
             }
@@ -253,6 +258,12 @@ internal class SxmicHttpClient(
 
         /** Every JSON body is at most 16 KiB each way (PROTOCOL.md 3.3 and 10.9). */
         const val MAX_BODY_BYTES = 16 * 1024
+
+        /** A cover is sent as stored, at most 256 KiB (PROTOCOL.md 7.5). */
+        const val MAX_COVER_BYTES = 256 * 1024
+
+        /** The PC holds a ping up to 25 s (PROTOCOL.md 7.0); the phone waits longer than that for the answer. */
+        const val PING_READ_TIMEOUT_MS = 40_000
         const val JSON = "application/json"
         const val OCTET_STREAM = "application/octet-stream"
         const val JPEG = "image/jpeg"

@@ -8,14 +8,13 @@ import com.v1per.synthx.data.sxmic.SxmicPauseReason
 import com.v1per.synthx.data.sxmic.SxmicRequest
 import com.v1per.synthx.data.sxmic.SxmicRequestKind
 import com.v1per.synthx.data.sxmic.SxmicRequestState
-import com.v1per.synthx.data.sxmic.SxmicSongsLimits
+import com.v1per.synthx.data.sxmic.SxmicMetadataLimits
 import com.v1per.synthx.data.sxmic.SxmicSyncApi
 import com.v1per.synthx.data.sxmic.sync.SxmicJobState
-import com.v1per.synthx.data.sxmic.sync.SxmicLibraryRunner
 import com.v1per.synthx.data.sxmic.sync.SxmicLink
+import com.v1per.synthx.data.sxmic.sync.SxmicMetadataRunner
+import com.v1per.synthx.data.sxmic.sync.SxmicMetadataSendState
 import com.v1per.synthx.data.sxmic.sync.SxmicSession
-import com.v1per.synthx.data.sxmic.sync.SxmicSongsRunner
-import com.v1per.synthx.data.sxmic.sync.SxmicSongsSendState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,21 +31,21 @@ import kotlinx.coroutines.sync.withLock
 
 /**
  * The sXmic page's part of sync, owned by SxmicViewModel: after every heartbeat answer it applies
- * [SxmicSyncDecision] (library check, pickup and prompt, starting the service, reporting a reboot, offering
- * resume, reading a final state), and it carries out the user's answers. Steps run one at a time.
+ * [SxmicSyncDecision] (pickup and prompt, accepting an always-allowed metadata request, starting the service,
+ * reporting a reboot, offering resume, reading a final state), and it carries out the user's answers. Steps run
+ * one at a time.
  *
- * A `songs` request's Accept starts its send in the session ([SxmicSession.startSongsSend]); the page shows no
- * progress for it (the PC shows the result), only a failure.
+ * A `metadata` request's accept starts its send in the session ([SxmicSession.startMetadataSend]); the page shows
+ * no progress for it (the PC shows it), only a failure.
  */
 internal class SxmicSyncController(
     private val session: SxmicSession,
     private val scope: CoroutineScope,
     private val startService: () -> Boolean,
     private val stopService: () -> Unit,
-    private val libraryRunner: (SxmicSyncApi) -> SxmicLibraryRunner,
-    private val songsRunner: (SxmicSyncApi) -> SxmicSongsRunner,
-    /** The number of songs a `songs` request would send now; null when the database cannot be read. */
-    private val songCount: suspend (SxmicSongsLimits) -> Int?,
+    private val metadataRunner: (SxmicSyncApi) -> SxmicMetadataRunner,
+    /** The number of songs a `metadata` request would send now; null when the database cannot be read. */
+    private val songCount: suspend (SxmicMetadataLimits) -> Int?,
 ) {
     private val _state = MutableStateFlow(SxmicSyncUiState())
     val state: StateFlow<SxmicSyncUiState> = _state.asStateFlow()
@@ -56,17 +55,16 @@ internal class SxmicSyncController(
     private var resumeShownFor: String? = null
     private var runningKind = SxmicRequestKind.TRANSFER
     private var songCountFor: Pair<String, Int?>? = null
-    private var songsFailureShownFor: String? = null
+    private var metadataFailureShownFor: String? = null
 
-    /** Runs while the page is visible: reacts to heartbeat answers, the service's progress and library checks. */
+    /** Runs while the page is visible: reacts to heartbeat answers, the service's progress and metadata sends. */
     suspend fun runWhileVisible(): Unit = coroutineScope {
         launch {
             session.jobProgress.collect { progress ->
                 if (progress != null) _state.update { it.copy(job = progress.toJobView(runningKind)) }
             }
         }
-        launch { session.libraryCheck.collect { check -> _state.update { it.copy(library = check) } } }
-        launch { session.songsSend.collect(::onSongsSend) }
+        launch { session.metadataSend.collect(::onMetadataSend) }
         // A service that stops changes what the page offers: ask the PC again instead of waiting a whole interval.
         launch { session.serviceRunning.drop(1).filter { !it }.collect { session.pingSoon() } }
         session.state
@@ -86,7 +84,12 @@ internal class SxmicSyncController(
         }
         val stored = session.loadJob()
         val request = session.state.value.openRequest
-        val step = SxmicSyncDecision.decide(request, stored, session.serviceRunning.value, session.libraryCheck.value)
+        val step = SxmicSyncDecision.decide(
+            request,
+            stored,
+            session.serviceRunning.value,
+            session.metadataAlwaysAllowed(),
+        )
         if (step !is SxmicSyncStep.Prompt && step !is SxmicSyncStep.PickUp) {
             _state.update { it.copy(prompt = null, promptDialogVisible = false) }
         }
@@ -102,19 +105,19 @@ internal class SxmicSyncController(
 
             is SxmicSyncStep.ReadFinal -> readFinal(api, step.requestId)
 
-            is SxmicSyncStep.CheckLibrary -> {
-                _state.update { it.copy(job = null) }
-                session.startLibraryCheck(step.request.id) { publish -> libraryRunner(api).run(step.request, publish) }
-            }
-
-            is SxmicSyncStep.LibraryShown -> Unit
-
             is SxmicSyncStep.PickUp -> when (val picked = api.pickup(step.request.id)) {
-                is SxmicOutcome.Ok -> showPrompt(picked.value)
+                is SxmicOutcome.Ok ->
+                    apply(SxmicSyncDecision.afterPickup(picked.value, session.metadataAlwaysAllowed()), api, stored)
+
                 is SxmicOutcome.Failed -> showError(picked.failure)
             }
 
             is SxmicSyncStep.Prompt -> showPrompt(step.request)
+
+            is SxmicSyncStep.AcceptAtOnce -> {
+                _state.update { it.copy(prompt = null, promptDialogVisible = false) }
+                acceptRequest(api, step.request.id)
+            }
 
             is SxmicSyncStep.Adopt -> {
                 val saved = step.request.job?.let { remember(step.request, it.id, serviceRunning = true) }
@@ -160,7 +163,7 @@ internal class SxmicSyncController(
             is SxmicOutcome.Ok -> job.value.toJobView(request.kind).copy(reason = request.reason)
             else -> request.toJobView()
         }
-        _state.update { it.copy(job = view, library = null) }
+        _state.update { it.copy(job = view) }
     }
 
     private suspend fun readFinal(api: SxmicSyncApi, requestId: String) {
@@ -193,30 +196,31 @@ internal class SxmicSyncController(
     private suspend fun showPrompt(request: SxmicRequest) {
         val first = promptShownFor != request.id
         promptShownFor = request.id
-        val ownSongs = if (request.kind == SxmicRequestKind.SONGS) songCountOf(request) else null
+        val ownSongs = if (request.kind == SxmicRequestKind.METADATA) songCountOf(request) else null
         _state.update {
             it.copy(
                 prompt = request.toPrompt(ownSongs),
                 promptDialogVisible = it.promptDialogVisible || first,
+                // A new request starts with the box unticked.
+                alwaysAllow = if (first) false else it.alwaysAllow,
                 job = null,
-                library = null,
             )
         }
     }
 
-    /** The phone's own song count for a `songs` prompt, read once per request. */
+    /** The phone's own song count for a `metadata` prompt, read once per request. */
     private suspend fun songCountOf(request: SxmicRequest): Int? {
         songCountFor?.takeIf { it.first == request.id }?.let { return it.second }
-        val count = songCount(request.songsLimits ?: SxmicSongsLimits.DEFAULT)
+        val count = songCount(request.metadataLimits ?: SxmicMetadataLimits.DEFAULT)
         songCountFor = request.id to count
         return count
     }
 
     /** A failed send is the one thing the page shows of it; the user asks again on the PC. */
-    private fun onSongsSend(send: SxmicSongsSendState?) {
-        if (send !is SxmicSongsSendState.Failed || songsFailureShownFor == send.requestId) return
-        songsFailureShownFor = send.requestId
-        _state.update { it.copy(error = R.string.sxmic_songs_failed) }
+    private fun onMetadataSend(send: SxmicMetadataSendState?) {
+        if (send !is SxmicMetadataSendState.Failed || metadataFailureShownFor == send.requestId) return
+        metadataFailureShownFor = send.requestId
+        _state.update { it.copy(error = R.string.sxmic_metadata_failed) }
     }
 
     private fun offerResume(offer: SxmicResumeOffer) {
@@ -251,17 +255,25 @@ internal class SxmicSyncController(
         if (!startService()) _state.update { it.copy(error = R.string.sxmic_sync_error_service) }
     }
 
+    /** Accepts; with "Always allow for this PC" ticked on a metadata prompt, the choice is stored first. */
     fun accept() = answer { api, prompt ->
-        when (val accepted = api.accept(prompt.requestId)) {
+        if (prompt.kind == SxmicRequestKind.METADATA && _state.value.alwaysAllow && !session.allowMetadataAlways()) {
+            _state.update { it.copy(error = R.string.sxmic_sync_error_save) }
+        }
+        acceptRequest(api, prompt.requestId)
+    }
+
+    private suspend fun acceptRequest(api: SxmicSyncApi, requestId: String) {
+        when (val accepted = api.accept(requestId)) {
             is SxmicOutcome.Failed -> showError(accepted.failure)
 
             is SxmicOutcome.Ok -> {
                 val request = accepted.value
                 _state.update { it.copy(prompt = null, promptDialogVisible = false) }
                 val jobId = request.job?.id
-                if (request.kind == SxmicRequestKind.SONGS) {
+                if (request.kind == SxmicRequestKind.METADATA) {
                     // The accepted request carries the limits; the send outlives the page.
-                    session.startSongsSend(request.id) { songsRunner(api).run(request) }
+                    session.startMetadataSend(request.id) { metadataRunner(api).run(request) }
                 } else if (jobId != null && remember(request, jobId, serviceRunning = false) != null) {
                     _state.update { it.copy(job = request.toJobView()) }
                     start(request.kind)
@@ -322,6 +334,8 @@ internal class SxmicSyncController(
     fun stop() = stopService()
 
     fun dismissPrompt() = _state.update { it.copy(promptDialogVisible = false) }
+
+    fun setAlwaysAllow(checked: Boolean) = _state.update { it.copy(alwaysAllow = checked) }
 
     fun reopenPrompt() = _state.update { it.copy(promptDialogVisible = it.prompt != null) }
 

@@ -21,17 +21,16 @@ import kotlinx.coroutines.withContext
 
 /**
  * Runs one accepted sXmic job in the foreground (type dataSync, PROTOCOL.md 10.2). Started only from the visible
- * sXmic page; declared only in the debug manifest. It holds the heartbeat while it runs, shows counts in a silent
- * notification with a Stop action, and keeps a partial wake lock with a timeout (no Wi-Fi lock). It stops when the
- * job says `done`, when download mode may disconnect with nothing to pull, on Stop (pause `user_stop`), on
- * Android's time limit (pause `fgs_timeout`), after about 10 minutes without the PC (pause `pc_unreachable`), and
- * when the local network permission is missing. START_NOT_STICKY: after a crash or a reboot the page offers to
+ * sXmic page; declared only in the debug manifest. It never pings (its own calls count as contact, PROTOCOL.md
+ * 10.1), shows counts in a silent notification with a Stop action, and keeps a partial wake lock with a timeout (no
+ * Wi-Fi lock). It stops when the job says `done`, when download mode may disconnect with nothing to pull, on Stop
+ * (pause `user_stop`), on Android's time limit (pause `fgs_timeout`), after about 10 minutes without the PC (pause
+ * `pc_unreachable`), and when the local network permission is missing. START_NOT_STICKY: after a crash or a reboot the page offers to
  * resume (10.4).
  */
 class SxmicSyncService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var runner: Job? = null
-    private var hold: SxmicHold? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var lastNotified = 0L
     private val session: SxmicSession get() = SxmicSession.get(this)
@@ -69,7 +68,6 @@ class SxmicSyncService : Service() {
 
     private fun begin() {
         session.setServiceRunning(true)
-        hold = session.acquire(SxmicSession.Holder.JOB)
         acquireWakeLock()
         runner = scope.launch {
             val job = session.updateJob { it.copy(serviceRunning = true, stoppedOnError = false) }
@@ -144,8 +142,6 @@ class SxmicSyncService : Service() {
 
     @Synchronized
     private fun releaseHolds() {
-        hold?.release()
-        hold = null
         wakeLock?.takeIf { it.isHeld }?.release()
         session.setServiceRunning(false)
     }

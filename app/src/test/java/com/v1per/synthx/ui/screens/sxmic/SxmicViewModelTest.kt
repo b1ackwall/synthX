@@ -18,8 +18,6 @@ import com.v1per.synthx.data.sxmic.sync.FakePairingStore
 import com.v1per.synthx.data.sxmic.sync.FakeSyncApi
 import com.v1per.synthx.data.sxmic.sync.SxmicJobState
 import com.v1per.synthx.data.sxmic.sync.SxmicJobStore
-import com.v1per.synthx.data.sxmic.sync.SxmicLibraryCheckState
-import com.v1per.synthx.data.sxmic.sync.SxmicLibraryRunner
 import com.v1per.synthx.data.sxmic.sync.SxmicSession
 import com.v1per.synthx.data.sxmic.sync.SxmicSyncFixtures
 import com.v1per.synthx.data.sxmic.sync.SxmicSyncFixtures.PAIRING
@@ -178,14 +176,15 @@ internal class SxmicViewModelTest : SxmicViewModelTestBase() {
         assertEquals(0, service.pairCalls)
     }
 
-    @Test fun theHeartbeatRunsEveryIntervalAndStopsWhenThePageStops() {
+    /** The next ping follows each answer (no sooner than 1 s, the PC holds it), and none runs after the page stops. */
+    @Test fun theHeartbeatFollowsEachAnswerAndStopsWhenThePageStops() {
         store.pairing = PAIRING
         val vm = viewModel()
         val visible = vm.show()
         assertEquals(1, service.pings)
         assertEquals(SxmicConnection.Connected, vm.uiState.value.connection)
         assertEquals(1_000L, vm.uiState.value.lastContactMillis)
-        scheduler.advanceTimeBy(10_001)
+        scheduler.advanceTimeBy(1_001)
         assertEquals(2, service.pings)
         visible.cancel()
         scheduler.advanceTimeBy(60_000)

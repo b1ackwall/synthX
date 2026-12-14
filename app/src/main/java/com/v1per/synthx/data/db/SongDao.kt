@@ -144,13 +144,6 @@ interface SongDao {
     @Query("SELECT COUNT(*) FROM songs")
     suspend fun getSongCount(): Int
 
-    /**
-     * Every song the sXmic library check may offer, in one read: present (not missing) rows whose file path names
-     * a file (not the `stale://` placeholder a retag leaves behind).
-     */
-    @Query("SELECT id, file_path FROM songs WHERE is_missing = 0 AND file_path NOT LIKE 'stale://%'")
-    suspend fun getSxmicManifestRows(): List<SongFileRow>
-
     /** Every song joined to its album's title (null when it has none), missing and stale rows included. */
     @Query(
         """
@@ -170,7 +163,7 @@ interface SongDao {
     )
     suspend fun getSxmicSongArtistRows(): List<SxmicSongArtistRow>
 
-    /** The sXmic song information's read (PROTOCOL.md 7.15): songs and artists in one transaction. */
+    /** The sXmic library information's read (PROTOCOL.md 7.5): songs and artists in one transaction. */
     @Transaction
     suspend fun getSxmicSongDetails(): SxmicSongDetails =
         SxmicSongDetails(getSxmicSongDetailRows(), getSxmicSongArtistRows())

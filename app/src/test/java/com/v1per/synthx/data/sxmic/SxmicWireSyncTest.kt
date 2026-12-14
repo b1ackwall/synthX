@@ -1,13 +1,16 @@
 package com.v1per.synthx.data.sxmic
 
-import com.v1per.synthx.data.db.SongFileRow
-import com.v1per.synthx.data.sxmic.sync.FakeLibraryFiles
+import com.v1per.synthx.data.db.SxmicSongArtistRow
+import com.v1per.synthx.data.db.SxmicSongDetailRow
+import com.v1per.synthx.data.db.SxmicSongDetails
+import com.v1per.synthx.data.sxmic.sync.FakeMetadataSource
 import com.v1per.synthx.data.sxmic.sync.FakeSongFiles
 import com.v1per.synthx.data.sxmic.sync.FakeVectorStore
 import com.v1per.synthx.data.sxmic.sync.SxmicFileInfo
 import com.v1per.synthx.data.sxmic.sync.SxmicJobRunner
-import com.v1per.synthx.data.sxmic.sync.SxmicLibraryCheck
-import com.v1per.synthx.data.sxmic.sync.SxmicLibraryCheckState
+import com.v1per.synthx.data.sxmic.sync.SxmicCoverReader
+import com.v1per.synthx.data.sxmic.sync.SxmicMetadataSendState
+import com.v1per.synthx.data.sxmic.sync.SxmicMetadataSender
 import com.v1per.synthx.data.sxmic.sync.SxmicRunOutcome
 import com.v1per.synthx.ui.testing.TestTimeouts
 import kotlinx.coroutines.Dispatchers
@@ -65,15 +68,19 @@ class SxmicWireSyncTest {
             )
         val client = SxmicSyncClient(pairing)
         try {
-            val (status, _) = control("POST", "/api/sync/devices/${result.deviceId}/library")
+            val (status, _) = control("POST", "/api/sync/devices/${result.deviceId}/metadata")
             assertEquals(200, status)
-            val library = openRequest(pairing, SxmicRequestKind.LIBRARY)
-            val files = libraryFiles()
+            val library = openRequest(pairing, SxmicRequestKind.METADATA)
+            assertIs<SxmicOutcome.Ok<SxmicRequest>>(runBlocking { client.pickup(library.id) })
+            val accepted = assertIs<SxmicOutcome.Ok<SxmicRequest>>(runBlocking { client.accept(library.id) }).value
+            val source = metadataSource()
             val vectors = FakeVectorStore()
-            val check = runBlocking { SxmicLibraryCheck(client, files, vectors, Dispatchers.IO).run(library) {} }
-            val done = assertIs<SxmicLibraryCheckState.Done>(check, "$check")
-            assertEquals(files.rows.size.toLong(), done.summary.entries.toLong())
-            println("library check: ${files.rows.size} songs sent, PC summary ${done.summary}")
+            val noCovers = SxmicCoverReader { _, _ -> null }
+            val send =
+                runBlocking { SxmicMetadataSender(client, source, vectors, noCovers, Dispatchers.IO).run(accepted) }
+            val done = assertIs<SxmicMetadataSendState.Done>(send, "$send")
+            assertEquals(source.details.songs.size, done.summary.entries)
+            println("library information: ${done.summary.entries} songs sent, ${done.summary.files} with file details")
             assertEquals(
                 SxmicRequestState.DONE,
                 assertIs<SxmicOutcome.Ok<SxmicRequest>>(
@@ -94,8 +101,9 @@ class SxmicWireSyncTest {
                     },
                 ).value.state,
             )
-            val accepted = assertIs<SxmicOutcome.Ok<SxmicRequest>>(runBlocking { client.accept(deliver.id) }).value
-            val jobId = assertNotNull(accepted.job).id
+            val deliverAccepted =
+                assertIs<SxmicOutcome.Ok<SxmicRequest>>(runBlocking { client.accept(deliver.id) }).value
+            val jobId = assertNotNull(deliverAccepted.job).id
             val started = System.nanoTime()
             var outcome: SxmicRunOutcome
             do {
@@ -132,36 +140,43 @@ class SxmicWireSyncTest {
         return ping.requests.single { it.kind == kind }
     }
 
-    /** SXMIC_WIRE_MUSIC_DIR's songs, hashed here; otherwise five synthetic songs the PC does not know. */
-    private fun libraryFiles(): FakeLibraryFiles {
+    /**
+     * SXMIC_WIRE_MUSIC_DIR's songs, hashed here, otherwise five synthetic songs the PC does not know; every title is
+     * invented, so no real song detail reaches the PC from this test.
+     */
+    private fun metadataSource(): FakeMetadataSource {
         val dir = System.getenv("SXMIC_WIRE_MUSIC_DIR")?.let(::File)?.takeIf(File::isDirectory)
-        if (dir == null) {
-            val rows = List(5) { SongFileRow(synthetic(it), "song$it") }
-            return FakeLibraryFiles(
-                rows,
-                rows.associate {
-                    it.filePath to
-                        SxmicFileInfo(1_000_000L + it.id.length, "${it.filePath}.flac")
-                },
-            )
-        }
-        val extensions = setOf("aif", "aiff", "flac", "mp3", "oga", "ogg", "opus", "wav")
-        val songs = dir.walkTopDown().filter {
-            it.isFile && it.extension.lowercase() in extensions && it.length() > 0
-        }.take(MAX_REAL_SONGS).toList()
-        val rows = songs.map { file ->
-            val builder = SxmicSongIdBuilder(file.length())
-            file.inputStream().use { input ->
-                val buffer = ByteArray(1 shl 16)
-                while (true) {
-                    val n = input.read(buffer)
-                    if (n < 0) break
-                    builder.update(buffer, 0, n)
-                }
+        val files: List<Pair<String, SxmicFileInfo>> = if (dir == null) {
+            List(5) { synthetic(it) to SxmicFileInfo(1_000_000L + it, "song$it.flac") }
+        } else {
+            val extensions = setOf("aif", "aiff", "flac", "mp3", "oga", "ogg", "opus", "wav")
+            dir.walkTopDown().filter {
+                it.isFile && it.extension.lowercase() in extensions && it.length() > 0
+            }.take(MAX_REAL_SONGS).map { file ->
+                songId(file) to SxmicFileInfo(file.length(), "song.${file.extension}")
             }
-            SongFileRow(checkNotNull(builder.finish()), file.path)
+                .toList()
         }
-        return FakeLibraryFiles(rows, songs.associate { it.path to SxmicFileInfo(it.length(), it.name) })
+        val rows = files.mapIndexed { index, (id, _) ->
+            SxmicSongDetailRow(id, "Wire song $index", null, 0, "content://wire/$index", false, null)
+        }
+        return FakeMetadataSource(
+            SxmicSongDetails(rows, rows.map { SxmicSongArtistRow(it.id, 0, "Invented Artist") }),
+            rows.indices.associate { "content://wire/$it" to files[it].second },
+        )
+    }
+
+    private fun songId(file: File): String {
+        val builder = SxmicSongIdBuilder(file.length())
+        file.inputStream().use { input ->
+            val buffer = ByteArray(1 shl 16)
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                builder.update(buffer, 0, n)
+            }
+        }
+        return checkNotNull(builder.finish())
     }
 
     private fun synthetic(i: Int) =

@@ -2,11 +2,9 @@ package com.v1per.synthx.data.sxmic
 
 import androidx.lifecycle.viewModelScope
 import com.v1per.synthx.R
+import com.v1per.synthx.data.sxmic.sync.SxmicMetadataRunner
+import com.v1per.synthx.data.sxmic.sync.SxmicMetadataSendState
 import com.v1per.synthx.data.sxmic.sync.SxmicJobStore
-import com.v1per.synthx.data.sxmic.sync.SxmicLibraryCheckState
-import com.v1per.synthx.data.sxmic.sync.SxmicLibraryRunner
-import com.v1per.synthx.data.sxmic.sync.SxmicSongsRunner
-import com.v1per.synthx.data.sxmic.sync.SxmicSongsSendState
 import com.v1per.synthx.data.sxmic.sync.SxmicSession
 import com.v1per.synthx.ui.screens.sxmic.SxmicConnection
 import com.v1per.synthx.ui.screens.sxmic.SxmicSyncController
@@ -92,10 +90,7 @@ class SxmicWireCompatibilityTest {
                     scope = scope,
                     startService = { false },
                     stopService = {},
-                    libraryRunner = { api ->
-                        SxmicLibraryRunner { request, _ -> SxmicLibraryCheckState.Closed(request.id) }
-                    },
-                    songsRunner = { SxmicSongsRunner { request -> SxmicSongsSendState.Closed(request.id) } },
+                    metadataRunner = { SxmicMetadataRunner { request -> SxmicMetadataSendState.Closed(request.id) } },
                     songCount = { null },
                 )
             },

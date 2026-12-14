@@ -1,12 +1,10 @@
 package com.v1per.synthx.ui.screens.sxmic
 
-import com.v1per.synthx.data.sxmic.SxmicBackoff
 import com.v1per.synthx.data.sxmic.SxmicPauseReason
 import com.v1per.synthx.data.sxmic.SxmicRequest
 import com.v1per.synthx.data.sxmic.SxmicRequestKind
 import com.v1per.synthx.data.sxmic.SxmicRequestState
 import com.v1per.synthx.data.sxmic.sync.SxmicJobState
-import com.v1per.synthx.data.sxmic.sync.SxmicLibraryCheckState
 
 /** What the visible page does after a heartbeat answer (PROTOCOL.md 10.1 to 10.4). */
 internal sealed interface SxmicSyncStep {
@@ -16,15 +14,13 @@ internal sealed interface SxmicSyncStep {
     /** A stored job whose request is no longer open: read its final state, show it, forget the job. */
     data class ReadFinal(val requestId: String) : SxmicSyncStep
 
-    data class CheckLibrary(val request: SxmicRequest) : SxmicSyncStep
-
-    /** A library check runs or has ended for this request: show it. */
-    data class LibraryShown(val request: SxmicRequest) : SxmicSyncStep
-
     data class PickUp(val request: SxmicRequest) : SxmicSyncStep
 
     /** The Accept / Decline prompt. */
     data class Prompt(val request: SxmicRequest) : SxmicSyncStep
+
+    /** A picked-up `metadata` request from a PC the user chose "Always allow for this PC" for: accept, no prompt. */
+    data class AcceptAtOnce(val request: SxmicRequest) : SxmicSyncStep
 
     /** Accepted or running on the PC, but this phone has no job stored: store it, then handle it as a reboot. */
     data class Adopt(val request: SxmicRequest) : SxmicSyncStep
@@ -62,13 +58,14 @@ internal object SxmicSyncDecision {
 
     /**
      * [request] is the open request from the last heartbeat, [stored] the persisted job, [serviceRunning] whether
-     * the transfer service runs in this process, [check] the process's latest library check.
+     * the transfer service runs in this process, [alwaysAllowed] whether metadata requests of this pairing are
+     * accepted without a prompt.
      */
     fun decide(
         request: SxmicRequest?,
         stored: SxmicJobState?,
         serviceRunning: Boolean,
-        check: SxmicLibraryCheckState?,
+        alwaysAllowed: Boolean,
     ): SxmicSyncStep {
         if (request ==
             null
@@ -86,34 +83,31 @@ internal object SxmicSyncDecision {
             return SxmicSyncStep.ReadFinal(stored.requestId)
         }
         return when (request.kind) {
-            SxmicRequestKind.LIBRARY -> library(request, check)
+            SxmicRequestKind.METADATA -> metadata(request, alwaysAllowed)
             SxmicRequestKind.TRANSFER, SxmicRequestKind.DELIVER -> job(request, stored, serviceRunning)
-            SxmicRequestKind.SONGS -> songs(request)
             SxmicRequestKind.UNKNOWN -> SxmicSyncStep.Idle
         }
     }
 
-    private fun library(request: SxmicRequest, check: SxmicLibraryCheckState?): SxmicSyncStep {
-        val open = request.state == SxmicRequestState.PENDING ||
-            request.state == SxmicRequestState.PICKED_UP ||
-            request.state == SxmicRequestState.IN_PROGRESS
-        if (!open) return SxmicSyncStep.Idle
-        val mine = check?.takeIf { it.requestId == request.id } ?: return SxmicSyncStep.CheckLibrary(request)
-        val retry = mine is SxmicLibraryCheckState.Failed && mine.reported == null &&
-            mine.failure?.let(SxmicBackoff::isTransient) == true
-        return if (retry) SxmicSyncStep.CheckLibrary(request) else SxmicSyncStep.LibraryShown(request)
-    }
-
     /**
-     * A `songs` request has no job: pick it up, then prompt. Once accepted the send is started by the Accept
-     * itself (SxmicSyncController.accept), never from a heartbeat: an accepted request seen here is either that
-     * send in flight or one a dead process left behind, which the PC fails with `songs_timeout` (no silent resend).
+     * A `metadata` request has no job: pick it up, then prompt, or accept at once when the user chose "Always allow
+     * for this PC". Once accepted the send is started by the accept itself (SxmicSyncController), never from a
+     * heartbeat: an accepted request seen here is either that send in flight or one a dead process left behind,
+     * which the PC fails with `metadata_timeout` (no silent resend).
      */
-    private fun songs(request: SxmicRequest): SxmicSyncStep = when (request.state) {
+    private fun metadata(request: SxmicRequest, alwaysAllowed: Boolean): SxmicSyncStep = when (request.state) {
         SxmicRequestState.PENDING -> SxmicSyncStep.PickUp(request)
-        SxmicRequestState.PICKED_UP -> SxmicSyncStep.Prompt(request)
+        SxmicRequestState.PICKED_UP -> afterPickup(request, alwaysAllowed)
         else -> SxmicSyncStep.Idle
     }
+
+    /** What follows a successful pickup: the prompt, or for an always-allowed metadata request the accept. */
+    fun afterPickup(request: SxmicRequest, alwaysAllowed: Boolean): SxmicSyncStep =
+        if (request.kind == SxmicRequestKind.METADATA && alwaysAllowed) {
+            SxmicSyncStep.AcceptAtOnce(request)
+        } else {
+            SxmicSyncStep.Prompt(request)
+        }
 
     private fun job(request: SxmicRequest, stored: SxmicJobState?, serviceRunning: Boolean): SxmicSyncStep =
         when (request.state) {

@@ -20,10 +20,16 @@ class SxmicPairing(
     val endpoint: SxmicEndpoint,
     val heartbeatSeconds: Int,
     val deviceKey: String,
+    /** "Always allow for this PC" was chosen on a metadata prompt (PROTOCOL.md 10.11); it goes with the pairing. */
+    val metadataAlwaysAllowed: Boolean = false,
 ) {
-    /** The same pairing at another address (the pin and the key stay). */
+    /** The same pairing at another address (the pin, the key and the choice stay). */
     fun withEndpoint(endpoint: SxmicEndpoint): SxmicPairing =
-        SxmicPairing(deviceId, deviceName, fingerprint, endpoint, heartbeatSeconds, deviceKey)
+        SxmicPairing(deviceId, deviceName, fingerprint, endpoint, heartbeatSeconds, deviceKey, metadataAlwaysAllowed)
+
+    /** The same pairing with "Always allow for this PC" chosen. */
+    fun withMetadataAlwaysAllowed(): SxmicPairing =
+        SxmicPairing(deviceId, deviceName, fingerprint, endpoint, heartbeatSeconds, deviceKey, true)
 
     override fun toString(): String = "SxmicPairing(deviceId=${deviceId.take(LOGGABLE_ID_CHARS)}…)"
 }
@@ -52,7 +58,13 @@ interface SxmicPairingStore {
      */
     fun updateEndpoint(deviceId: String, endpoint: SxmicEndpoint): Boolean
 
-    /** Forgets the pairing: deletes the file and the wrapping key. */
+    /**
+     * Stores "Always allow for this PC" with the pairing whose device ID is [deviceId], keeping everything else as
+     * it is. False when no such pairing is stored. There is no way to turn it off but [clear].
+     */
+    fun allowMetadataAlways(deviceId: String): Boolean
+
+    /** Forgets the pairing, its "Always allow for this PC" choice included: deletes the file and the wrapping key. */
     fun clear()
 }
 
@@ -96,11 +108,20 @@ class FileSxmicPairingStore(private val directory: File, private val wrapper: Se
             port = pairing.endpoint.port,
             heartbeatSeconds = pairing.heartbeatSeconds,
             wrappedDeviceKey = SxmicProtocol.b64url(wrapper.wrap(pairing.deviceKey.toByteArray(Charsets.US_ASCII))),
+            metadataAlwaysAllowed = pairing.metadataAlwaysAllowed,
         )
         write(record)
     }
 
-    override fun updateEndpoint(deviceId: String, endpoint: SxmicEndpoint): Boolean {
+    override fun updateEndpoint(deviceId: String, endpoint: SxmicEndpoint): Boolean =
+        change(deviceId) { it.copy(addresses = listOf(endpoint.host), port = endpoint.port) }
+
+    override fun allowMetadataAlways(deviceId: String): Boolean = change(deviceId) {
+        it.copy(metadataAlwaysAllowed = true)
+    }
+
+    /** Rewrites the stored record of [deviceId] through [edit], keeping the wrapped key as it is. */
+    private fun change(deviceId: String, edit: (PairingFile) -> PairingFile): Boolean {
         val file = file
         if (!file.isFile) return false
         val record = try {
@@ -111,7 +132,7 @@ class FileSxmicPairingStore(private val directory: File, private val wrapper: Se
             return false
         }
         if (record.version != FORMAT_VERSION || record.deviceId != deviceId) return false
-        write(record.copy(addresses = listOf(endpoint.host), port = endpoint.port))
+        write(edit(record))
         return true
     }
 
@@ -156,6 +177,7 @@ class FileSxmicPairingStore(private val directory: File, private val wrapper: Se
             endpoint = endpoint,
             heartbeatSeconds = record.heartbeatSeconds,
             deviceKey = deviceKey,
+            metadataAlwaysAllowed = record.metadataAlwaysAllowed,
         )
     }
 
@@ -169,6 +191,8 @@ class FileSxmicPairingStore(private val directory: File, private val wrapper: Se
         val port: Int,
         @SerialName("heartbeat_s") val heartbeatSeconds: Int,
         @SerialName("device_key_wrapped") val wrappedDeviceKey: String,
+        /** Absent in a file written before the `metadata` kind: false. */
+        @SerialName("metadata_always_allowed") val metadataAlwaysAllowed: Boolean = false,
     )
 
     companion object {

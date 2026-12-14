@@ -63,7 +63,7 @@ class SxmicSyncClientTest {
     }
 
     @Test fun everyRouteMatchesItsExample() = withReplay { client, replay ->
-        val manifestRequest = examples.getValue("manifest_chunk").request().str("target").split('/')[4]
+        val metadataRequest = examples.getValue("metadata_chunk").request().str("target").split('/')[4]
         val request = SxmicSyncFixtures.REQUEST_ID
         val job = SxmicSyncFixtures.JOB_ID
         fun <T> run(name: String, call: suspend () -> SxmicOutcome<T>): SxmicOutcome<T> {
@@ -71,27 +71,28 @@ class SxmicSyncClientTest {
             return runBlocking { call() }
         }
 
-        assertEquals(SxmicRequestState.PICKED_UP, run("request_pickup") { client.pickup(manifestRequest) }.ok().state)
-        assertEquals(SxmicRequestKind.LIBRARY, run("request_get") { client.request(manifestRequest) }.ok().kind)
+        assertEquals(SxmicRequestState.PICKED_UP, run("request_pickup") { client.pickup(metadataRequest) }.ok().state)
+        assertEquals(SxmicRequestKind.METADATA, run("request_get") { client.request(metadataRequest) }.ok().kind)
+        assertEquals(SxmicRequestState.ACCEPTED, run("metadata_accept") { client.accept(metadataRequest) }.ok().state)
         for (name in listOf(
-            "manifest_chunk",
-            "manifest_chunk_out_of_order",
-            "manifest_chunk_repeated",
-            "manifest_chunk_middle",
+            "metadata_chunk",
+            "metadata_chunk_repeated",
+            "metadata_chunk_last",
+            "metadata_chunk_middle",
         )) {
             val target = examples.getValue(name).request().str("target")
             val chunk = SxmicJson.decodeFromString(
-                ManifestChunkWire.serializer(),
+                MetadataChunkWire.serializer(),
                 examples.getValue(name).request().str("body_text"),
             )
-            run(name) { client.manifestChunk(manifestRequest, target.substringAfterLast('/').toInt(), chunk) }.ok()
+            run(name) { client.metadataChunk(metadataRequest, target.substringAfterLast('/').toInt(), chunk) }.ok()
         }
-        val missing = run("manifest_complete_missing") { client.manifestComplete(manifestRequest) }.failure()
-        assertEquals(SxmicErrorCode.MANIFEST_INCOMPLETE, missing.code)
+        val missing = run("metadata_complete_missing") { client.metadataComplete(metadataRequest, 5) }.failure()
+        assertEquals(SxmicErrorCode.METADATA_INCOMPLETE, missing.code)
         assertEquals(listOf(1), missing.missingChunks)
         assertTrue(missing.retryable)
-        val summary = run("manifest_complete") { client.manifestComplete(manifestRequest) }.ok()
-        assertEquals(SxmicLibrarySummary(5, 1, 1, 2, 1), summary)
+        val summary = run("metadata_complete") { client.metadataComplete(metadataRequest, 5) }.ok()
+        assertEquals(SxmicMetadataSummary(5, 1, 2, 3), summary)
 
         assertEquals(SxmicRequestState.IN_PROGRESS, run("request_accept") { client.accept(request) }.ok().state)
         assertNotNull(run("request_accept") { client.accept(request) }.ok().job)

@@ -13,7 +13,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.v1per.synthx.R
-import com.v1per.synthx.data.sxmic.sync.SxmicLibraryCheckState
 import com.v1per.synthx.ui.screens.librarymanagement.SectionHeader
 import com.v1per.synthx.ui.theme.Hairline
 import com.v1per.synthx.ui.theme.Spacing
@@ -28,12 +27,10 @@ import com.v1per.synthx.ui.theme.TextSecondary
 @Composable
 internal fun SxmicJobSection(state: SxmicSyncUiState, onStop: () -> Unit, onResume: () -> Unit, onAnswer: () -> Unit) {
     val job = state.job
-    val library = state.library
-    if (job == null && library == null && state.prompt == null && state.error == null) return
+    if (job == null && state.prompt == null && state.error == null) return
     HorizontalDivider(thickness = Strokes.Hairline, color = Hairline)
     SectionHeader(title = stringResource(R.string.sxmic_section_sync))
     state.error?.let { SxmicStatusLine(stringResource(it), SxmicTone.Failure) }
-    library?.let { LibraryLines(it) }
     state.prompt?.let { prompt ->
         SxmicStatusLine(stringResource(SxmicSyncText.kind(prompt.kind)), SxmicTone.Primary)
         SxmicStatusLine(stringResource(R.string.sxmic_state_picked_up), SxmicTone.Normal)
@@ -107,37 +104,6 @@ private fun JobLines(job: SxmicJobView) {
             SxmicTone.Normal,
         )
         if (job.songsTotal == 0L) SxmicProgressBar(job.vectorsAcked.toFloat() / job.vectorsTotal)
-    }
-}
-
-@Composable
-private fun LibraryLines(check: SxmicLibraryCheckState) {
-    SxmicStatusLine(stringResource(R.string.sxmic_kind_library), SxmicTone.Primary)
-    when (check) {
-        is SxmicLibraryCheckState.Preparing ->
-            SxmicStatusLine(stringResource(R.string.sxmic_library_preparing), SxmicTone.Normal)
-
-        is SxmicLibraryCheckState.Sending -> {
-            SxmicStatusLine(
-                pluralStringResource(R.plurals.sxmic_library_sending, check.total, check.sent, check.total),
-                SxmicTone.Normal,
-            )
-            if (check.total > 0) SxmicProgressBar(check.sent.toFloat() / check.total)
-        }
-
-        is SxmicLibraryCheckState.Done -> SxmicStatusLine(
-            pluralStringResource(R.plurals.sxmic_library_done, check.summary.entries, check.summary.entries),
-            SxmicTone.Normal,
-        )
-
-        is SxmicLibraryCheckState.Closed ->
-            SxmicStatusLine(stringResource(R.string.sxmic_library_closed), SxmicTone.Normal)
-
-        is SxmicLibraryCheckState.Failed -> {
-            SxmicStatusLine(stringResource(R.string.sxmic_library_failed), SxmicTone.Failure)
-            check.reported?.let { SxmicStatusLine(stringResource(SxmicSyncText.failure(it.wire)), SxmicTone.Failure) }
-            check.failure?.let { SxmicStatusLine(stringResource(SxmicErrorText.forFailure(it)), SxmicTone.Failure) }
-        }
     }
 }
 

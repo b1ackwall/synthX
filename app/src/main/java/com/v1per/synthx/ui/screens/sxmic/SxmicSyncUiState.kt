@@ -8,9 +8,8 @@ import com.v1per.synthx.data.sxmic.SxmicRequestKind
 import com.v1per.synthx.data.sxmic.SxmicRequestState
 import com.v1per.synthx.data.sxmic.SxmicTransferMode
 import com.v1per.synthx.data.sxmic.sync.SxmicJobProgress
-import com.v1per.synthx.data.sxmic.sync.SxmicLibraryCheckState
 
-/** A transfer, deliver or songs request waiting for Accept or Decline. Counts only. */
+/** A transfer, deliver or metadata request waiting for Accept or Decline. Counts only. */
 data class SxmicTransferPrompt(
     val requestId: String,
     val kind: SxmicRequestKind,
@@ -18,7 +17,7 @@ data class SxmicTransferPrompt(
     val songs: Long,
     val bytes: Long,
     val vectors: Long,
-    /** A `songs` request only: how many songs this phone would send; null when it could not be counted. */
+    /** A `metadata` request only: how many songs this phone would send; null when it could not be counted. */
     val ownSongs: Int? = null,
 )
 
@@ -49,8 +48,9 @@ data class SxmicResumeOffer(val requestId: String, val reason: SxmicPauseReason?
 data class SxmicSyncUiState(
     val prompt: SxmicTransferPrompt? = null,
     val promptDialogVisible: Boolean = false,
+    /** "Always allow for this PC" is ticked on the open metadata prompt. */
+    val alwaysAllow: Boolean = false,
     val job: SxmicJobView? = null,
-    val library: SxmicLibraryCheckState? = null,
     val resume: SxmicResumeOffer? = null,
     val resumeDialogVisible: Boolean = false,
     /** An answer (accept, decline, resume) is on its way to the PC. */

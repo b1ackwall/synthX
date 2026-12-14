@@ -1,8 +1,9 @@
 package com.v1per.synthx.data.sxmic
 
-import com.v1per.synthx.data.db.SongFileRow
-import com.v1per.synthx.data.sxmic.sync.SxmicFileInfo
-import com.v1per.synthx.data.sxmic.sync.SxmicManifest
+import com.v1per.synthx.data.db.SxmicSongArtistRow
+import com.v1per.synthx.data.db.SxmicSongDetailRow
+import com.v1per.synthx.data.db.SxmicSongDetails
+import com.v1per.synthx.data.sxmic.sync.SxmicMetadataSnapshot
 import com.v1per.synthx.data.sxmic.sync.SxmicSyncFixtures
 import com.v1per.synthx.ui.screens.sxmic.SxmicErrorText
 import com.v1per.synthx.ui.testing.TestTimeouts
@@ -29,8 +30,8 @@ import kotlin.test.assertTrue
 
 /**
  * Reproduces the sync half of sXmic's test vectors (test resources sxmic/test-vectors.json): song IDs, vector
- * messages (and every rejection, in the spec's order), the manifest chunks, and every one of the 95 examples,
- * including each error code's.
+ * messages (and every rejection, in the spec's order), a large library's metadata chunks, and every one of the 90
+ * examples, including each error code's.
  */
 class SxmicSyncVectorsTest {
     @get:Rule(order = TestTimeouts.RULE_ORDER)
@@ -202,65 +203,38 @@ class SxmicSyncVectorsTest {
         assertTrue(bytes.size <= SxmicVectorMessage.MAX_MESSAGE_BYTES)
     }
 
-    @Test fun theManifestChunksAreTheVectorsByteForByte() {
-        val manifest = vectors.obj("manifest")
-        val entries =
-            decode(
-                manifest.getValue("entries"),
-                kotlinx.serialization.builtins.ListSerializer(ManifestEntryWire.serializer()),
-            )
-        val chunks = SxmicManifest.chunks(entries, manifest.str("chunk_entries").toInt())
-        val expected = manifest.getValue("chunks").jsonArray
-        assertEquals(expected.size, chunks.size)
-        chunks.forEachIndexed { index, chunk ->
-            assertEquals(
-                expected[index],
-                SxmicJson.encodeToJsonElement(ManifestChunkWire.serializer(), chunk),
-                "chunk $index",
-            )
-        }
-    }
-
-    @Test fun theManifestIsBuiltFromTheLibraryAsTheSpecSays() {
-        val ids = vectors.obj("manifest").getValue("entries").jsonArray.map { it.jsonObject.str("id") }
-        val rows = ids.map { SongFileRow(it, "content://$it") } + listOf(
-            SongFileRow(ids[0], "content://copy"),
-            SongFileRow("not-an-id", "content://bad"),
-            SongFileRow("a".repeat(64), "content://empty"),
-            SongFileRow("b".repeat(64), "content://huge"),
-            SongFileRow("c".repeat(64), "content://gone"),
-            SongFileRow("d".repeat(64), "content://noext"),
-            SongFileRow("e".repeat(64), "content://maxsize"),
-        )
-        val info = ids.associate { "content://$it" to SxmicFileInfo(1000, "Song.FLAC") } + mapOf(
-            "content://copy" to SxmicFileInfo(1000, "copy.flac"),
-            "content://bad" to SxmicFileInfo(1000, "bad.flac"),
-            "content://empty" to SxmicFileInfo(0, "empty.mp3"),
-            "content://huge" to SxmicFileInfo(SxmicSyncLimits.MAX_SONG_BYTES + 1, "huge.wav"),
-            "content://noext" to SxmicFileInfo(10, "README"),
-            "content://maxsize" to SxmicFileInfo(SxmicSyncLimits.MAX_SONG_BYTES, "big.wav"),
-        )
-        val entries = SxmicManifest.entries(rows, info::get, mapOf(ids[0] to SxmicVectorMessage.VECTOR_VERSION))
-        assertEquals((ids + "e".repeat(64)).sorted(), entries.map { it.id }, "one entry per ID, ascending")
-        assertTrue(entries.all { it.ext == "flac" || it.ext == "wav" })
-        assertEquals(SxmicVectorMessage.VECTOR_VERSION, entries.first { it.id == ids[0] }.vector)
-        assertEquals(SxmicSyncLimits.MAX_SONG_BYTES, entries.first { it.id == "e".repeat(64) }.size)
-        assertNull(SxmicManifest.extensionOf("song.toolongext"))
-        assertNull(SxmicManifest.extensionOf("song."))
-        assertEquals("m4a", SxmicManifest.extensionOf("a.b.M4A"))
-    }
-
-    /** Thousands of synthetic songs: one read, a few cheap passes, chunks of 100 with consistent totals. */
+    /**
+     * Thousands of synthetic songs: one read, chunks of at most 100 with consistent totals, cut before any file is
+     * looked at, and no real body larger than its reserved size (so none passes `fill_bytes`).
+     */
     @Test fun aLargeLibraryChunksCleanly() {
-        val rows = List(12_345) { i -> SongFileRow(sha256(i.toString().toByteArray()), "content://$i") }
-        val entries = SxmicManifest.entries(rows, { SxmicFileInfo(4_000_000, "x.flac") }, emptyMap())
-        val chunks = SxmicManifest.chunks(entries, 100)
-        assertEquals(124, chunks.size)
-        assertTrue(chunks.all { it.totalChunks == 124 && it.totalEntries == 12_345 && it.entries.size in 1..100 })
-        assertEquals(entries, chunks.flatMap { it.entries })
-        assertEquals(entries.map { it.id }.sorted(), entries.map { it.id })
-        assertEquals(1, SxmicManifest.chunks(entries.take(1), 500).size, "chunks never exceed 100 entries")
-        assertEquals(100, SxmicManifest.chunks(entries, 500).first().entries.size)
+        val ids = List(12_345) { sha256(it.toString().toByteArray()) }
+        val details = SxmicSongDetails(
+            ids.map {
+                SxmicSongDetailRow(it, "Invented Title", "Invented Album", 200_000, "content://$it", false, null)
+            },
+            ids.map { SxmicSongArtistRow(it, 0, "Invented Artist") },
+        )
+        val limits = SxmicMetadataLimits.DEFAULT
+        val songs = SxmicMetadataSnapshot.songs(details, emptyMap(), limits)
+        val plan = assertNotNull(SxmicMetadataSnapshot.plan(songs, limits))
+        assertTrue(plan.all { it.size in 1..100 })
+        assertEquals(ids, plan.flatten().map { it.entry.id }, "every song once, in the order read")
+        val total = songs.size
+        for (part in plan) {
+            val real = MetadataChunkWire(
+                plan.size,
+                total,
+                part.map {
+                    SxmicMetadataSnapshot.wire(
+                        it.entry.copy(size = 4_000_000, ext = "flac", coverId = "a".repeat(64)),
+                        limits.fields,
+                    )
+                },
+            )
+            assertTrue(SxmicMetadataSnapshot.bodyBytes(real) <= limits.fillBytes)
+        }
+        assertEquals(1, SxmicMetadataSnapshot.plan(songs.take(1), limits.copy(chunkEntries = 1))?.size)
     }
 
     @Test fun reconciliationRoundsFollowTheVector() {
@@ -279,8 +253,8 @@ class SxmicSyncVectorsTest {
         assertEquals(example("reconcile_chunk").obj("request").str("body_text"), body)
     }
 
-    @Test fun all103ExamplesAreRead() {
-        assertEquals(103, examples.size)
+    @Test fun all90ExamplesAreRead() {
+        assertEquals(90, examples.size)
         val read = mutableListOf<String>()
         for (example in examples) {
             val name = example.str("name")
@@ -304,17 +278,13 @@ class SxmicSyncVectorsTest {
 
                 name == "job" || name == "job_upload" -> decode(assertNotNull(body), JobWire.serializer()).toDomain()
 
-                name.startsWith("manifest_chunk") -> decode(assertNotNull(body), ManifestChunkAnswer.serializer())
+                name.startsWith("metadata_chunk") -> decode(assertNotNull(body), MetadataChunkAnswer.serializer())
 
-                name == "manifest_complete" -> decode(assertNotNull(body), ManifestCompleteAnswer.serializer())
+                name == "metadata_complete" -> decode(assertNotNull(body), MetadataCompleteAnswer.serializer())
 
-                name.startsWith("songs_chunk") -> decode(assertNotNull(body), SongsChunkAnswer.serializer())
+                name.startsWith("metadata_cover") -> decode(assertNotNull(body), CoverAnswer.serializer())
 
-                name == "songs_complete" -> decode(assertNotNull(body), SongsCompleteAnswer.serializer())
-
-                name.startsWith("songs_cover") -> decode(assertNotNull(body), SongsCoverAnswer.serializer())
-
-                name.startsWith("songs_") -> assertTrue(
+                name.startsWith("metadata_") -> assertTrue(
                     decode(assertNotNull(body), RequestWire.serializer()).toDomain().state.wire.isNotEmpty(),
                     name,
                 )
@@ -345,7 +315,7 @@ class SxmicSyncVectorsTest {
                 }
             }
         }
-        assertEquals(103, read.size)
+        assertEquals(90, read.size)
     }
 
     @Test fun everyErrorExampleMapsToItsCodeAndAFixedMessage() {
@@ -364,14 +334,14 @@ class SxmicSyncVectorsTest {
             assertNotEquals(0, SxmicErrorText.forFailure(failure))
         }
         val missing =
-            decode(example("manifest_complete_missing").obj("response").getValue("body"), ErrorEnvelope.serializer())
+            decode(example("metadata_complete_missing").obj("response").getValue("body"), ErrorEnvelope.serializer())
         assertEquals(listOf(1), missing.error.missingChunks)
     }
 
     @Test fun thePhonesRequestBodiesAreTheExamplesByteForByte() {
         fun body(name: String) = example(name).obj("request").str("body_text")
-        val chunk = decode(Json.parseToJsonElement(body("manifest_chunk")), ManifestChunkWire.serializer())
-        assertEquals(body("manifest_chunk"), SxmicJson.encodeToString(ManifestChunkWire.serializer(), chunk))
+        val chunk = decode(Json.parseToJsonElement(body("metadata_chunk")), MetadataChunkWire.serializer())
+        assertEquals(body("metadata_chunk"), SxmicJson.encodeToString(MetadataChunkWire.serializer(), chunk))
         assertEquals(body("request_pause"), json(PauseBody.serializer(), PauseBody(SxmicPauseReason.FGS_TIMEOUT.wire)))
         assertEquals(
             body("request_report"),

@@ -1,14 +1,9 @@
 package com.v1per.synthx.ui.screens.sxmic
 
-import com.v1per.synthx.data.sxmic.SxmicErrorCode
-import com.v1per.synthx.data.sxmic.SxmicFailure
-import com.v1per.synthx.data.sxmic.SxmicLibrarySummary
 import com.v1per.synthx.data.sxmic.SxmicPauseReason
-import com.v1per.synthx.data.sxmic.SxmicProblem
 import com.v1per.synthx.data.sxmic.SxmicRequestKind
 import com.v1per.synthx.data.sxmic.SxmicRequestState
 import com.v1per.synthx.data.sxmic.sync.SxmicJobState
-import com.v1per.synthx.data.sxmic.sync.SxmicLibraryCheckState
 import com.v1per.synthx.data.sxmic.sync.SxmicSyncFixtures
 import com.v1per.synthx.data.sxmic.sync.SxmicSyncFixtures.REQUEST_ID
 import com.v1per.synthx.ui.testing.TestTimeouts
@@ -31,12 +26,12 @@ class SxmicSyncDecisionTest {
         action: String? = null,
         job: SxmicJobState? = null,
         running: Boolean = false,
-        check: SxmicLibraryCheckState? = null,
+        alwaysAllowed: Boolean = false,
     ) = SxmicSyncDecision.decide(
         state?.let { SxmicSyncFixtures.request(kind, it, reason, action) },
         job,
         running,
-        check,
+        alwaysAllowed,
     )
 
     @Test fun nothingOpen() {
@@ -110,59 +105,32 @@ class SxmicSyncDecisionTest {
         assertIs<SxmicSyncStep.Running>(decide(SxmicRequestState.PAUSED, reason = "user_stop", running = true))
     }
 
-    @Test fun libraryChecks() {
-        val library = SxmicRequestKind.LIBRARY
-        for (state in listOf(SxmicRequestState.PENDING, SxmicRequestState.PICKED_UP, SxmicRequestState.IN_PROGRESS)) {
-            assertIs<SxmicSyncStep.CheckLibrary>(decide(state, kind = library))
-        }
-        assertIs<SxmicSyncStep.LibraryShown>(
-            decide(
-                SxmicRequestState.IN_PROGRESS,
-                kind = library,
-                check = SxmicLibraryCheckState.Sending(REQUEST_ID, 1, 2),
-            ),
-        )
-        assertIs<SxmicSyncStep.LibraryShown>(
-            decide(
-                SxmicRequestState.IN_PROGRESS,
-                kind = library,
-                check = SxmicLibraryCheckState.Done(REQUEST_ID, SxmicLibrarySummary(1, 0, 0, 1, 0)),
-            ),
-        )
-        assertIs<SxmicSyncStep.CheckLibrary>(
-            decide(
-                SxmicRequestState.PICKED_UP,
-                kind = library,
-                check = SxmicLibraryCheckState.Done("r_AAAAAAAAAAAA", SxmicLibrarySummary(1, 0, 0, 1, 0)),
-            ),
-            "another request's check does not count",
-        )
-        val unreachable = SxmicLibraryCheckState.Failed(REQUEST_ID, SxmicFailure.Unreachable, null)
-        assertIs<SxmicSyncStep.CheckLibrary>(
-            decide(SxmicRequestState.PICKED_UP, kind = library, check = unreachable),
-            "a network failure is tried again",
-        )
-        val reported = SxmicLibraryCheckState.Failed(REQUEST_ID, null, SxmicProblem.PHONE_ERROR)
-        assertIs<SxmicSyncStep.LibraryShown>(decide(SxmicRequestState.PICKED_UP, kind = library, check = reported))
-        val refused = SxmicLibraryCheckState.Failed(
-            REQUEST_ID,
-            SxmicFailure.Server(SxmicErrorCode.BAD_REQUEST, 400, false),
-            null,
-        )
-        assertIs<SxmicSyncStep.LibraryShown>(decide(SxmicRequestState.PICKED_UP, kind = library, check = refused))
-        assertEquals(SxmicSyncStep.Idle, decide(SxmicRequestState.PAUSED, kind = library))
-    }
-
     @Test fun anUnknownKindIsIgnored() {
         assertEquals(SxmicSyncStep.Idle, decide(SxmicRequestState.PENDING, kind = SxmicRequestKind.UNKNOWN))
     }
 
-    /** A `songs` request: pickup, prompt, then nothing from a heartbeat (the Accept starts the one send). */
-    @Test fun aSongsRequestIsPickedUpAndPromptedButNeverSentFromAHeartbeat() {
-        val songs = SxmicRequestKind.SONGS
-        assertIs<SxmicSyncStep.PickUp>(decide(SxmicRequestState.PENDING, kind = songs))
-        assertIs<SxmicSyncStep.Prompt>(decide(SxmicRequestState.PICKED_UP, kind = songs))
-        assertEquals(SxmicSyncStep.Idle, decide(SxmicRequestState.ACCEPTED, kind = songs))
-        assertEquals(SxmicSyncStep.Idle, decide(SxmicRequestState.IN_PROGRESS, kind = songs))
+    /** A `metadata` request: pickup, prompt, then nothing from a heartbeat (the accept starts the one send). */
+    @Test fun aMetadataRequestIsPickedUpAndPromptedButNeverSentFromAHeartbeat() {
+        val metadata = SxmicRequestKind.METADATA
+        assertIs<SxmicSyncStep.PickUp>(decide(SxmicRequestState.PENDING, kind = metadata))
+        assertIs<SxmicSyncStep.Prompt>(decide(SxmicRequestState.PICKED_UP, kind = metadata))
+        assertEquals(SxmicSyncStep.Idle, decide(SxmicRequestState.ACCEPTED, kind = metadata))
+        assertEquals(SxmicSyncStep.Idle, decide(SxmicRequestState.IN_PROGRESS, kind = metadata))
+        assertEquals(SxmicSyncStep.Idle, decide(SxmicRequestState.ACCEPTED, kind = metadata, alwaysAllowed = true))
+    }
+
+    /** "Always allow for this PC" skips the prompt for metadata requests only. */
+    @Test fun alwaysAllowAcceptsAMetadataRequestAtOnceAndNothingElse() {
+        val metadata = SxmicRequestKind.METADATA
+        assertIs<SxmicSyncStep.PickUp>(decide(SxmicRequestState.PENDING, kind = metadata, alwaysAllowed = true))
+        assertIs<SxmicSyncStep.AcceptAtOnce>(
+            decide(SxmicRequestState.PICKED_UP, kind = metadata, alwaysAllowed = true),
+        )
+        for (kind in listOf(SxmicRequestKind.TRANSFER, SxmicRequestKind.DELIVER)) {
+            assertIs<SxmicSyncStep.Prompt>(decide(SxmicRequestState.PICKED_UP, kind = kind, alwaysAllowed = true))
+        }
+        val picked = SxmicSyncFixtures.request(metadata, SxmicRequestState.PICKED_UP)
+        assertIs<SxmicSyncStep.AcceptAtOnce>(SxmicSyncDecision.afterPickup(picked, alwaysAllowed = true))
+        assertIs<SxmicSyncStep.Prompt>(SxmicSyncDecision.afterPickup(picked, alwaysAllowed = false))
     }
 }

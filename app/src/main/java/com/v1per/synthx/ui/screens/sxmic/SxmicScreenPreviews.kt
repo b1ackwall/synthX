@@ -9,7 +9,6 @@ import com.v1per.synthx.R
 import com.v1per.synthx.data.sxmic.SxmicPauseReason
 import com.v1per.synthx.data.sxmic.SxmicRequestKind
 import com.v1per.synthx.data.sxmic.SxmicRequestState
-import com.v1per.synthx.data.sxmic.sync.SxmicLibraryCheckState
 import com.v1per.synthx.ui.theme.Background
 import com.v1per.synthx.ui.theme.SynthXTheme
 
@@ -174,11 +173,8 @@ private fun SxmicDeliveryFailedPreview() {
     )
 }
 
-@Preview(name = "sXmic: library check", showBackground = true)
+@Preview(name = "sXmic: library information failed", showBackground = true)
 @Composable
-private fun SxmicLibraryCheckPreview() {
-    PreviewFrame(
-        PreviewConnected,
-        sync = SxmicSyncUiState(library = SxmicLibraryCheckState.Sending("r_preview00000", sent = 600, total = 1270)),
-    )
+private fun SxmicMetadataFailedPreview() {
+    PreviewFrame(PreviewConnected, sync = SxmicSyncUiState(error = R.string.sxmic_metadata_failed))
 }

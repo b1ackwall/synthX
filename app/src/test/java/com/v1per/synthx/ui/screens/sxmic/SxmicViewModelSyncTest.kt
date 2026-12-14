@@ -18,8 +18,6 @@ import com.v1per.synthx.data.sxmic.sync.FakePairingStore
 import com.v1per.synthx.data.sxmic.sync.FakeSyncApi
 import com.v1per.synthx.data.sxmic.sync.SxmicJobState
 import com.v1per.synthx.data.sxmic.sync.SxmicJobStore
-import com.v1per.synthx.data.sxmic.sync.SxmicLibraryCheckState
-import com.v1per.synthx.data.sxmic.sync.SxmicLibraryRunner
 import com.v1per.synthx.data.sxmic.sync.SxmicSession
 import com.v1per.synthx.data.sxmic.sync.SxmicSyncFixtures
 import com.v1per.synthx.data.sxmic.sync.SxmicSyncFixtures.PAIRING
@@ -82,17 +80,6 @@ internal class SxmicViewModelSyncTest : SxmicViewModelTestBase() {
         assertTrue("decline ${SxmicSyncFixtures.REQUEST_ID}" in api.calls)
         assertEquals(0, serviceStarts)
         assertNull(jobStore.load(SxmicSyncFixtures.DEVICE_ID))
-        visible.cancel()
-    }
-
-    @Test fun aLibraryRequestRunsTheCheckWithoutAPrompt() {
-        store.pairing = PAIRING
-        answer(SxmicSyncFixtures.request(kind = SxmicRequestKind.LIBRARY, state = SxmicRequestState.PENDING))
-        val vm = viewModel()
-        val visible = vm.show()
-        assertTrue("pickup ${SxmicSyncFixtures.REQUEST_ID}" in api.calls)
-        assertNull(vm.syncState.value.prompt)
-        assertTrue(vm.syncState.value.library is SxmicLibraryCheckState.Failed)
         visible.cancel()
     }
 

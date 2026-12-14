@@ -18,6 +18,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.v1per.synthx.data.sxmic.SxmicPermissionCheck
+import com.v1per.synthx.data.sxmic.SxmicRequestKind
 import com.v1per.synthx.ui.components.SettingsDetailScaffold
 import com.v1per.synthx.ui.components.rememberNotificationPermissionGate
 
@@ -92,7 +93,16 @@ fun SxmicScreen(
         prompt = sync.prompt,
         visible = sync.promptDialogVisible,
         busy = sync.busy,
-        onAccept = { notificationGate.runAfterRationale(viewModel::acceptTransfer) },
+        alwaysAllow = sync.alwaysAllow,
+        onAlwaysAllowChange = viewModel::setAlwaysAllow,
+        onAccept = {
+            // Library information is sent without the foreground service, so it needs no notification.
+            if (sync.prompt?.kind == SxmicRequestKind.METADATA) {
+                viewModel.acceptTransfer()
+            } else {
+                notificationGate.runAfterRationale(viewModel::acceptTransfer)
+            }
+        },
         onDecline = viewModel::declineTransfer,
         onDismiss = viewModel::dismissTransferPrompt,
     )

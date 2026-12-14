@@ -15,8 +15,11 @@ import kotlin.test.assertTrue
  * - the confirmation and the pin are compared in constant time;
  * - the Settings entry is debug-only and only the debug manifest holds the network permissions and the transfer
  *   service;
- * - the notification and the sync section show counts only, and the job file stays out of backups;
- * - of a song's art only thumbnail bytes and cover_id leave the phone; never paths, URIs or full-size art.
+ * - the notification, the sync section and the session's shared state show counts only, and the job file stays
+ *   out of backups;
+ * - song details leave the phone only through one snapshot file, and of a song's art only the stored bytes and their
+ *   cover_id: never a path, a file name or a URI;
+ * - only the visible page holds the heartbeat; the transfer service never pings.
  */
 class SxmicSourceRulesTest {
     @get:Rule(order = TestTimeouts.RULE_ORDER)
@@ -36,10 +39,10 @@ class SxmicSourceRulesTest {
             "sync/SxmicJobRunner.kt",
             "sync/SxmicSyncNotification.kt",
             "sync/SxmicVectorStore.kt",
-            "sync/SxmicSongsSnapshot.kt",
-            "sync/SxmicSongsSender.kt",
-            "sync/SxmicCoverThumbnails.kt",
-            "SxmicSongsWire.kt",
+            "sync/SxmicMetadataSnapshot.kt",
+            "sync/SxmicMetadataSender.kt",
+            "sync/SxmicStoredCovers.kt",
+            "SxmicMetadataWire.kt",
         )) {
             assertTrue(
                 sxmicCode.keys.any {
@@ -52,7 +55,8 @@ class SxmicSourceRulesTest {
 
     /**
      * The notification, the page and the session's shared state show counts only: no song title, file name or path
-     * reaches them, the song information's prompt and send state included.
+     * reaches them, the library information's prompt and send state included. The sender handles entries and files
+     * only through the snapshot, so it names neither.
      */
     @Test fun theNotificationAndTheSyncSectionShowCountsOnly() {
         val counted = listOf(
@@ -61,8 +65,9 @@ class SxmicSourceRulesTest {
             "SxmicSyncUiState.kt",
             "SxmicTransferDialog.kt",
             "SxmicSyncController.kt",
-            "SxmicSongsSender.kt",
+            "SxmicMetadataSender.kt",
             "SxmicSession.kt",
+            "SxmicViewModel.kt",
         )
         val shown = sxmicCode.filterKeys { path -> counted.any { path.endsWith(it) } }
         assertEquals(counted.size, shown.size)
@@ -72,32 +77,64 @@ class SxmicSourceRulesTest {
     }
 
     /**
-     * Song details leave the phone only in a `songs` request's song information (PROTOCOL.md 7.15), and only one
-     * file builds it: no other sXmic file reads a title, an artist or an album.
+     * Song details leave the phone only in a `metadata` request's library information (PROTOCOL.md 7.5), and only
+     * one file builds it: no other sXmic file reads a title, an artist or an album.
      */
-    @Test fun onlyTheSongsSnapshotReadsSongDetails() {
+    @Test fun onlyTheMetadataSnapshotReadsSongDetails() {
         val comment = Regex("""/\*[\s\S]*?\*/|//[^\n]*""")
         val reads = Regex("""\.(title|artists?|album|albumTitle)\b|\bSxmicSongArtistRow\b|\bSxmicSongDetailRow\b""")
         val readers = sxmicCode.filterValues { reads.containsMatchIn(it.replace(comment, "")) }.keys
             .map { it.replace(File.separatorChar, '/') }
-        assertEquals(listOf("com/v1per/synthx/data/sxmic/sync/SxmicSongsSnapshot.kt"), readers)
+        assertEquals(listOf("com/v1per/synthx/data/sxmic/sync/SxmicMetadataSnapshot.kt"), readers)
     }
 
     /**
-     * Of a song's art only thumbnail bytes and cover_id leave the phone (PROTOCOL.md 7.15, "Covers"); never paths,
-     * URIs or full-size art. One file reads the art, finding it by song ID, and no sXmic file names the full-size
-     * art or an art URI.
+     * Of a song's art only its stored bytes and their cover_id leave the phone (PROTOCOL.md 7.5, "Covers"): one file
+     * reads the art, finding it by song ID, and sends it as it is. No sXmic file decodes or re-encodes an image, or
+     * names the full-size art or an art URI.
      */
-    @Test fun onlyTheCoverThumbnailsReadArtAndNeverTheFullSize() {
-        val comment = Regex("""/\*[\s\S]*?\*/|//[^\n]*""")
-        val code = sxmicCode.mapValues { it.value.replace(comment, "") }
+    @Test fun onlyTheStoredCoversReadArtAndSendItAsStored() {
+        val code = sxmicCode.mapValues { it.value.replace(COMMENT, "") }
         val fullSize = Regex("""art_full|albumArtFullUri|albumArtUri|album_art""")
         assertEquals(emptySet(), code.filterValues { fullSize.containsMatchIn(it) }.keys)
-        val readsArt = Regex("""\bBitmapFactory\b|"art_|\bART_PREFIX\b""")
+        val decodes = Regex("""\bBitmapFactory\b|\bBitmap\b|\.compress\(|ImageDecoder""")
+        assertEquals(emptySet(), code.filterValues { decodes.containsMatchIn(it) }.keys)
+        val readsArt = Regex(""""art_|\bART_PREFIX\b""")
         val readers = code.filterValues {
             readsArt.containsMatchIn(it)
         }.keys.map { it.replace(File.separatorChar, '/') }
-        assertEquals(listOf("com/v1per/synthx/data/sxmic/sync/SxmicCoverThumbnails.kt"), readers)
+        assertEquals(listOf("com/v1per/synthx/data/sxmic/sync/SxmicStoredCovers.kt"), readers)
+    }
+
+    /**
+     * What a song entry can hold is the wire class's fields, and what the request's `fields` can select is
+     * [METADATA_FIELDS], exactly those fields; the snapshot is the only place a file URI or name meets an entry, and
+     * no entry field is named after a path, a file name or a URI.
+     */
+    @Test fun noEntryFieldCanCarryAPathOrAUri() {
+        val code = sxmicCode.mapValues { it.value.replace(COMMENT, "") }
+        val wire = code.entries.single { it.key.endsWith("SxmicMetadataWire.kt") }.value
+        val entry = wire.substringAfter("class MetadataEntryWire(").substringBefore(")\n")
+        val pathLike = Regex("""(?i)path|uri|file_?name|display""")
+        assertTrue(pathLike.find(entry) == null, entry)
+        val descriptor = MetadataEntryWire.serializer().descriptor
+        assertEquals(List(descriptor.elementsCount) { descriptor.getElementName(it) }, listOf("id") + METADATA_FIELDS)
+        assertTrue(METADATA_FIELDS.none { pathLike.containsMatchIn(it) }, "$METADATA_FIELDS")
+        val meetsFiles = Regex("""\bfileUri\b|\bdisplayName\b""")
+        val users = code.filter { (path, text) ->
+            meetsFiles.containsMatchIn(text) && "MetadataEntryWire" in text && !path.endsWith("SxmicMetadataWire.kt")
+        }.keys.map { it.replace(File.separatorChar, '/') }
+        assertEquals(listOf("com/v1per/synthx/data/sxmic/sync/SxmicMetadataSnapshot.kt"), users)
+    }
+
+    /** The heartbeat is the page's alone (PROTOCOL.md 10.1): the transfer service never claims it. */
+    @Test fun onlyThePageHoldsTheHeartbeat() {
+        val code = sxmicCode.mapValues { it.value.replace(COMMENT, "") }
+        val holders = code.filterValues { Regex("""\bSxmicSession\.Holder\b""").containsMatchIn(it) }
+            .keys.map { it.substringAfterLast('/').substringAfterLast(File.separatorChar) }
+        assertEquals(listOf("SxmicViewModel.kt"), holders)
+        val service = code.entries.single { it.key.endsWith("SxmicSyncService.kt") }.value
+        assertTrue("session.acquire(" !in service && "holdWhileActive" !in service)
     }
 
     @Test fun theTransferServiceIsDeclaredInTheDebugManifestOnly() {
@@ -210,5 +247,9 @@ class SxmicSourceRulesTest {
             blocks += code.substring(open, index + 1)
             from = index + 1
         }
+    }
+
+    private companion object {
+        val COMMENT = Regex("""/\*[\s\S]*?\*/|//[^\n]*""")
     }
 }

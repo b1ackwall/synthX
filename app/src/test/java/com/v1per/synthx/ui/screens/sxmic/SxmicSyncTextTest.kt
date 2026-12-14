@@ -26,7 +26,7 @@ class SxmicSyncTextTest {
                 listOf("fgs_timeout", "pc_unreachable", "user_stop", "reboot", "backend_restarted"),
             SxmicRequestState.DONE to listOf("stored"),
             SxmicRequestState.FAILED to listOf(
-                "manifest_timeout", "manifest_invalid", "storage_full", "reconcile_gap", "phone_offline",
+                "metadata_timeout", "metadata_invalid", "storage_full", "reconcile_gap", "phone_offline",
                 "phone_storage_full", "phone_permission", "phone_library_unavailable", "phone_error",
             ),
             SxmicRequestState.EXPIRED to listOf("not_picked_up", "not_answered"),
