@@ -27,18 +27,28 @@ internal object SxmicSongsSnapshot {
     fun count(songs: List<SxmicSongDetailRow>, limits: SxmicSongsLimits): Int =
         offered(songs).count().coerceAtMost(limits.maxEntries)
 
+    /** The IDs of the songs [entries] would send, in its order: what the covers are made for. */
+    fun songIds(details: SxmicSongDetails, limits: SxmicSongsLimits): List<String> =
+        sent(details.songs, limits).map { it.id }.toList()
+
     /**
      * One entry per song with a valid song ID, ascending by ID (so the same library gives the same chunks), at most
-     * `max_entries`. Strings are cut to `max_string_bytes`; a song's artists are in its stored position order.
+     * `max_entries`. Strings are cut to `max_string_bytes`; a song's artists are in its stored position order. Its
+     * `cover_id` comes from [coverIds] (song ID to cover ID), null for a song without one.
      */
-    fun entries(details: SxmicSongDetails, limits: SxmicSongsLimits): List<SongsEntryWire> {
+    fun entries(
+        details: SxmicSongDetails,
+        limits: SxmicSongsLimits,
+        coverIds: Map<String, String> = emptyMap(),
+    ): List<SongsEntryWire> {
         val artists = details.artists.groupBy { it.songId }
-        return offered(details.songs)
-            .sortedBy { it.id }
-            .take(limits.maxEntries)
-            .map { entry(it, artists[it.id].orEmpty(), limits.maxStringBytes) }
+        return sent(details.songs, limits)
+            .map { entry(it, artists[it.id].orEmpty(), limits.maxStringBytes, coverIds[it.id]) }
             .toList()
     }
+
+    private fun sent(songs: List<SxmicSongDetailRow>, limits: SxmicSongsLimits): Sequence<SxmicSongDetailRow> =
+        offered(songs).sortedBy { it.id }.take(limits.maxEntries)
 
     /**
      * The chunk bodies, index 0 first, filled as sXmic's `reference.py` `songs_chunks` does: a chunk takes songs until
@@ -112,7 +122,12 @@ internal object SxmicSongsSnapshot {
         .filter { SxmicSongId.isSongId(it.id) }
         .distinctBy { it.id }
 
-    private fun entry(row: SxmicSongDetailRow, artists: List<SxmicSongArtistRow>, maxString: Int): SongsEntryWire {
+    private fun entry(
+        row: SxmicSongDetailRow,
+        artists: List<SxmicSongArtistRow>,
+        maxString: Int,
+        coverId: String?,
+    ): SongsEntryWire {
         val missing = row.isMissing || row.filePath.startsWith(STALE_PREFIX)
         return SongsEntryWire(
             id = row.id,
@@ -122,6 +137,7 @@ internal object SxmicSongsSnapshot {
             durationMs = row.duration.coerceAtLeast(0),
             missing = missing,
             missingSince = if (missing) row.missingSince else null,
+            coverId = coverId,
         )
     }
 }

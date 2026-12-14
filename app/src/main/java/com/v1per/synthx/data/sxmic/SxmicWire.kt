@@ -55,6 +55,8 @@ internal data class ErrorBody(
     @SerialName("retry_after_s") val retryAfterSeconds: Double? = null,
     /** Only with `manifest_incomplete`, `songs_incomplete` and `reconcile_incomplete` (sections 7.5, 7.15, 7.12). */
     @SerialName("missing_chunks") val missingChunks: List<Int> = emptyList(),
+    /** Only with `covers_incomplete` (section 7.15): the cover IDs still missing, at most 100. */
+    @SerialName("missing_covers") val missingCovers: List<String> = emptyList(),
 )
 
 /** The error codes of section 9, in its order; [UNKNOWN] covers any code a newer PC adds. */
@@ -82,6 +84,8 @@ enum class SxmicErrorCode(val wire: String) {
     CHUNK_CONFLICT("chunk_conflict"),
     MANIFEST_INCOMPLETE("manifest_incomplete"),
     SONGS_INCOMPLETE("songs_incomplete"),
+    COVERS_INCOMPLETE("covers_incomplete"),
+    COVER_NOT_REFERENCED("cover_not_referenced"),
     NO_LIBRARY("no_library"),
     REQUEST_PAUSED("request_paused"),
     PAUSED_ON_PC("paused_on_pc"),
@@ -104,6 +108,8 @@ enum class SxmicErrorCode(val wire: String) {
     MANIFEST_INVALID("manifest_invalid"),
     FIELD_TOO_LONG("field_too_long"),
     SONGS_INVALID("songs_invalid"),
+    COVER_INVALID("cover_invalid"),
+    COVER_MISMATCH("cover_mismatch"),
     ID_MISMATCH("id_mismatch"),
     CONTENT_MISMATCH("content_mismatch"),
     ACK_MISMATCH("ack_mismatch"),
@@ -122,13 +128,15 @@ enum class SxmicErrorCode(val wire: String) {
 sealed interface SxmicFailure {
     /**
      * The PC answered with an error body (or an error status without one: [SxmicErrorCode.UNKNOWN]).
-     * [missingChunks] is filled only for `manifest_incomplete`, `songs_incomplete` and `reconcile_incomplete`.
+     * [missingChunks] is filled only for `manifest_incomplete`, `songs_incomplete` and `reconcile_incomplete`,
+     * [missingCovers] only for `covers_incomplete`.
      */
     data class Server(
         val code: SxmicErrorCode,
         val httpStatus: Int,
         val retryable: Boolean,
         val missingChunks: List<Int> = emptyList(),
+        val missingCovers: List<String> = emptyList(),
     ) : SxmicFailure
 
     /** No answer: refused, timed out or no route. Also what a denied local-network permission looks like. */

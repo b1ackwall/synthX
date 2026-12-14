@@ -15,7 +15,8 @@ import kotlin.test.assertTrue
  * - the confirmation and the pin are compared in constant time;
  * - the Settings entry is debug-only and only the debug manifest holds the network permissions and the transfer
  *   service;
- * - the notification and the sync section show counts only, and the job file stays out of backups.
+ * - the notification and the sync section show counts only, and the job file stays out of backups;
+ * - of a song's art only thumbnail bytes and cover_id leave the phone; never paths, URIs or full-size art.
  */
 class SxmicSourceRulesTest {
     @get:Rule(order = TestTimeouts.RULE_ORDER)
@@ -37,6 +38,7 @@ class SxmicSourceRulesTest {
             "sync/SxmicVectorStore.kt",
             "sync/SxmicSongsSnapshot.kt",
             "sync/SxmicSongsSender.kt",
+            "sync/SxmicCoverThumbnails.kt",
             "SxmicSongsWire.kt",
         )) {
             assertTrue(
@@ -79,6 +81,23 @@ class SxmicSourceRulesTest {
         val readers = sxmicCode.filterValues { reads.containsMatchIn(it.replace(comment, "")) }.keys
             .map { it.replace(File.separatorChar, '/') }
         assertEquals(listOf("com/v1per/synthx/data/sxmic/sync/SxmicSongsSnapshot.kt"), readers)
+    }
+
+    /**
+     * Of a song's art only thumbnail bytes and cover_id leave the phone (PROTOCOL.md 7.15, "Covers"); never paths,
+     * URIs or full-size art. One file reads the art, finding it by song ID, and no sXmic file names the full-size
+     * art or an art URI.
+     */
+    @Test fun onlyTheCoverThumbnailsReadArtAndNeverTheFullSize() {
+        val comment = Regex("""/\*[\s\S]*?\*/|//[^\n]*""")
+        val code = sxmicCode.mapValues { it.value.replace(comment, "") }
+        val fullSize = Regex("""art_full|albumArtFullUri|albumArtUri|album_art""")
+        assertEquals(emptySet(), code.filterValues { fullSize.containsMatchIn(it) }.keys)
+        val readsArt = Regex("""\bBitmapFactory\b|"art_|\bART_PREFIX\b""")
+        val readers = code.filterValues {
+            readsArt.containsMatchIn(it)
+        }.keys.map { it.replace(File.separatorChar, '/') }
+        assertEquals(listOf("com/v1per/synthx/data/sxmic/sync/SxmicCoverThumbnails.kt"), readers)
     }
 
     @Test fun theTransferServiceIsDeclaredInTheDebugManifestOnly() {

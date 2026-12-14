@@ -22,6 +22,7 @@ import com.v1per.synthx.data.sxmic.sync.AndroidSxmicSongsSource
 import com.v1per.synthx.data.sxmic.sync.SxmicSongsSender
 import com.v1per.synthx.data.sxmic.sync.countOrNull
 import com.v1per.synthx.data.sxmic.sync.RoomSxmicVectorStore
+import com.v1per.synthx.data.sxmic.sync.SxmicCoverThumbnails
 import com.v1per.synthx.data.sxmic.sync.SxmicLibraryCheck
 import com.v1per.synthx.data.sxmic.sync.SxmicLink
 import com.v1per.synthx.data.sxmic.sync.SxmicProviderFiles
@@ -40,6 +41,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.io.IOException
 import java.security.GeneralSecurityException
 import java.security.ProviderException
@@ -403,7 +405,14 @@ class SxmicViewModel internal constructor(
                     io = Dispatchers.IO,
                 )
             },
-            songsRunner = { api -> SxmicSongsSender(api, songsSource(app), Dispatchers.IO) },
+            songsRunner = { api ->
+                SxmicSongsSender(
+                    api,
+                    songsSource(app),
+                    Dispatchers.IO,
+                    covers = SxmicCoverThumbnails(File(app.filesDir, SxmicCoverThumbnails.ART_DIR)),
+                )
+            },
             songCount = { limits -> withContext(Dispatchers.IO) { songsSource(app).countOrNull(limits) } },
         )
 

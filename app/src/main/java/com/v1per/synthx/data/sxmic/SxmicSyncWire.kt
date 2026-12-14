@@ -33,6 +33,8 @@ internal data class RequestParamsWire(
     @SerialName("max_body_bytes") val maxBodyBytes: Int? = null,
     @SerialName("fill_bytes") val fillBytes: Int? = null,
     @SerialName("max_string_bytes") val maxStringBytes: Int? = null,
+    @SerialName("max_cover_bytes") val maxCoverBytes: Int? = null,
+    @SerialName("cover_px") val coverPx: Int? = null,
 )
 
 @Serializable

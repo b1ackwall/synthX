@@ -199,12 +199,13 @@ class SxmicProtocolVectorsTest {
             "pairing_invalid", "pairing_expired", "pairing_used", "not_found", "method_not_allowed", "request_timeout",
             "too_many_devices", "request_closed", "not_picked_up", "not_a_prompt", "already_accepted", "not_accepted",
             "not_a_job", "not_a_library_request", "not_a_songs_request", "chunk_conflict", "manifest_incomplete",
-            "songs_incomplete", "no_library",
+            "songs_incomplete", "covers_incomplete", "cover_not_referenced", "no_library",
             "request_paused", "paused_on_pc", "job_queued", "not_uploading", "not_requested", "song_skipped",
             "lookahead_full", "upload_in_progress", "not_received", "not_skippable", "unknown_message",
             "not_reconciling", "stale_round", "reconcile_incomplete", "length_required", "payload_too_large",
             "unsupported_media_type", "duplicate_id", "manifest_invalid", "field_too_long", "songs_invalid",
-            "id_mismatch", "content_mismatch", "ack_mismatch", "internal_error", "storage_full",
+            "cover_invalid", "cover_mismatch", "id_mismatch", "content_mismatch", "ack_mismatch", "internal_error",
+            "storage_full",
         )
         assertEquals(specCodes, SxmicErrorCode.entries.filter { it != SxmicErrorCode.UNKNOWN }.map { it.wire })
         specCodes.forEach { assertNotEquals(SxmicErrorCode.UNKNOWN, SxmicErrorCode.fromWire(it), it) }

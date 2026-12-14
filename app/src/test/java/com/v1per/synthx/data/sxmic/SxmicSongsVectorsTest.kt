@@ -33,6 +33,8 @@ class SxmicSongsVectorsTest {
         maxBodyBytes = null,
         fillBytes = songs.int("fill_bytes"),
         maxString = songs.int("max_string_bytes"),
+        maxCoverBytes = vectors.getValue("covers").jsonObject.int("max_cover_bytes"),
+        coverPx = vectors.getValue("covers").jsonObject.int("cover_px"),
     )
     private val entries = songs.getValue("entries").jsonArray.map { decode(it, SongsEntryWire.serializer()) }
 
@@ -48,7 +50,7 @@ class SxmicSongsVectorsTest {
     @Test fun theVectorEntriesSplitIntoTheVectorChunks() {
         val expected = songs.getValue("chunks").jsonArray.map { decode(it, SongsChunkWire.serializer()) }
         val chunks = assertNotNull(SxmicSongsSnapshot.chunks(entries, limits))
-        assertEquals(listOf(3, 1, 1), chunks.map { it.entries.size }, "split by bytes, not by count alone")
+        assertEquals(listOf(2, 2, 1), chunks.map { it.entries.size }, "split by bytes, not by count alone")
         assertEquals(expected, chunks)
         val bodies = listOf("songs_chunk", "songs_chunk_middle", "songs_chunk_last").map {
             example(it).obj("request").str("body_text")
@@ -67,7 +69,10 @@ class SxmicSongsVectorsTest {
         )
     }
 
-    /** From database rows (the long title untruncated, artists stored out of order) to the vector's entries. */
+    /**
+     * From database rows (the long title untruncated, artists stored out of order) and each song's cover ID to the
+     * vector's entries.
+     */
     @Test fun theVectorEntriesAreBuiltFromDatabaseRows() {
         val longTitle = songs.getValue("truncation").jsonArray[4].jsonObject.str("text")
         val rows = entries.map {
@@ -84,7 +89,10 @@ class SxmicSongsVectorsTest {
         val artists = entries.flatMap { entry ->
             entry.artists.mapIndexed { position, name -> SxmicSongArtistRow(entry.id, position, name) }.reversed()
         }
-        val built = SxmicSongsSnapshot.entries(SxmicSongDetails(rows.reversed(), artists), limits)
+        val details = SxmicSongDetails(rows.reversed(), artists)
+        val coverIds = entries.mapNotNull { entry -> entry.coverId?.let { entry.id to it } }.toMap()
+        assertEquals(entries.sortedBy { it.id }.map { it.id }, SxmicSongsSnapshot.songIds(details, limits))
+        val built = SxmicSongsSnapshot.entries(details, limits, coverIds)
         assertEquals(entries.sortedBy { it.id }, built)
         assertEquals(5, SxmicSongsSnapshot.count(rows, limits))
     }
@@ -94,12 +102,12 @@ class SxmicSongsVectorsTest {
             decode(example("ping_with_songs_request").obj("response").getValue("body"), PingResponse.serializer())
         val request = ping.requests.single().toDomain()
         assertEquals(SxmicRequestKind.SONGS, request.kind)
-        assertEquals(SxmicSongsLimits(3, 100_000, 16_384, 800, 512), request.songsLimits)
+        assertEquals(SxmicSongsLimits(3, 100_000, 16_384, 800, 512, 16_384, 160), request.songsLimits)
         val accepted = decode(example("songs_accept").obj("response").getValue("body"), RequestWire.serializer())
         assertEquals(SxmicRequestState.ACCEPTED, accepted.toDomain().state)
         assertNull(accepted.toDomain().job)
         val done = decode(example("songs_complete").obj("response").getValue("body"), SongsCompleteAnswer.serializer())
-        assertEquals(SongsCompleteAnswer("done", 5, 1), done)
+        assertEquals(SongsCompleteAnswer("done", 5, 1, 2), done)
         val timedOut =
             decode(example("songs_request_timed_out").obj("response").getValue("body"), RequestWire.serializer())
         assertEquals("songs_timeout", timedOut.toDomain().reason)
@@ -109,10 +117,13 @@ class SxmicSongsVectorsTest {
         assertEquals(listOf(1), missing.error.missingChunks)
     }
 
-    /** The entry is exactly the seven fields of 7.15: never a path, file name, art or colour. */
+    /** The entry is exactly the eight fields of 7.15: of the art only its cover ID; never a path, URI or colour. */
     @Test fun theEntryWireClassHasExactlyTheAllowedFields() {
         val names = SongsEntryWire.serializer().descriptor.let { d -> List(d.elementsCount) { d.getElementName(it) } }
-        assertEquals(listOf("id", "title", "artists", "album", "duration_ms", "missing", "missing_since"), names)
+        assertEquals(
+            listOf("id", "title", "artists", "album", "duration_ms", "missing", "missing_since", "cover_id"),
+            names,
+        )
         val chunk = SongsChunkWire.serializer().descriptor.let { d -> List(d.elementsCount) { d.getElementName(it) } }
         assertEquals(listOf("total_chunks", "total_entries", "entries"), chunk)
     }

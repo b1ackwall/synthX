@@ -47,6 +47,9 @@ internal interface SxmicSyncApi {
 
     suspend fun songsComplete(requestId: String, entries: Int): SxmicOutcome<SxmicSongsSummary>
 
+    /** Sends one cover thumbnail of the song information, [jpeg] being exactly the bytes [coverId] hashes. */
+    suspend fun songsCover(requestId: String, coverId: String, jpeg: ByteArray): SxmicOutcome<SongsCoverAnswer>
+
     suspend fun job(jobId: String): SxmicOutcome<SxmicJob>
 
     suspend fun upload(jobId: String, song: SxmicUploadSong, body: SxmicUploadBody): SxmicOutcome<SxmicUploadState>
@@ -137,11 +140,19 @@ internal class SxmicSyncClient(
             )
         }
 
+    override suspend fun songsCover(requestId: String, coverId: String, jpeg: ByteArray) =
+        if (!isRequestId(requestId) || !isCoverId(coverId)) {
+            malformed()
+        } else {
+            call("PUT", "$REQUESTS/$requestId/covers/$coverId", jpeg, contentType = SxmicHttpClient.JPEG)
+                .decoded(SongsCoverAnswer.serializer())
+        }
+
     override suspend fun songsComplete(requestId: String, entries: Int): SxmicOutcome<SxmicSongsSummary> {
         if (!isRequestId(requestId)) return malformed()
         val body = encode(SongsCompleteBody.serializer(), SongsCompleteBody(entries))
         return json("POST", "$REQUESTS/$requestId/songs/complete", body, SongsCompleteAnswer.serializer()).map {
-            SxmicSongsSummary(it.entries, it.missing)
+            SxmicSongsSummary(it.entries, it.missing, it.covers)
         }
     }
 
@@ -260,6 +271,7 @@ internal class SxmicSyncClient(
         body: ByteArray?,
         maxAnswerBytes: Int = SxmicHttpClient.MAX_BODY_BYTES,
         accept: String = SxmicHttpClient.JSON,
+        contentType: String = SxmicHttpClient.JSON,
     ): SxmicOutcome<SxmicHttpResponse> = guarded { control ->
         http.execute(
             endpoint = pairing.endpoint,
@@ -271,6 +283,7 @@ internal class SxmicSyncClient(
             maxAnswerBytes = maxAnswerBytes,
             accept = accept,
             control = control,
+            contentType = contentType,
         )
     }
 
@@ -297,10 +310,14 @@ internal class SxmicSyncClient(
         const val HTTP_NO_CONTENT = 204
         val EMPTY_JSON = "{}".toByteArray(Charsets.US_ASCII)
         private const val ID_CHARS = 12
+        private const val COVER_ID_CHARS = 64
 
         fun isRequestId(id: String): Boolean = isPrefixedId(id, "r_")
 
         fun isJobId(id: String): Boolean = isPrefixedId(id, "j_")
+
+        /** A cover ID is 64 lowercase hex characters (a SHA-256): nothing else ever reaches a path. */
+        fun isCoverId(id: String): Boolean = id.length == COVER_ID_CHARS && id.all { it in '0'..'9' || it in 'a'..'f' }
 
         /** `r_` or `j_` plus 12 base64url characters (section 7): nothing else ever reaches a path. */
         fun isPrefixedId(id: String, prefix: String): Boolean = id.length == prefix.length + ID_CHARS &&

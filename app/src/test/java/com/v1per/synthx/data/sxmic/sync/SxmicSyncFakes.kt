@@ -6,6 +6,7 @@ import com.v1per.synthx.data.sxmic.ManifestChunkAnswer
 import com.v1per.synthx.data.sxmic.ManifestChunkWire
 import com.v1per.synthx.data.sxmic.SongsChunkAnswer
 import com.v1per.synthx.data.sxmic.SongsChunkWire
+import com.v1per.synthx.data.sxmic.SongsCoverAnswer
 import com.v1per.synthx.data.sxmic.SxmicSongsSummary
 import com.v1per.synthx.data.sxmic.ReconcileCompleteAnswer
 import com.v1per.synthx.data.sxmic.SxmicCallControl
@@ -41,6 +42,9 @@ internal object SxmicSyncFixtures {
     const val DEVICE_ID = "d_6yuQMIee0j9E"
     const val REQUEST_ID = "r_Tz5bK0wq9EfA"
     const val JOB_ID = "j_Hc8wT1yRe5Ua"
+
+    /** How much of a cover ID [FakeSyncApi] records in a call: enough to tell covers apart. */
+    const val COVER_ID_SHOWN = 8
     val FINGERPRINT = ByteArray(32) { it.toByte() }
     val PAIRING = SxmicPairing(
         DEVICE_ID,
@@ -146,6 +150,9 @@ internal class FakeSyncApi : SxmicSyncApi {
         SxmicOutcome.Ok(SongsChunkAnswer())
     }
     var onSongsComplete: (Int) -> SxmicOutcome<SxmicSongsSummary> = { SxmicOutcome.Ok(SxmicSongsSummary(it, 0)) }
+    var onSongsCover: (String, ByteArray) -> SxmicOutcome<SongsCoverAnswer> = { _, _ ->
+        SxmicOutcome.Ok(SongsCoverAnswer())
+    }
     val jobs = ArrayDeque<SxmicOutcome<SxmicJob>>()
     var onUpload: (SxmicUploadSong) -> SxmicOutcome<SxmicUploadState> = { SxmicOutcome.Ok(SxmicUploadState.RECEIVED) }
 
@@ -188,6 +195,9 @@ internal class FakeSyncApi : SxmicSyncApi {
 
     override suspend fun songsComplete(requestId: String, entries: Int) =
         record("songs complete $entries") { onSongsComplete(entries) }
+
+    override suspend fun songsCover(requestId: String, coverId: String, jpeg: ByteArray) =
+        record("songs cover ${coverId.take(SxmicSyncFixtures.COVER_ID_SHOWN)}") { onSongsCover(coverId, jpeg) }
 
     override suspend fun job(jobId: String) = record("job") {
         jobs.removeFirstOrNull() ?: SxmicOutcome.Ok(SxmicSyncFixtures.job(SxmicNextAction.Done))

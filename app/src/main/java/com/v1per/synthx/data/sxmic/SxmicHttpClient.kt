@@ -109,7 +109,8 @@ internal class SxmicHttpClient(
      * Sends one request. With [expectedFingerprint] the handshake must show exactly that certificate, else
      * [SxmicFailure.IdentityChanged] before anything is sent. Without it (only the typed route's first
      * `GET /sync/v1/pair`), any certificate is accepted and its fingerprint returned. An answer longer than
-     * [maxAnswerBytes] is [SxmicFailure.MalformedResponse].
+     * [maxAnswerBytes] is [SxmicFailure.MalformedResponse]. A [body] is sent as [contentType] (JSON, or `image/jpeg`
+     * for a cover), buffered, so `Content-Length` is always sent; it is at most 16 KiB whatever its type.
      */
     fun execute(
         endpoint: SxmicEndpoint,
@@ -121,6 +122,7 @@ internal class SxmicHttpClient(
         maxAnswerBytes: Int = MAX_BODY_BYTES,
         accept: String = JSON,
         control: SxmicCallControl? = null,
+        contentType: String = JSON,
     ): SxmicOutcome<SxmicHttpResponse> {
         if (body != null && body.size > MAX_BODY_BYTES) return SxmicOutcome.Failed(SxmicFailure.MalformedResponse)
         val trustManager = FingerprintTrustManager(expectedFingerprint)
@@ -129,7 +131,7 @@ internal class SxmicHttpClient(
         return try {
             if (body != null) {
                 connection.doOutput = true
-                connection.setRequestProperty("Content-Type", JSON)
+                connection.setRequestProperty("Content-Type", contentType)
                 // No fixed-length streaming: the body is at most 16 KiB, and in streaming mode the JVM's
                 // HttpURLConnection hides a 401 answer's body behind an HttpRetryException.
                 connection.outputStream.use { it.write(body) }
@@ -253,6 +255,7 @@ internal class SxmicHttpClient(
         const val MAX_BODY_BYTES = 16 * 1024
         const val JSON = "application/json"
         const val OCTET_STREAM = "application/octet-stream"
+        const val JPEG = "image/jpeg"
         private const val HTTP_ERROR_FROM = 400
     }
 }

@@ -30,6 +30,7 @@ internal fun serverFailure(answer: SxmicHttpResponse): SxmicFailure.Server {
         httpStatus = answer.status,
         retryable = error?.retryable ?: false,
         missingChunks = error?.missingChunks.orEmpty(),
+        missingCovers = error?.missingCovers.orEmpty(),
     )
 }
 

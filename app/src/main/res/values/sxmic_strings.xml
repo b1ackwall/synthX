@@ -172,12 +172,12 @@
     <!-- The Accept / Decline prompt. -->
     <string name="sxmic_prompt_transfer_title">Send songs to the PC?</string>
     <string name="sxmic_prompt_deliver_title">Get results from the PC?</string>
-    <string name="sxmic_prompt_songs_title">Send song details to the PC?</string>
+    <string name="sxmic_prompt_songs_title">Send song details and covers to the PC?</string>
     <plurals name="sxmic_prompt_songs">
-        <item quantity="one">The title, artists, album and length of your %1$d song are sent to the PC, missing songs included. For songs without tags the title may come from the file name. The PC keeps a copy and replaces it the next time you send.</item>
-        <item quantity="other">The title, artists, album and length of each of your %1$d songs are sent to the PC, missing songs included. For songs without tags the title may come from the file name. The PC keeps a copy and replaces it the next time you send.</item>
+        <item quantity="one">The title, artists, album, length and album cover of your %1$d song are sent to the PC, missing songs included. Covers are sent as small thumbnails. For songs without tags the title may come from the file name. The PC keeps a copy and replaces it the next time you send.</item>
+        <item quantity="other">The title, artists, album, length and album cover of each of your %1$d songs are sent to the PC, missing songs included. Covers are sent as small thumbnails. For songs without tags the title may come from the file name. The PC keeps a copy and replaces it the next time you send.</item>
     </plurals>
-    <string name="sxmic_prompt_songs_uncounted">The title, artists, album and length of each of your songs are sent to the PC, missing songs included. For songs without tags the title may come from the file name. The PC keeps a copy and replaces it the next time you send.</string>
+    <string name="sxmic_prompt_songs_uncounted">The title, artists, album, length and album cover of each of your songs are sent to the PC, missing songs included. Covers are sent as small thumbnails. For songs without tags the title may come from the file name. The PC keeps a copy and replaces it the next time you send.</string>
     <plurals name="sxmic_prompt_transfer_download">
         <item quantity="one">sXmic asks for %1$d song (%2$s). The PC works on it after it arrives, so you can disconnect once it is sent.</item>
         <item quantity="other">sXmic asks for %1$d songs (%2$s). The PC works on them after they arrive, so you can disconnect once they are sent.</item>

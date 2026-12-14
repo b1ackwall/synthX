@@ -43,7 +43,14 @@ class SxmicSongsSenderTest {
     private fun run(source: SxmicSongsSource, chunkEntries: Int = 100): SxmicSongsSendState = runBlocking {
         val request = SxmicSyncFixtures.request(kind = SxmicRequestKind.SONGS, state = SxmicRequestState.ACCEPTED)
             .copy(songsLimits = SxmicSongsLimits.of(chunkEntries, null, null, null, null))
-        SxmicSongsSender(api, source, Dispatchers.Unconfined, SxmicBackoff(random = { 0.5 }, maxAttempts = 5)) {
+        SxmicSongsSender(
+            api,
+            source,
+            Dispatchers.Unconfined,
+            backoff = SxmicBackoff(random = {
+                0.5
+            }, maxAttempts = 5),
+        ) {
             sleeps += it
         }.run(request)
     }
@@ -52,7 +59,11 @@ class SxmicSongsSenderTest {
         api.onSongsComplete = { SxmicOutcome.Ok(SxmicSongsSummary(it, 0)) }
         val done = assertIs<SxmicSongsSendState.Done>(run(library(250)))
         assertEquals(SxmicSongsSummary(250, 0), done.summary)
-        assertEquals(listOf("songs chunk 0", "songs chunk 1", "songs chunk 2", "songs complete 250"), api.calls)
+        // About 150 bytes a song (with "cover_id":null), so 15 KB chunks hold fewer than 100: four chunks.
+        assertEquals(
+            listOf("songs chunk 0", "songs chunk 1", "songs chunk 2", "songs chunk 3", "songs complete 250"),
+            api.calls,
+        )
         assertEquals(1, reads, "the songs are read once")
     }
 
@@ -77,6 +88,7 @@ class SxmicSongsSenderTest {
                 "songs chunk 0",
                 "songs chunk 1",
                 "songs chunk 2",
+                "songs chunk 3",
                 "songs complete 250",
                 "songs chunk 1",
                 "songs complete 250",

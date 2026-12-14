@@ -26,7 +26,7 @@ class SxmicSongsSnapshotTest {
     private fun id(n: Int) = "%064x".format(n)
 
     private fun entry(n: Int, title: String = "Song $n", artists: List<String> = listOf("Artist $n")) =
-        SongsEntryWire(id(n), title, artists, "Album", 180_000, missing = false, missingSince = null)
+        SongsEntryWire(id(n), title, artists, "Album", 180_000, missing = false, missingSince = null, coverId = null)
 
     private fun row(
         n: Int,
