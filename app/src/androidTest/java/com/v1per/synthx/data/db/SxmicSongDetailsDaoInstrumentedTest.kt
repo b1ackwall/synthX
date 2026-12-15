@@ -3,6 +3,8 @@ package com.v1per.synthx.data.db
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.v1per.synthx.data.sxmic.SxmicHistoryLimits
+import com.v1per.synthx.data.sxmic.sync.SxmicMetadataSnapshot
 import com.v1per.synthx.ui.testing.TestTimeouts
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -87,22 +89,10 @@ class SxmicSongDetailsDaoInstrumentedTest {
 
     /**
      * The history's counts: each song's imported plays (rows with a Spotify track URI; synthX's own plays are not
-     * counted), and each delivery with its rows, in delivery ID order and at most the limit.
+     * counted), and each delivery with its rows, the most recent first (its newest row) and at most the limit.
      */
     @Test fun importedPlaysAndDeliveriesAreCountedFromTheHistory() = runBlocking {
         val history = database.listenHistoryDao()
-        fun row(song: String, endedAt: Long, uri: String?, delivery: String?) = ListenHistoryEntity(
-            songId = song,
-            endedAt = endedAt,
-            msPlayed = 1_000,
-            reasonStart = "trackdone",
-            reasonEnd = "trackdone",
-            shuffle = false,
-            skipped = false,
-            spotifyTrackUri = uri,
-            deliveryId = delivery,
-        )
-        val uri = "spotify:track:InventedTrackNumber001"
         history.insert(row("s1", 1, null, null))
         history.insert(row("s1", 2, uri, "h_Bbbbbbbbbbbb"))
         history.insert(row("s1", 3, uri, "h_Aaaaaaaaaaaa"))
@@ -116,9 +106,43 @@ class SxmicSongDetailsDaoInstrumentedTest {
             setOf(SxmicImportedPlaysRow("s1", 2), SxmicImportedPlaysRow("s2", 1), SxmicImportedPlaysRow("s3", 1)),
             details.importedPlays.toSet(),
         )
+        // Newest rows: C (6), B (4), A (3); the oldest is left out at a limit of 2.
         assertEquals(
-            listOf(SxmicDeliveryRowsRow("h_Aaaaaaaaaaaa", 1), SxmicDeliveryRowsRow("h_Bbbbbbbbbbbb", 2)),
+            listOf(SxmicDeliveryRowsRow("h_Cccccccccccc", 1), SxmicDeliveryRowsRow("h_Bbbbbbbbbbbb", 2)),
             details.deliveries,
         )
     }
+
+    /**
+     * With more deliveries than the library information may list (PROTOCOL.md 7.5), the 400 most recent are sent:
+     * written in an order unlike their IDs' order, the first one written is the one left out.
+     */
+    @Test fun moreThan400DeliveriesSendTheMostRecent400() = runBlocking {
+        val history = database.listenHistoryDao()
+        val ids = List(401) { n -> if (n == 0) "h_Zoldest00000" else "h_A" + n.toString().padStart(11, '0') }
+        ids.forEachIndexed { n, id -> history.insert(row("s1", 10_000L + n, uri, id)) }
+        history.insert(row("s1", 1, null, null))
+
+        val sent = SxmicMetadataSnapshot.deliveries(
+            database.songDao().getSxmicSongDetails(maxDeliveries = SxmicHistoryLimits.MAX_DELIVERIES),
+        )
+
+        assertEquals(SxmicHistoryLimits.MAX_DELIVERIES, sent.size)
+        assertEquals(ids.drop(1).reversed(), sent.map { it.id })
+        assertEquals(false, sent.any { it.id == "h_Zoldest00000" })
+    }
+
+    private val uri = "spotify:track:InventedTrackNumber001"
+
+    private fun row(song: String, endedAt: Long, uri: String?, delivery: String?) = ListenHistoryEntity(
+        songId = song,
+        endedAt = endedAt,
+        msPlayed = 1_000,
+        reasonStart = "trackdone",
+        reasonEnd = "trackdone",
+        shuffle = false,
+        skipped = false,
+        spotifyTrackUri = uri,
+        deliveryId = delivery,
+    )
 }

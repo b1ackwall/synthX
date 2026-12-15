@@ -52,7 +52,8 @@ internal object SxmicMetadataSnapshot {
 
     /**
      * The deliveries of plays this phone holds, for the library information's completion (PROTOCOL.md 7.5): each
-     * once, with its rows, at most `SxmicHistoryLimits.MAX_DELIVERIES` (the read's limit).
+     * once, with its rows, at most `SxmicHistoryLimits.MAX_DELIVERIES`: the most recent, as the read orders and
+     * limits them.
      */
     fun deliveries(details: SxmicSongDetails): List<DeliveryCountWire> = details.deliveries
         .filter { SxmicHistoryLimits.isDeliveryId(it.deliveryId) && it.rows > 0 }

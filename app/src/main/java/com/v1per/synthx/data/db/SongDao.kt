@@ -169,10 +169,14 @@ interface SongDao {
     )
     suspend fun getSxmicImportedPlays(): List<SxmicImportedPlaysRow>
 
-    /** Each sXmic delivery the listening history holds with its rows, by delivery ID, at most [limit]. */
+    /**
+     * Each sXmic delivery the listening history holds with its rows, at most [limit]: the most recent, newest first.
+     * The history keeps no delivery times; a delivery's rows get their ids when it is written, so its newest row's id
+     * orders it.
+     */
     @Query(
         "SELECT delivery_id, COUNT(*) AS row_count FROM listen_history WHERE delivery_id IS NOT NULL " +
-            "GROUP BY delivery_id ORDER BY delivery_id LIMIT :limit",
+            "GROUP BY delivery_id ORDER BY MAX(id) DESC LIMIT :limit",
     )
     suspend fun getSxmicDeliveries(limit: Int): List<SxmicDeliveryRowsRow>
 
