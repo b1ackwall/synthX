@@ -29,10 +29,11 @@ import com.v1per.synthx.ui.theme.TextPrimary
 import com.v1per.synthx.ui.theme.TextTertiary
 
 /**
- * The one Accept / Decline prompt of a transfer, deliver or metadata request (PROTOCOL.md 7.3 and 10.11): the mode,
- * the song count and the size, the number of results, or what the library information holds and how many songs it
- * covers, with an "Always allow for this PC" checkbox. Accept is Primary, Decline Secondary. Dismissing it only hides
- * it: the page keeps an Answer request button.
+ * The one Accept / Decline prompt of a transfer, deliver, metadata, history or history_undo request (PROTOCOL.md
+ * 7.3, 7.16, 7.17 and 10.11): the mode, the song count and the size, the number of results, what the library
+ * information holds and how many songs it covers with an "Always allow for this PC" checkbox, or the plays a delivery
+ * adds or an undo removes (asked every time, no checkbox). Accept is Primary, Decline Secondary. Dismissing it only
+ * hides it: the page keeps an Answer request button.
  */
 @Composable
 internal fun SxmicTransferDialog(
@@ -48,6 +49,7 @@ internal fun SxmicTransferDialog(
     if (prompt == null || !visible) return
     val deliver = prompt.kind == SxmicRequestKind.DELIVER
     val metadata = prompt.kind == SxmicRequestKind.METADATA
+    val history = historyPromptTitle(prompt.kind)
     SynthXAlertDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -55,6 +57,7 @@ internal fun SxmicTransferDialog(
                 stringResource(
                     when {
                         metadata -> R.string.sxmic_prompt_metadata_title
+                        history != null -> history
                         deliver -> R.string.sxmic_prompt_deliver_title
                         else -> R.string.sxmic_prompt_transfer_title
                     },
@@ -64,6 +67,8 @@ internal fun SxmicTransferDialog(
         text = {
             if (metadata) {
                 MetadataPromptText(prompt.ownSongs, alwaysAllow, enabled = !busy, onAlwaysAllowChange)
+            } else if (history != null) {
+                HistoryPromptText(prompt)
             } else {
                 PromptText(prompt, deliver)
             }

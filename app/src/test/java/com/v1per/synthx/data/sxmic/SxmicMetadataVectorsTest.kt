@@ -1,6 +1,7 @@
 package com.v1per.synthx.data.sxmic
 
 import com.v1per.synthx.data.db.SxmicSongArtistRow
+import com.v1per.synthx.data.db.SxmicImportedPlaysRow
 import com.v1per.synthx.data.db.SxmicSongDetailRow
 import com.v1per.synthx.data.db.SxmicSongDetails
 import com.v1per.synthx.data.sxmic.sync.FakeMetadataSource
@@ -232,7 +233,7 @@ class SxmicMetadataVectorsTest {
         val ping = decode(example("ping_with_request").obj("response").getValue("body"), PingResponse.serializer())
         val request = ping.requests.single().toDomain()
         assertEquals(SxmicRequestKind.METADATA, request.kind)
-        assertEquals(SxmicMetadataLimits(3, 100_000, 16_384, 1100, 512, 262_144), request.metadataLimits)
+        assertEquals(SxmicMetadataLimits(3, 100_000, 16_384, 1168, 512, 262_144), request.metadataLimits)
         val accepted = decode(example("metadata_accept").obj("response").getValue("body"), RequestWire.serializer())
         assertEquals(SxmicRequestState.ACCEPTED, accepted.toDomain().state)
         assertNull(accepted.toDomain().job)
@@ -280,7 +281,11 @@ class SxmicMetadataVectorsTest {
         val artists = entries.flatMap { entry ->
             entry.artists.mapIndexed { position, name -> SxmicSongArtistRow(entry.id, position, name) }.reversed()
         }
-        return SxmicSongDetails(rows, artists)
+        // The listening history's counts: a song without imported plays has no row, and is sent as 0.
+        val plays = entries.mapNotNull { entry ->
+            entry.spotifyPlays?.takeIf { it > 0 }?.let { SxmicImportedPlaysRow(entry.id, it) }
+        }
+        return SxmicSongDetails(rows, artists, plays)
     }
 
     private fun heldVersions(): Map<String, String> =

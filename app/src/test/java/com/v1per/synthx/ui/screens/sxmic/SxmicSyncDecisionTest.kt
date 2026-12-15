@@ -133,4 +133,26 @@ class SxmicSyncDecisionTest {
         assertIs<SxmicSyncStep.AcceptAtOnce>(SxmicSyncDecision.afterPickup(picked, alwaysAllowed = true))
         assertIs<SxmicSyncStep.Prompt>(SxmicSyncDecision.afterPickup(picked, alwaysAllowed = false))
     }
+
+    /**
+     * A `history` or `history_undo` request is asked about every time (PROTOCOL.md 7.16, 7.17): pickup, then the
+     * prompt even with "Always allow for this PC", and nothing from a heartbeat once accepted (the accept starts it).
+     */
+    @Test fun aHistoryRequestIsAlwaysPromptedAndNeverRunFromAHeartbeat() {
+        for (kind in listOf(SxmicRequestKind.HISTORY, SxmicRequestKind.HISTORY_UNDO)) {
+            for (allowed in listOf(false, true)) {
+                assertIs<SxmicSyncStep.PickUp>(decide(SxmicRequestState.PENDING, kind = kind, alwaysAllowed = allowed))
+                assertIs<SxmicSyncStep.Prompt>(
+                    decide(SxmicRequestState.PICKED_UP, kind = kind, alwaysAllowed = allowed),
+                )
+                assertEquals(
+                    SxmicSyncStep.Idle,
+                    decide(SxmicRequestState.ACCEPTED, kind = kind, alwaysAllowed = allowed),
+                )
+                assertEquals(SxmicSyncStep.Idle, decide(SxmicRequestState.IN_PROGRESS, kind = kind))
+            }
+            val picked = SxmicSyncFixtures.request(kind, SxmicRequestState.PICKED_UP)
+            assertIs<SxmicSyncStep.Prompt>(SxmicSyncDecision.afterPickup(picked, alwaysAllowed = true))
+        }
+    }
 }

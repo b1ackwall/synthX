@@ -3,6 +3,7 @@ package com.v1per.synthx.data.sxmic.sync
 import com.v1per.synthx.data.db.SxmicSongDetails
 import com.v1per.synthx.data.sxmic.AckAnswer
 import com.v1per.synthx.data.sxmic.CoverAnswer
+import com.v1per.synthx.data.sxmic.DeliveryCountWire
 import com.v1per.synthx.data.sxmic.MetadataChunkAnswer
 import com.v1per.synthx.data.sxmic.MetadataChunkWire
 import com.v1per.synthx.data.sxmic.SxmicMetadataLimits
@@ -10,6 +11,8 @@ import com.v1per.synthx.data.sxmic.SxmicMetadataSummary
 import com.v1per.synthx.data.sxmic.ReconcileCompleteAnswer
 import com.v1per.synthx.data.sxmic.SxmicCallControl
 import com.v1per.synthx.data.sxmic.SxmicEndpoint
+import com.v1per.synthx.data.sxmic.SxmicFailure
+import com.v1per.synthx.data.sxmic.SxmicHistoryReceipt
 import com.v1per.synthx.data.sxmic.SxmicJob
 import com.v1per.synthx.data.sxmic.SxmicNextAction
 import com.v1per.synthx.data.sxmic.SxmicOutcome
@@ -144,6 +147,14 @@ internal class FakeSyncApi : SxmicSyncApi {
         SxmicOutcome.Ok(SxmicMetadataSummary(it, 0, 0, 0))
     }
     var onCover: (String, ByteArray) -> SxmicOutcome<CoverAnswer> = { _, _ -> SxmicOutcome.Ok(CoverAnswer()) }
+
+    /** The deliveries each completion listed. */
+    val completedDeliveries = mutableListOf<List<DeliveryCountWire>>()
+    var onHistoryChunk: (Int) -> SxmicOutcome<ByteArray> = { SxmicOutcome.Failed(SxmicFailure.MalformedResponse) }
+    var onHistoryReceipt: (Int, Int) -> SxmicOutcome<SxmicHistoryReceipt> = { added, present ->
+        SxmicOutcome.Ok(SxmicHistoryReceipt(added, present))
+    }
+    var onUndoReceipt: (Int) -> SxmicOutcome<Int> = { SxmicOutcome.Ok(it) }
     val jobs = ArrayDeque<SxmicOutcome<SxmicJob>>()
     var onUpload: (SxmicUploadSong) -> SxmicOutcome<SxmicUploadState> = { SxmicOutcome.Ok(SxmicUploadState.RECEIVED) }
 
@@ -179,8 +190,20 @@ internal class FakeSyncApi : SxmicSyncApi {
     override suspend fun metadataChunk(requestId: String, index: Int, chunk: MetadataChunkWire) =
         record("metadata chunk $index") { onMetadataChunk(index, chunk) }
 
-    override suspend fun metadataComplete(requestId: String, entries: Int) =
-        record("metadata complete $entries") { onMetadataComplete(entries) }
+    override suspend fun metadataComplete(requestId: String, entries: Int, deliveries: List<DeliveryCountWire>) =
+        record("metadata complete $entries") {
+            completedDeliveries += deliveries
+            onMetadataComplete(entries)
+        }
+
+    override suspend fun historyChunk(requestId: String, index: Int, maxBytes: Int) =
+        record("history chunk $index") { onHistoryChunk(index) }
+
+    override suspend fun historyReceipt(requestId: String, deliveryId: String, added: Int, present: Int) =
+        record("history receipt $added $present") { onHistoryReceipt(added, present) }
+
+    override suspend fun historyUndoReceipt(requestId: String, deliveryId: String, deleted: Int) =
+        record("history undo receipt $deleted") { onUndoReceipt(deleted) }
 
     override suspend fun cover(requestId: String, coverId: String, jpeg: ByteArray) =
         record("cover ${coverId.take(SxmicSyncFixtures.COVER_ID_SHOWN)}") { onCover(coverId, jpeg) }

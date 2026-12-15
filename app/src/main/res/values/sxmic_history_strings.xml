@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Plays delivered from sXmic's History page (PROTOCOL.md 7.16 and 7.17). Counts only. -->
+    <string name="sxmic_kind_history">Plays from the PC</string>
+    <string name="sxmic_kind_history_undo">Removing plays from the PC</string>
+    <string name="sxmic_prompt_history_title">Add plays to your listening history?</string>
+    <string name="sxmic_prompt_history_undo_title">Remove imported plays?</string>
+    <plurals name="sxmic_prompt_history">
+        <item quantity="one">Add %1$d Spotify play to %2$s?</item>
+        <item quantity="other">Add %1$d Spotify plays to %2$s?</item>
+    </plurals>
+    <plurals name="sxmic_prompt_history_songs">
+        <item quantity="one">%1$d song</item>
+        <item quantity="other">%1$d songs</item>
+    </plurals>
+    <plurals name="sxmic_prompt_history_undo">
+        <item quantity="one">Remove %1$d imported play?</item>
+        <item quantity="other">Remove %1$d imported plays?</item>
+    </plurals>
+    <plurals name="sxmic_prompt_history_undo_dated">
+        <item quantity="one">Remove %1$d imported play (delivery of %2$s)?</item>
+        <item quantity="other">Remove %1$d imported plays (delivery of %2$s)?</item>
+    </plurals>
+    <string name="sxmic_history_failed">Adding or removing the plays failed. Nothing was changed. Try again on the PC.</string>
+    <string name="sxmic_failed_history_timeout">The plays stopped arriving on this phone.</string>
+    <string name="sxmic_failed_history_invalid">The plays did not pass this phone’s checks. Nothing was added.</string>
+    <string name="sxmic_failed_history_write_failed">This phone couldn’t save the plays. Nothing was changed.</string>
+</resources>

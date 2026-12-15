@@ -163,10 +163,34 @@ interface SongDao {
     )
     suspend fun getSxmicSongArtistRows(): List<SxmicSongArtistRow>
 
-    /** The sXmic library information's read (PROTOCOL.md 7.5): songs and artists in one transaction. */
+    /** Per song, its imported plays (listen_history rows with a Spotify track); songs without any are left out. */
+    @Query(
+        "SELECT song_id, COUNT(*) AS plays FROM listen_history WHERE spotify_track_uri IS NOT NULL GROUP BY song_id",
+    )
+    suspend fun getSxmicImportedPlays(): List<SxmicImportedPlaysRow>
+
+    /** Each sXmic delivery the listening history holds with its rows, by delivery ID, at most [limit]. */
+    @Query(
+        "SELECT delivery_id, COUNT(*) AS row_count FROM listen_history WHERE delivery_id IS NOT NULL " +
+            "GROUP BY delivery_id ORDER BY delivery_id LIMIT :limit",
+    )
+    suspend fun getSxmicDeliveries(limit: Int): List<SxmicDeliveryRowsRow>
+
+    /**
+     * The sXmic library information's read (PROTOCOL.md 7.5): songs, artists, imported plays per song and at most
+     * [maxDeliveries] deliveries, in one transaction.
+     */
     @Transaction
-    suspend fun getSxmicSongDetails(): SxmicSongDetails =
-        SxmicSongDetails(getSxmicSongDetailRows(), getSxmicSongArtistRows())
+    suspend fun getSxmicSongDetails(maxDeliveries: Int): SxmicSongDetails = SxmicSongDetails(
+        getSxmicSongDetailRows(),
+        getSxmicSongArtistRows(),
+        getSxmicImportedPlays(),
+        getSxmicDeliveries(maxDeliveries),
+    )
+
+    /** Every song ID, missing songs included: the songs an sXmic delivery of plays may name (PROTOCOL.md 7.16). */
+    @Query("SELECT id FROM songs")
+    suspend fun getSxmicSongIds(): List<String>
 
     // Deliberately unfiltered by is_missing, like getSongsWithDetailsForPlaylist — the
     // playlist export needs a missing song's last-known title/artist/filePath too, not just

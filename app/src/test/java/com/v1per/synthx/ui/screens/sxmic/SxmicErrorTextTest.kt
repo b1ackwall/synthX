@@ -47,6 +47,7 @@ class SxmicErrorTextTest {
             SxmicErrorCode.NOT_ACCEPTED to R.string.sxmic_error_incompatible,
             SxmicErrorCode.NOT_A_JOB to R.string.sxmic_error_incompatible,
             SxmicErrorCode.NOT_A_METADATA_REQUEST to R.string.sxmic_error_incompatible,
+            SxmicErrorCode.NOT_A_HISTORY_REQUEST to R.string.sxmic_error_incompatible,
             SxmicErrorCode.CHUNK_CONFLICT to R.string.sxmic_error_incompatible,
             SxmicErrorCode.METADATA_INCOMPLETE to R.string.sxmic_error_incompatible,
             SxmicErrorCode.COVERS_INCOMPLETE to R.string.sxmic_error_incompatible,
@@ -64,6 +65,7 @@ class SxmicErrorTextTest {
             SxmicErrorCode.UNSUPPORTED_MEDIA_TYPE to R.string.sxmic_error_incompatible,
             SxmicErrorCode.DUPLICATE_ID to R.string.sxmic_error_incompatible,
             SxmicErrorCode.ACK_MISMATCH to R.string.sxmic_error_incompatible,
+            SxmicErrorCode.RECEIPT_MISMATCH to R.string.sxmic_error_incompatible,
             SxmicErrorCode.UNKNOWN to R.string.sxmic_error_unknown,
         )
         assertEquals(SxmicErrorCode.entries.toSet(), expected.keys)

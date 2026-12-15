@@ -15,6 +15,8 @@ internal object SxmicSyncText {
     fun kind(kind: SxmicRequestKind): Int = when (kind) {
         SxmicRequestKind.METADATA -> R.string.sxmic_kind_metadata
         SxmicRequestKind.DELIVER -> R.string.sxmic_kind_deliver
+        SxmicRequestKind.HISTORY -> R.string.sxmic_kind_history
+        SxmicRequestKind.HISTORY_UNDO -> R.string.sxmic_kind_history_undo
         SxmicRequestKind.TRANSFER, SxmicRequestKind.UNKNOWN -> R.string.sxmic_kind_transfer
     }
 
@@ -74,6 +76,9 @@ internal object SxmicSyncText {
     fun failure(reason: String?): Int = when (reason) {
         "metadata_timeout" -> R.string.sxmic_failed_metadata_timeout
         "metadata_invalid" -> R.string.sxmic_failed_metadata_invalid
+        "history_timeout" -> R.string.sxmic_failed_history_timeout
+        "history_invalid" -> R.string.sxmic_failed_history_invalid
+        "history_write_failed" -> R.string.sxmic_failed_history_write_failed
         "storage_full" -> R.string.sxmic_failed_storage_full
         "reconcile_gap" -> R.string.sxmic_failed_reconcile_gap
         "phone_offline" -> R.string.sxmic_failed_phone_offline

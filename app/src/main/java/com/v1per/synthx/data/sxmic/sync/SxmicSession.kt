@@ -105,10 +105,16 @@ class SxmicSession internal constructor(
     /** The latest library information send of this process, running or finished. Counts only. */
     val metadataSend: StateFlow<SxmicMetadataSendState?> = _metadataSend.asStateFlow()
 
+    private val _historyRun = MutableStateFlow<SxmicHistoryRunState?>(null)
+
+    /** The latest delivery of plays or undo of this process, running or finished. Counts only. */
+    val historyRun: StateFlow<SxmicHistoryRunState?> = _historyRun.asStateFlow()
+
     private val lock = Any()
     private val holders = IntArray(Holder.entries.size)
     private var loop: Job? = null
     private var metadataJob: Job? = null
+    private var historyJob: Job? = null
     private val wake = Channel<Unit>(Channel.CONFLATED)
     private val loadMutex = Mutex()
     private val pauseMutex = Mutex()
@@ -213,6 +219,17 @@ class SxmicSession internal constructor(
         if (metadataJob?.isActive == true || _metadataSend.value?.requestId == requestId) return false
         _metadataSend.value = SxmicMetadataSendState.Sending(requestId)
         metadataJob = scope.launch { _metadataSend.value = send() }
+        true
+    }
+
+    /**
+     * Runs the accepted `history` or `history_undo` request [requestId] in the process scope, like
+     * [startMetadataSend]: at most once per request and process, one at a time.
+     */
+    fun startHistoryRun(requestId: String, run: suspend () -> SxmicHistoryRunState): Boolean = synchronized(lock) {
+        if (historyJob?.isActive == true || _historyRun.value?.requestId == requestId) return false
+        _historyRun.value = SxmicHistoryRunState.Running(requestId)
+        historyJob = scope.launch { _historyRun.value = run() }
         true
     }
 
@@ -373,7 +390,12 @@ class SxmicSession internal constructor(
             instance ?: create(context.applicationContext).also { instance = it }
         }
 
-        private fun create(app: Context): SxmicSession = SxmicSession(
+        private fun create(app: Context): SxmicSession = createSession(app).also { session ->
+            // A delivery's staged chunks that a dead process left behind (PROTOCOL.md 7.16, step 4).
+            session.launchDetached { withContext(Dispatchers.IO) { SxmicHistoryStaging.of(app).clear() } }
+        }
+
+        private fun createSession(app: Context): SxmicSession = SxmicSession(
             pairingStore = FileSxmicPairingStore(app.noBackupFilesDir, KeystoreSecretWrapper()),
             jobStore = SxmicJobStore(app.noBackupFilesDir),
             service = SxmicPairingService(),

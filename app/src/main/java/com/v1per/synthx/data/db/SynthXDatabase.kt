@@ -23,7 +23,7 @@ import com.v1per.synthx.data.backup.RestoreStartup
         PendingCleanupEntity::class,
         ListenHistoryEntity::class,
     ],
-    version = 19,
+    version = 20,
     exportSchema = true,
 )
 abstract class SynthXDatabase : RoomDatabase() {
@@ -39,7 +39,7 @@ abstract class SynthXDatabase : RoomDatabase() {
 
     companion object {
         /** Must track the `version` in the @Database annotation above. */
-        const val VERSION = 19
+        const val VERSION = 20
 
         const val DB_NAME = "synthx.db"
 
@@ -75,7 +75,7 @@ abstract class SynthXDatabase : RoomDatabase() {
             MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6,
             MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11,
             MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15,
-            MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19,
+            MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20,
         )
 
         fun getInstance(context: Context): SynthXDatabase {

@@ -117,7 +117,7 @@ class BackupPrimitivesTest {
         // Update this to the new version's exported app/schemas/.../<N>.json identityHash on
         // every SynthXDatabase.VERSION bump (see CLAUDE.md's migration checklist), so this
         // literal never goes stale silently.
-        assertEquals("4d8dfe15691bcb732970f05ef9e7775c", current.roomIdentityHash)
+        assertEquals("0c3b1b42535ecb50a862d37c748f11ae", current.roomIdentityHash)
         assertTrue("songs" in current.expectedTables)
         assertTrue("queue_items" in current.expectedTables)
         assertTrue("queue_baseline_items" in current.expectedTables)

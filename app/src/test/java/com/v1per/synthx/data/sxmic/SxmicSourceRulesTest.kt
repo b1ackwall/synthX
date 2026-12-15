@@ -42,7 +42,11 @@ class SxmicSourceRulesTest {
             "sync/SxmicMetadataSnapshot.kt",
             "sync/SxmicMetadataSender.kt",
             "sync/SxmicStoredCovers.kt",
+            "sync/SxmicHistoryReceiver.kt",
+            "sync/SxmicHistoryStore.kt",
             "SxmicMetadataWire.kt",
+            "SxmicHistoryWire.kt",
+            "SxmicHistoryRows.kt",
         )) {
             assertTrue(
                 sxmicCode.keys.any {
@@ -66,6 +70,8 @@ class SxmicSourceRulesTest {
             "SxmicTransferDialog.kt",
             "SxmicSyncController.kt",
             "SxmicMetadataSender.kt",
+            "SxmicHistoryReceiver.kt",
+            "SxmicHistoryPrompt.kt",
             "SxmicSession.kt",
             "SxmicViewModel.kt",
         )
@@ -169,6 +175,25 @@ class SxmicSourceRulesTest {
             Regex("""no_backup/sxmic_job\.json""").findAll(extraction).count(),
             "cloud backup and device transfer",
         )
+    }
+
+    /**
+     * Delivered plays (PROTOCOL.md 7.16, 7.17) reach synthX's listening history through one file only, admitted by
+     * RepositoryDbOperation and in one transaction per delivery or undo, and their staged chunks live under
+     * noBackupFilesDir, so they never reach a backup or a device transfer.
+     */
+    @Test fun deliveredPlaysAreWrittenByTheHistoryStoreOnly() {
+        val code = sxmicCode.mapValues { it.value.replace(COMMENT, "") }
+        val writers = code.filterValues { "listenHistoryDao()" in it }.keys.map { it.replace(File.separatorChar, '/') }
+        assertEquals(listOf("com/v1per/synthx/data/sxmic/sync/SxmicHistoryStore.kt"), writers)
+        val store = code.entries.single { it.key.endsWith("SxmicHistoryStore.kt") }.value
+        assertEquals(
+            2,
+            Regex(
+                """RepositoryDbOperation\.run \{\s*val db = database\(\)\s*db\.withTransaction""",
+            ).findAll(store).count(),
+        )
+        assertTrue("File(context.noBackupFilesDir, DIR)" in store, "staging under noBackupFilesDir")
     }
 
     @Test fun theSxmicPackagesNeverLogOrPrint() {

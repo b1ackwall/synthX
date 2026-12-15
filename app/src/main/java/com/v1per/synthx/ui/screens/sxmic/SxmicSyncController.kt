@@ -12,6 +12,8 @@ import com.v1per.synthx.data.sxmic.SxmicMetadataLimits
 import com.v1per.synthx.data.sxmic.SxmicSyncApi
 import com.v1per.synthx.data.sxmic.sync.SxmicJobState
 import com.v1per.synthx.data.sxmic.sync.SxmicLink
+import com.v1per.synthx.data.sxmic.sync.SxmicHistoryRunState
+import com.v1per.synthx.data.sxmic.sync.SxmicHistoryRunner
 import com.v1per.synthx.data.sxmic.sync.SxmicMetadataRunner
 import com.v1per.synthx.data.sxmic.sync.SxmicMetadataSendState
 import com.v1per.synthx.data.sxmic.sync.SxmicSession
@@ -35,8 +37,9 @@ import kotlinx.coroutines.sync.withLock
  * reporting a reboot, offering resume, reading a final state), and it carries out the user's answers. Steps run
  * one at a time.
  *
- * A `metadata` request's accept starts its send in the session ([SxmicSession.startMetadataSend]); the page shows
- * no progress for it (the PC shows it), only a failure.
+ * A `metadata` request's accept starts its send in the session ([SxmicSession.startMetadataSend]), and a `history`
+ * or `history_undo` request's its run ([SxmicSession.startHistoryRun]); the page shows no progress for either (the
+ * PC shows it), only a failure.
  */
 internal class SxmicSyncController(
     private val session: SxmicSession,
@@ -44,6 +47,8 @@ internal class SxmicSyncController(
     private val startService: () -> Boolean,
     private val stopService: () -> Unit,
     private val metadataRunner: (SxmicSyncApi) -> SxmicMetadataRunner,
+    /** Runs an accepted `history` or `history_undo` request. */
+    private val historyRunner: (SxmicSyncApi) -> SxmicHistoryRunner,
     /** The number of songs a `metadata` request would send now; null when the database cannot be read. */
     private val songCount: suspend (SxmicMetadataLimits) -> Int?,
 ) {
@@ -56,6 +61,7 @@ internal class SxmicSyncController(
     private var runningKind = SxmicRequestKind.TRANSFER
     private var songCountFor: Pair<String, Int?>? = null
     private var metadataFailureShownFor: String? = null
+    private var historyFailureShownFor: String? = null
 
     /** Runs while the page is visible: reacts to heartbeat answers, the service's progress and metadata sends. */
     suspend fun runWhileVisible(): Unit = coroutineScope {
@@ -65,6 +71,7 @@ internal class SxmicSyncController(
             }
         }
         launch { session.metadataSend.collect(::onMetadataSend) }
+        launch { session.historyRun.collect(::onHistoryRun) }
         // A service that stops changes what the page offers: ask the PC again instead of waiting a whole interval.
         launch { session.serviceRunning.drop(1).filter { !it }.collect { session.pingSoon() } }
         session.state
@@ -223,6 +230,13 @@ internal class SxmicSyncController(
         _state.update { it.copy(error = R.string.sxmic_metadata_failed) }
     }
 
+    /** Like a metadata send, a delivery of plays shows on this page only when it fails; the PC shows its receipt. */
+    private fun onHistoryRun(run: SxmicHistoryRunState?) {
+        if (run !is SxmicHistoryRunState.Failed || historyFailureShownFor == run.requestId) return
+        historyFailureShownFor = run.requestId
+        _state.update { it.copy(error = R.string.sxmic_history_failed) }
+    }
+
     private fun offerResume(offer: SxmicResumeOffer) {
         val first = resumeShownFor != offer.requestId
         resumeShownFor = offer.requestId
@@ -274,6 +288,9 @@ internal class SxmicSyncController(
                 if (request.kind == SxmicRequestKind.METADATA) {
                     // The accepted request carries the limits; the send outlives the page.
                     session.startMetadataSend(request.id) { metadataRunner(api).run(request) }
+                } else if (request.kind.isHistory) {
+                    // The accepted request carries the delivery's parameters; the run outlives the page.
+                    session.startHistoryRun(request.id) { historyRunner(api).run(request) }
                 } else if (jobId != null && remember(request, jobId, serviceRunning = false) != null) {
                     _state.update { it.copy(job = request.toJobView()) }
                     start(request.kind)

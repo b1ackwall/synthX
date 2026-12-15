@@ -17,7 +17,10 @@ import com.v1per.synthx.data.sxmic.SxmicPermissionCheck
 import com.v1per.synthx.data.sxmic.SxmicProtocol
 import com.v1per.synthx.data.sxmic.SxmicService
 import com.v1per.synthx.data.db.SynthXDatabase
+import com.v1per.synthx.data.sxmic.sync.AndroidSxmicHistoryStore
 import com.v1per.synthx.data.sxmic.sync.AndroidSxmicMetadataSource
+import com.v1per.synthx.data.sxmic.sync.SxmicHistoryReceiver
+import com.v1per.synthx.data.sxmic.sync.SxmicHistoryStaging
 import com.v1per.synthx.data.sxmic.sync.SxmicMetadataSender
 import com.v1per.synthx.data.sxmic.sync.SxmicStoredCovers
 import com.v1per.synthx.data.sxmic.sync.countOrNull
@@ -400,6 +403,14 @@ class SxmicViewModel internal constructor(
                     source = metadataSource(app),
                     vectors = RoomSxmicVectorStore(SxmicVectorDatabase.getInstance(app).vectorDao()),
                     covers = SxmicStoredCovers(File(app.filesDir, SxmicStoredCovers.ART_DIR)),
+                    io = Dispatchers.IO,
+                )
+            },
+            historyRunner = { api ->
+                SxmicHistoryReceiver(
+                    api = api,
+                    store = AndroidSxmicHistoryStore { SynthXDatabase.getInstance(app) },
+                    staging = SxmicHistoryStaging.of(app),
                     io = Dispatchers.IO,
                 )
             },

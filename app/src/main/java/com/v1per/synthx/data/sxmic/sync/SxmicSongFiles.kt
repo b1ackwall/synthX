@@ -9,6 +9,7 @@ import com.v1per.synthx.data.FileOperationCoordinator
 import com.v1per.synthx.data.backup.DatabaseStartupGate
 import com.v1per.synthx.data.db.SxmicSongDetails
 import com.v1per.synthx.data.db.SynthXDatabase
+import com.v1per.synthx.data.sxmic.SxmicHistoryLimits
 import com.v1per.synthx.data.repository.RepositoryDbOperation
 import com.v1per.synthx.data.repository.SongRepository
 import java.io.FileNotFoundException
@@ -105,7 +106,9 @@ internal class AndroidSxmicMetadataSource(
 ) : SxmicMetadataSource {
     override suspend fun read(): SxmicSongDetails {
         DatabaseStartupGate.awaitReady()
-        return RepositoryDbOperation.run { database().songDao().getSxmicSongDetails() }
+        return RepositoryDbOperation.run {
+            database().songDao().getSxmicSongDetails(SxmicHistoryLimits.MAX_DELIVERIES)
+        }
     }
 
     override fun info(fileUri: String): SxmicFileInfo? = provider.info(fileUri)

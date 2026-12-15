@@ -3,9 +3,11 @@ package com.v1per.synthx.data.sxmic.sync
 import com.v1per.synthx.data.db.SxmicSongArtistRow
 import com.v1per.synthx.data.db.SxmicSongDetailRow
 import com.v1per.synthx.data.db.SxmicSongDetails
+import com.v1per.synthx.data.sxmic.DeliveryCountWire
 import com.v1per.synthx.data.sxmic.MetadataChunkWire
 import com.v1per.synthx.data.sxmic.MetadataEntryWire
 import com.v1per.synthx.data.sxmic.SxmicJson
+import com.v1per.synthx.data.sxmic.SxmicHistoryLimits
 import com.v1per.synthx.data.sxmic.SxmicMetadataLimits
 import com.v1per.synthx.data.sxmic.SxmicSongId
 import com.v1per.synthx.data.sxmic.encode
@@ -48,6 +50,16 @@ internal object SxmicMetadataSnapshot {
     private const val TWO_BYTES_BELOW = 0x800
     private const val THREE_BYTES_BELOW = 0x10000
 
+    /**
+     * The deliveries of plays this phone holds, for the library information's completion (PROTOCOL.md 7.5): each
+     * once, with its rows, at most `SxmicHistoryLimits.MAX_DELIVERIES` (the read's limit).
+     */
+    fun deliveries(details: SxmicSongDetails): List<DeliveryCountWire> = details.deliveries
+        .filter { SxmicHistoryLimits.isDeliveryId(it.deliveryId) && it.rows > 0 }
+        .distinctBy { it.deliveryId }
+        .take(SxmicHistoryLimits.MAX_DELIVERIES)
+        .map { DeliveryCountWire(it.deliveryId, it.rows) }
+
     /** How many songs [songs] would send: the same filter, so the prompt's count is the count sent. */
     fun count(details: SxmicSongDetails, limits: SxmicMetadataLimits): Int =
         offered(details.songs).count().coerceAtMost(limits.maxEntries)
@@ -55,8 +67,9 @@ internal object SxmicMetadataSnapshot {
     /**
      * One song per row with a valid song ID, in the order the database read gives them (the protocol names none), at
      * most `max_entries`. Strings are cut to `max_string_bytes`; a song's artists are in their stored position order.
-     * [versions] gives the vector version the phone holds per song ID. `size`, `ext` and `cover_id` are left null:
-     * the sender looks them up chunk by chunk.
+     * [versions] gives the vector version the phone holds per song ID, and each song carries its imported plays
+     * (`spotify_plays`, counted here, so never reserved). `size`, `ext` and `cover_id` are left null: the sender
+     * looks them up chunk by chunk.
      */
     fun songs(
         details: SxmicSongDetails,
@@ -64,9 +77,10 @@ internal object SxmicMetadataSnapshot {
         limits: SxmicMetadataLimits,
     ): List<SxmicMetadataSong> {
         val artists = details.artists.groupBy { it.songId }
+        val plays = details.importedPlays.associate { it.songId to it.plays }
         return offered(details.songs)
             .take(limits.maxEntries)
-            .map { song(it, artists[it.id].orEmpty(), versions[it.id], limits.maxStringBytes) }
+            .map { song(it, artists[it.id].orEmpty(), versions[it.id], plays[it.id] ?: 0, limits.maxStringBytes) }
             .toList()
     }
 
@@ -197,6 +211,7 @@ internal object SxmicMetadataSnapshot {
         row: SxmicSongDetailRow,
         artists: List<SxmicSongArtistRow>,
         version: String?,
+        spotifyPlays: Int,
         maxString: Int,
     ): SxmicMetadataSong {
         val missing = row.isMissing || row.filePath.startsWith(STALE_PREFIX)
@@ -212,6 +227,7 @@ internal object SxmicMetadataSnapshot {
             size = null,
             ext = null,
             vector = version?.takeIf { VECTOR.matches(it) },
+            spotifyPlays = spotifyPlays.coerceAtLeast(0),
         )
         return SxmicMetadataSong(entry, if (missing) null else row.filePath)
     }

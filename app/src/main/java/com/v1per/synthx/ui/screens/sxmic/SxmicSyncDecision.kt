@@ -85,6 +85,7 @@ internal object SxmicSyncDecision {
         return when (request.kind) {
             SxmicRequestKind.METADATA -> metadata(request, alwaysAllowed)
             SxmicRequestKind.TRANSFER, SxmicRequestKind.DELIVER -> job(request, stored, serviceRunning)
+            SxmicRequestKind.HISTORY, SxmicRequestKind.HISTORY_UNDO -> history(request)
             SxmicRequestKind.UNKNOWN -> SxmicSyncStep.Idle
         }
     }
@@ -98,6 +99,17 @@ internal object SxmicSyncDecision {
     private fun metadata(request: SxmicRequest, alwaysAllowed: Boolean): SxmicSyncStep = when (request.state) {
         SxmicRequestState.PENDING -> SxmicSyncStep.PickUp(request)
         SxmicRequestState.PICKED_UP -> afterPickup(request, alwaysAllowed)
+        else -> SxmicSyncStep.Idle
+    }
+
+    /**
+     * A `history` or `history_undo` request has no job and is asked about every time (PROTOCOL.md 7.16 and 7.17):
+     * pick it up, then prompt. "Always allow for this PC" never covers it. Once accepted, its run is started by the
+     * accept itself (SxmicSyncController), never from a heartbeat, like a metadata send.
+     */
+    private fun history(request: SxmicRequest): SxmicSyncStep = when (request.state) {
+        SxmicRequestState.PENDING -> SxmicSyncStep.PickUp(request)
+        SxmicRequestState.PICKED_UP -> SxmicSyncStep.Prompt(request)
         else -> SxmicSyncStep.Idle
     }
 

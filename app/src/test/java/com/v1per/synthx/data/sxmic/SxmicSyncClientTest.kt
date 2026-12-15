@@ -58,7 +58,8 @@ class SxmicSyncClientTest {
             val status = response.str("status").toInt()
             return response["body_hex"]?.let { hex ->
                 SxmicTestServer.Response(status, binary = hex(hex.jsonPrimitive.content))
-            } ?: SxmicTestServer.Response(status, response["body"]?.toString().orEmpty())
+            } ?: response["body_text"]?.let { SxmicTestServer.Response(status, it.jsonPrimitive.content) }
+                ?: SxmicTestServer.Response(status, response["body"]?.toString().orEmpty())
         }
     }
 
@@ -93,6 +94,40 @@ class SxmicSyncClientTest {
         assertTrue(missing.retryable)
         val summary = run("metadata_complete") { client.metadataComplete(metadataRequest, 5) }.ok()
         assertEquals(SxmicMetadataSummary(5, 1, 2, 3), summary)
+        val delivery = "h_Dv5nR1sKp8Wy"
+        run("metadata_complete_with_deliveries") {
+            client.metadataComplete(metadataRequest, 5, listOf(DeliveryCountWire(delivery, 6)))
+        }.ok()
+
+        val history = examples.getValue("history_accept").request().str("target").split('/')[4]
+        val accepted = run("history_accept") { client.accept(history) }.ok()
+        assertEquals(SxmicRequestKind.HISTORY, accepted.kind)
+        val maxBytes = checkNotNull(accepted.history).maxChunkBytes
+        for (index in 0..1) {
+            val body = run("history_chunk_$index") { client.historyChunk(history, index, maxBytes) }.ok()
+            assertEquals(
+                examples.getValue("history_chunk_$index").getValue("response").jsonObject.str("body_text"),
+                body.toString(Charsets.UTF_8),
+            )
+        }
+        assertEquals(
+            SxmicErrorCode.NOT_FOUND,
+            run("history_chunk_out_of_range") { client.historyChunk(history, 2, maxBytes) }.failure().code,
+        )
+        assertEquals(
+            SxmicHistoryReceipt(6, 0),
+            run("history_receipt") { client.historyReceipt(history, delivery, 6, 0) }.ok(),
+        )
+        assertEquals(
+            SxmicErrorCode.RECEIPT_MISMATCH,
+            run("history_receipt_mismatch") { client.historyReceipt(history, delivery, 5, 0) }.failure().code,
+        )
+        assertEquals(
+            SxmicRequestState.FAILED,
+            run("history_report_invalid") { client.report(history, SxmicProblem.HISTORY_INVALID) }.ok().state,
+        )
+        val undo = examples.getValue("history_undo_receipt").request().str("target").split('/')[4]
+        assertEquals(6, run("history_undo_receipt") { client.historyUndoReceipt(undo, delivery, 6) }.ok())
 
         assertEquals(SxmicRequestState.IN_PROGRESS, run("request_accept") { client.accept(request) }.ok().state)
         assertNotNull(run("request_accept") { client.accept(request) }.ok().job)

@@ -19,6 +19,8 @@ import com.v1per.synthx.data.sxmic.sync.FakeSyncApi
 import com.v1per.synthx.data.sxmic.sync.SxmicJobState
 import com.v1per.synthx.data.sxmic.sync.SxmicJobStore
 import com.v1per.synthx.data.sxmic.SxmicMetadataSummary
+import com.v1per.synthx.data.sxmic.sync.SxmicHistoryRunState
+import com.v1per.synthx.data.sxmic.sync.SxmicHistoryRunner
 import com.v1per.synthx.data.sxmic.sync.SxmicMetadataRunner
 import com.v1per.synthx.data.sxmic.sync.SxmicMetadataSendState
 import com.v1per.synthx.data.sxmic.sync.SxmicSession
@@ -64,6 +66,8 @@ internal abstract class SxmicViewModelTestBase {
     protected var serviceStops = 0
 
     /** The `metadata` requests whose send the page started, and what each send ends in. */
+    protected val historyRuns = mutableListOf<String>()
+    protected var historyResult: (String) -> SxmicHistoryRunState = { SxmicHistoryRunState.Added(it, 1, 0) }
     protected val metadataSends = mutableListOf<String>()
     protected var metadataResult: (String) -> SxmicMetadataSendState = {
         SxmicMetadataSendState.Done(it, SxmicMetadataSummary(3, 1, 1, 2))
@@ -117,6 +121,12 @@ internal abstract class SxmicViewModelTestBase {
                         SxmicMetadataRunner { request ->
                             metadataSends += request.id
                             metadataResult(request.id)
+                        }
+                    },
+                    historyRunner = {
+                        SxmicHistoryRunner { request ->
+                            historyRuns += request.id
+                            historyResult(request.id)
                         }
                     },
                     songCount = { ownSongCount },

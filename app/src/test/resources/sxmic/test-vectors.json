@@ -741,7 +741,7 @@
   "metadata": {
     "note": "a metadata request's library information: five invented songs (one missing, one untagged with a title from its file name and no file details, one with three artists, one whose title the phone truncated to 512 bytes, one in a format sXmic does not embed) in chunks of at most chunk_entries songs, cut by bytes before any file is looked at: every song counted with size 9007199254740991, ext 'xxxxxxxx' and cover_id as 64 characters (reserved), because the phone cuts the chunks before it reads any file or cover, bodies measured as compact UTF-8 JSON. With the real file fields the same fill would give two chunks; reserved it gives three, known before the first is sent. Two present songs share cover a, the missing song has cover b, two songs have none; after each chunk the phone sends the covers that chunk names first (chunk_covers)",
     "chunk_entries": 3,
-    "fill_bytes": 1100,
+    "fill_bytes": 1168,
     "max_string_bytes": 512,
     "fields": [
       "title",
@@ -753,7 +753,8 @@
       "cover_id",
       "size",
       "ext",
-      "vector"
+      "vector",
+      "spotify_plays"
     ],
     "reserved": {
       "size": 9007199254740991,
@@ -806,7 +807,8 @@
         "cover_id": "ad2a49889cb9347ff76da12d2f0c771b29e594523a4316da0d222348762171ff",
         "size": 5123456,
         "ext": "flac",
-        "vector": "mulan-l10-ms-v1"
+        "vector": "mulan-l10-ms-v1",
+        "spotify_plays": 12
       },
       {
         "id": "bc7a6f58be279a27732c219643e7a9cbc163784538c995c7e527e81cbd55de36",
@@ -823,7 +825,8 @@
         "cover_id": "ad2a49889cb9347ff76da12d2f0c771b29e594523a4316da0d222348762171ff",
         "size": 4200,
         "ext": "mp3",
-        "vector": null
+        "vector": null,
+        "spotify_plays": 0
       },
       {
         "id": "2fc6a99bc02087a45800bd9dc21cfe44b25d0d0be3cd5a89a56055503df7e7dc",
@@ -838,7 +841,8 @@
         "cover_id": "908560372fa6256b9cb261d76e630f5eabe5a016252d4520f5d8d57c792a67b5",
         "size": null,
         "ext": null,
-        "vector": null
+        "vector": null,
+        "spotify_plays": 2
       },
       {
         "id": "a89855da8e02fd8ea46bfc893925d1d343945b7a917ce88de2e0cde077e23b8e",
@@ -851,7 +855,8 @@
         "cover_id": null,
         "size": null,
         "ext": null,
-        "vector": null
+        "vector": null,
+        "spotify_plays": 3
       },
       {
         "id": "73107edf86b6dc4313e4d2eecd9d73a9114b2cc2165570c0f09f2159c24034cd",
@@ -866,7 +871,8 @@
         "cover_id": null,
         "size": 987654,
         "ext": "m4a",
-        "vector": null
+        "vector": null,
+        "spotify_plays": 0
       }
     ],
     "split": [
@@ -892,7 +898,8 @@
             "cover_id": "ad2a49889cb9347ff76da12d2f0c771b29e594523a4316da0d222348762171ff",
             "size": 5123456,
             "ext": "flac",
-            "vector": "mulan-l10-ms-v1"
+            "vector": "mulan-l10-ms-v1",
+            "spotify_plays": 12
           },
           {
             "id": "bc7a6f58be279a27732c219643e7a9cbc163784538c995c7e527e81cbd55de36",
@@ -909,7 +916,8 @@
             "cover_id": "ad2a49889cb9347ff76da12d2f0c771b29e594523a4316da0d222348762171ff",
             "size": 4200,
             "ext": "mp3",
-            "vector": null
+            "vector": null,
+            "spotify_plays": 0
           }
         ]
       },
@@ -930,7 +938,8 @@
             "cover_id": "908560372fa6256b9cb261d76e630f5eabe5a016252d4520f5d8d57c792a67b5",
             "size": null,
             "ext": null,
-            "vector": null
+            "vector": null,
+            "spotify_plays": 2
           },
           {
             "id": "a89855da8e02fd8ea46bfc893925d1d343945b7a917ce88de2e0cde077e23b8e",
@@ -943,7 +952,8 @@
             "cover_id": null,
             "size": null,
             "ext": null,
-            "vector": null
+            "vector": null,
+            "spotify_plays": 3
           }
         ]
       },
@@ -964,7 +974,8 @@
             "cover_id": null,
             "size": 987654,
             "ext": "m4a",
-            "vector": null
+            "vector": null,
+            "spotify_plays": 0
           }
         ]
       }
@@ -994,6 +1005,7 @@
         "ext",
         "title",
         "bpm",
+        "spotify_plays",
         "artists",
         "album",
         "cover_id",
@@ -1013,7 +1025,8 @@
           "missing": false,
           "cover_id": "ad2a49889cb9347ff76da12d2f0c771b29e594523a4316da0d222348762171ff",
           "size": 5123456,
-          "ext": "flac"
+          "ext": "flac",
+          "spotify_plays": 12
         },
         {
           "id": "bc7a6f58be279a27732c219643e7a9cbc163784538c995c7e527e81cbd55de36",
@@ -1028,7 +1041,8 @@
           "missing": false,
           "cover_id": "ad2a49889cb9347ff76da12d2f0c771b29e594523a4316da0d222348762171ff",
           "size": 4200,
-          "ext": "mp3"
+          "ext": "mp3",
+          "spotify_plays": 0
         },
         {
           "id": "2fc6a99bc02087a45800bd9dc21cfe44b25d0d0be3cd5a89a56055503df7e7dc",
@@ -1041,7 +1055,8 @@
           "missing": true,
           "cover_id": "908560372fa6256b9cb261d76e630f5eabe5a016252d4520f5d8d57c792a67b5",
           "size": null,
-          "ext": null
+          "ext": null,
+          "spotify_plays": 2
         },
         {
           "id": "a89855da8e02fd8ea46bfc893925d1d343945b7a917ce88de2e0cde077e23b8e",
@@ -1052,7 +1067,8 @@
           "missing": false,
           "cover_id": null,
           "size": null,
-          "ext": null
+          "ext": null,
+          "spotify_plays": 3
         },
         {
           "id": "73107edf86b6dc4313e4d2eecd9d73a9114b2cc2165570c0f09f2159c24034cd",
@@ -1065,7 +1081,8 @@
           "missing": false,
           "cover_id": null,
           "size": 987654,
-          "ext": "m4a"
+          "ext": "m4a",
+          "spotify_plays": 0
         }
       ],
       "split": [
@@ -1093,7 +1110,8 @@
               "missing": false,
               "cover_id": "ad2a49889cb9347ff76da12d2f0c771b29e594523a4316da0d222348762171ff",
               "size": 5123456,
-              "ext": "flac"
+              "ext": "flac",
+              "spotify_plays": 12
             },
             {
               "id": "bc7a6f58be279a27732c219643e7a9cbc163784538c995c7e527e81cbd55de36",
@@ -1108,7 +1126,8 @@
               "missing": false,
               "cover_id": "ad2a49889cb9347ff76da12d2f0c771b29e594523a4316da0d222348762171ff",
               "size": 4200,
-              "ext": "mp3"
+              "ext": "mp3",
+              "spotify_plays": 0
             },
             {
               "id": "2fc6a99bc02087a45800bd9dc21cfe44b25d0d0be3cd5a89a56055503df7e7dc",
@@ -1121,7 +1140,8 @@
               "missing": true,
               "cover_id": "908560372fa6256b9cb261d76e630f5eabe5a016252d4520f5d8d57c792a67b5",
               "size": null,
-              "ext": null
+              "ext": null,
+              "spotify_plays": 2
             }
           ]
         },
@@ -1138,7 +1158,8 @@
               "missing": false,
               "cover_id": null,
               "size": null,
-              "ext": null
+              "ext": null,
+              "spotify_plays": 3
             }
           ]
         },
@@ -1157,7 +1178,8 @@
               "missing": false,
               "cover_id": null,
               "size": 987654,
-              "ext": "m4a"
+              "ext": "m4a",
+              "spotify_plays": 0
             }
           ]
         }
@@ -1352,7 +1374,7 @@
           "Authorization": "Bearer FH80gxmOjqV-XKYIOMt3DefZUd_ZveZzRFcxfZhEhNk",
           "Content-Type": "application/json"
         },
-        "body_text": "{\"kinds\":[\"metadata\",\"transfer\",\"deliver\"]}"
+        "body_text": "{\"kinds\":[\"metadata\",\"transfer\",\"deliver\",\"history\",\"history_undo\"]}"
       },
       "response": {
         "status": 200,
@@ -1419,7 +1441,7 @@
                 "chunk_entries": 3,
                 "max_entries": 100000,
                 "max_body_bytes": 16384,
-                "fill_bytes": 1100,
+                "fill_bytes": 1168,
                 "max_string_bytes": 512,
                 "max_cover_bytes": 262144,
                 "vector_version": "mulan-l10-ms-v1",
@@ -1433,7 +1455,8 @@
                   "cover_id",
                   "size",
                   "ext",
-                  "vector"
+                  "vector",
+                  "spotify_plays"
                 ]
               },
               "job": null
@@ -1471,7 +1494,7 @@
             "chunk_entries": 3,
             "max_entries": 100000,
             "max_body_bytes": 16384,
-            "fill_bytes": 1100,
+            "fill_bytes": 1168,
             "max_string_bytes": 512,
             "max_cover_bytes": 262144,
             "vector_version": "mulan-l10-ms-v1",
@@ -1485,7 +1508,8 @@
               "cover_id",
               "size",
               "ext",
-              "vector"
+              "vector",
+              "spotify_plays"
             ]
           },
           "job": null
@@ -1519,7 +1543,7 @@
             "chunk_entries": 3,
             "max_entries": 100000,
             "max_body_bytes": 16384,
-            "fill_bytes": 1100,
+            "fill_bytes": 1168,
             "max_string_bytes": 512,
             "max_cover_bytes": 262144,
             "vector_version": "mulan-l10-ms-v1",
@@ -1533,7 +1557,8 @@
               "cover_id",
               "size",
               "ext",
-              "vector"
+              "vector",
+              "spotify_plays"
             ]
           },
           "job": null
@@ -2031,7 +2056,7 @@
             "chunk_entries": 3,
             "max_entries": 100000,
             "max_body_bytes": 16384,
-            "fill_bytes": 1100,
+            "fill_bytes": 1168,
             "max_string_bytes": 512,
             "max_cover_bytes": 262144,
             "vector_version": "mulan-l10-ms-v1",
@@ -2045,7 +2070,8 @@
               "cover_id",
               "size",
               "ext",
-              "vector"
+              "vector",
+              "spotify_plays"
             ]
           },
           "job": null
@@ -2062,7 +2088,7 @@
           "Authorization": "Bearer FH80gxmOjqV-XKYIOMt3DefZUd_ZveZzRFcxfZhEhNk",
           "Content-Type": "application/json"
         },
-        "body_text": "{\"total_chunks\":3,\"total_entries\":5,\"entries\":[{\"id\":\"37137c20dfaa3c9cedc18eca41d1c6d9045c823127f29923f3f717bd6c1eb026\",\"title\":\"Invented Morning Song\",\"artists\":[\"Invented Artist\"],\"album\":\"Invented Album\",\"duration_ms\":201000,\"missing\":false,\"missing_since\":null,\"cover_id\":\"ad2a49889cb9347ff76da12d2f0c771b29e594523a4316da0d222348762171ff\",\"size\":5123456,\"ext\":\"flac\",\"vector\":\"mulan-l10-ms-v1\"},{\"id\":\"bc7a6f58be279a27732c219643e7a9cbc163784538c995c7e527e81cbd55de36\",\"title\":\"Invented Duet\",\"artists\":[\"Invented One\",\"Invented Two\",\"Invented Three\"],\"album\":null,\"duration_ms\":245500,\"missing\":false,\"missing_since\":null,\"cover_id\":\"ad2a49889cb9347ff76da12d2f0c771b29e594523a4316da0d222348762171ff\",\"size\":4200,\"ext\":\"mp3\",\"vector\":null}]}"
+        "body_text": "{\"total_chunks\":3,\"total_entries\":5,\"entries\":[{\"id\":\"37137c20dfaa3c9cedc18eca41d1c6d9045c823127f29923f3f717bd6c1eb026\",\"title\":\"Invented Morning Song\",\"artists\":[\"Invented Artist\"],\"album\":\"Invented Album\",\"duration_ms\":201000,\"missing\":false,\"missing_since\":null,\"cover_id\":\"ad2a49889cb9347ff76da12d2f0c771b29e594523a4316da0d222348762171ff\",\"size\":5123456,\"ext\":\"flac\",\"vector\":\"mulan-l10-ms-v1\",\"spotify_plays\":12},{\"id\":\"bc7a6f58be279a27732c219643e7a9cbc163784538c995c7e527e81cbd55de36\",\"title\":\"Invented Duet\",\"artists\":[\"Invented One\",\"Invented Two\",\"Invented Three\"],\"album\":null,\"duration_ms\":245500,\"missing\":false,\"missing_since\":null,\"cover_id\":\"ad2a49889cb9347ff76da12d2f0c771b29e594523a4316da0d222348762171ff\",\"size\":4200,\"ext\":\"mp3\",\"vector\":null,\"spotify_plays\":0}]}"
       },
       "response": {
         "status": 200,
@@ -2141,7 +2167,7 @@
           "Authorization": "Bearer FH80gxmOjqV-XKYIOMt3DefZUd_ZveZzRFcxfZhEhNk",
           "Content-Type": "application/json"
         },
-        "body_text": "{\"total_chunks\":3,\"total_entries\":5,\"entries\":[{\"id\":\"37137c20dfaa3c9cedc18eca41d1c6d9045c823127f29923f3f717bd6c1eb026\",\"title\":\"Invented Morning Song\",\"artists\":[\"Invented Artist\"],\"album\":\"Invented Album\",\"duration_ms\":201000,\"missing\":false,\"missing_since\":null,\"cover_id\":\"ad2a49889cb9347ff76da12d2f0c771b29e594523a4316da0d222348762171ff\",\"size\":5123456,\"ext\":\"flac\",\"vector\":\"mulan-l10-ms-v1\"},{\"id\":\"bc7a6f58be279a27732c219643e7a9cbc163784538c995c7e527e81cbd55de36\",\"title\":\"Invented Duet\",\"artists\":[\"Invented One\",\"Invented Two\",\"Invented Three\"],\"album\":null,\"duration_ms\":245500,\"missing\":false,\"missing_since\":null,\"cover_id\":\"ad2a49889cb9347ff76da12d2f0c771b29e594523a4316da0d222348762171ff\",\"size\":4200,\"ext\":\"mp3\",\"vector\":null}]}"
+        "body_text": "{\"total_chunks\":3,\"total_entries\":5,\"entries\":[{\"id\":\"37137c20dfaa3c9cedc18eca41d1c6d9045c823127f29923f3f717bd6c1eb026\",\"title\":\"Invented Morning Song\",\"artists\":[\"Invented Artist\"],\"album\":\"Invented Album\",\"duration_ms\":201000,\"missing\":false,\"missing_since\":null,\"cover_id\":\"ad2a49889cb9347ff76da12d2f0c771b29e594523a4316da0d222348762171ff\",\"size\":5123456,\"ext\":\"flac\",\"vector\":\"mulan-l10-ms-v1\",\"spotify_plays\":12},{\"id\":\"bc7a6f58be279a27732c219643e7a9cbc163784538c995c7e527e81cbd55de36\",\"title\":\"Invented Duet\",\"artists\":[\"Invented One\",\"Invented Two\",\"Invented Three\"],\"album\":null,\"duration_ms\":245500,\"missing\":false,\"missing_since\":null,\"cover_id\":\"ad2a49889cb9347ff76da12d2f0c771b29e594523a4316da0d222348762171ff\",\"size\":4200,\"ext\":\"mp3\",\"vector\":null,\"spotify_plays\":0}]}"
       },
       "response": {
         "status": 200,
@@ -2168,7 +2194,7 @@
           "Authorization": "Bearer FH80gxmOjqV-XKYIOMt3DefZUd_ZveZzRFcxfZhEhNk",
           "Content-Type": "application/json"
         },
-        "body_text": "{\"total_chunks\":3,\"total_entries\":5,\"entries\":[{\"id\":\"73107edf86b6dc4313e4d2eecd9d73a9114b2cc2165570c0f09f2159c24034cd\",\"title\":\"Invented Long Title: \u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\",\"artists\":[\"Invented Artist\"],\"album\":\"Invented Album\",\"duration_ms\":61000,\"missing\":false,\"missing_since\":null,\"cover_id\":null,\"size\":987654,\"ext\":\"m4a\",\"vector\":null}]}"
+        "body_text": "{\"total_chunks\":3,\"total_entries\":5,\"entries\":[{\"id\":\"73107edf86b6dc4313e4d2eecd9d73a9114b2cc2165570c0f09f2159c24034cd\",\"title\":\"Invented Long Title: \u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\",\"artists\":[\"Invented Artist\"],\"album\":\"Invented Album\",\"duration_ms\":61000,\"missing\":false,\"missing_since\":null,\"cover_id\":null,\"size\":987654,\"ext\":\"m4a\",\"vector\":null,\"spotify_plays\":0}]}"
       },
       "response": {
         "status": 200,
@@ -2224,7 +2250,7 @@
           "Authorization": "Bearer FH80gxmOjqV-XKYIOMt3DefZUd_ZveZzRFcxfZhEhNk",
           "Content-Type": "application/json"
         },
-        "body_text": "{\"total_chunks\":3,\"total_entries\":5,\"entries\":[{\"id\":\"2fc6a99bc02087a45800bd9dc21cfe44b25d0d0be3cd5a89a56055503df7e7dc\",\"title\":\"Invented Missing Song\",\"artists\":[\"Invented Artist\"],\"album\":\"Invented Album\",\"duration_ms\":187000,\"missing\":true,\"missing_since\":1704067200000,\"cover_id\":\"908560372fa6256b9cb261d76e630f5eabe5a016252d4520f5d8d57c792a67b5\",\"size\":null,\"ext\":null,\"vector\":null},{\"id\":\"a89855da8e02fd8ea46bfc893925d1d343945b7a917ce88de2e0cde077e23b8e\",\"title\":\"invented_track_07\",\"artists\":[],\"album\":null,\"duration_ms\":0,\"missing\":false,\"missing_since\":null,\"cover_id\":null,\"size\":null,\"ext\":null,\"vector\":null}]}"
+        "body_text": "{\"total_chunks\":3,\"total_entries\":5,\"entries\":[{\"id\":\"2fc6a99bc02087a45800bd9dc21cfe44b25d0d0be3cd5a89a56055503df7e7dc\",\"title\":\"Invented Missing Song\",\"artists\":[\"Invented Artist\"],\"album\":\"Invented Album\",\"duration_ms\":187000,\"missing\":true,\"missing_since\":1704067200000,\"cover_id\":\"908560372fa6256b9cb261d76e630f5eabe5a016252d4520f5d8d57c792a67b5\",\"size\":null,\"ext\":null,\"vector\":null,\"spotify_plays\":2},{\"id\":\"a89855da8e02fd8ea46bfc893925d1d343945b7a917ce88de2e0cde077e23b8e\",\"title\":\"invented_track_07\",\"artists\":[],\"album\":null,\"duration_ms\":0,\"missing\":false,\"missing_since\":null,\"cover_id\":null,\"size\":null,\"ext\":null,\"vector\":null,\"spotify_plays\":3}]}"
       },
       "response": {
         "status": 200,
@@ -2349,7 +2375,7 @@
             "chunk_entries": 3,
             "max_entries": 100000,
             "max_body_bytes": 16384,
-            "fill_bytes": 1100,
+            "fill_bytes": 1168,
             "max_string_bytes": 512,
             "max_cover_bytes": 262144,
             "vector_version": "mulan-l10-ms-v1",
@@ -2363,13 +2389,374 @@
               "cover_id",
               "size",
               "ext",
-              "vector"
+              "vector",
+              "spotify_plays"
             ]
           },
           "job": null
         }
       },
       "note": "another time: no chunk or cover for 2 minutes; the user asks again on the PC"
+    },
+    {
+      "name": "ping_with_history",
+      "request": {
+        "method": "POST",
+        "target": "/sync/v1/ping",
+        "headers": {
+          "Authorization": "Bearer FH80gxmOjqV-XKYIOMt3DefZUd_ZveZzRFcxfZhEhNk",
+          "Content-Type": "application/json"
+        },
+        "body_text": "{\"kinds\":[\"metadata\",\"transfer\",\"deliver\",\"history\",\"history_undo\"]}"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "device_id": "d_6yuQMIee0j9E",
+          "server_time": 1767229200,
+          "heartbeat_s": 10,
+          "requests": [
+            {
+              "id": "r_Hs7mQ2pLw9Xe",
+              "kind": "history",
+              "state": "pending",
+              "reason": null,
+              "created_at": 1767229200,
+              "expires_at": 1767229800,
+              "params": {
+                "delivery_id": "h_Dv5nR1sKp8Wy",
+                "plays": 6,
+                "songs": 3,
+                "chunks": 2,
+                "chunk_rows": 4,
+                "max_chunk_bytes": 855,
+                "sha256": "ce11c13cd0a1b7bb1616cbe99c53dd41277e28749b8045708c77cbe9180cee03"
+              },
+              "job": null
+            }
+          ]
+        }
+      },
+      "note": "the History page asked to deliver: the phone asks its user every time ('Add 6 Spotify plays to 3 songs?'), never covered by 'Always allow for this PC'"
+    },
+    {
+      "name": "history_accept",
+      "request": {
+        "method": "POST",
+        "target": "/sync/v1/requests/r_Hs7mQ2pLw9Xe/accept",
+        "headers": {
+          "Authorization": "Bearer FH80gxmOjqV-XKYIOMt3DefZUd_ZveZzRFcxfZhEhNk",
+          "Content-Type": "application/json"
+        },
+        "body_text": "{}"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "id": "r_Hs7mQ2pLw9Xe",
+          "kind": "history",
+          "state": "accepted",
+          "reason": null,
+          "created_at": 1767229200,
+          "expires_at": null,
+          "params": {
+            "delivery_id": "h_Dv5nR1sKp8Wy",
+            "plays": 6,
+            "songs": 3,
+            "chunks": 2,
+            "chunk_rows": 4,
+            "max_chunk_bytes": 855,
+            "sha256": "ce11c13cd0a1b7bb1616cbe99c53dd41277e28749b8045708c77cbe9180cee03"
+          },
+          "job": null
+        }
+      },
+      "note": "no job: the phone pulls the chunks next; the 2-minute idle timeout applies"
+    },
+    {
+      "name": "history_chunk_0",
+      "request": {
+        "method": "GET",
+        "target": "/sync/v1/requests/r_Hs7mQ2pLw9Xe/history/0",
+        "headers": {
+          "Authorization": "Bearer FH80gxmOjqV-XKYIOMt3DefZUd_ZveZzRFcxfZhEhNk"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body_text": "{\"index\":0,\"rows\":[{\"song_id\":\"63afc628b777b52b5cc0b901ba036699d63754e641c5def46373de03af33df45\",\"ended_at\":1700100000000,\"ms_played\":8000,\"reason_start\":\"fwdbtn\",\"reason_end\":\"fwdbtn\",\"shuffle\":true,\"spotify_track_uri\":\"spotify:track:InventedTrackNumber003\"},{\"song_id\":\"63afc628b777b52b5cc0b901ba036699d63754e641c5def46373de03af33df45\",\"ended_at\":1700200000000,\"ms_played\":180000,\"reason_start\":\"clickrow\",\"reason_end\":\"trackdone\",\"shuffle\":true,\"spotify_track_uri\":\"spotify:track:InventedTrackNumber003\"},{\"song_id\":\"b08b0fe04bf13f006d1707b337c1f8ac9fda8ddfc68a120f97554442302ac03f\",\"ended_at\":1700000000000,\"ms_played\":215000,\"reason_start\":\"trackdone\",\"reason_end\":\"trackdone\",\"shuffle\":false,\"spotify_track_uri\":\"spotify:track:InventedTrackNumber001\"}],\"sha256\":\"b64e826d89547c22ddae54448db4624cff594fbe67adbf3f71ee7731ed9ab35b\"}"
+      },
+      "note": "the exact answer body: the phone checks the chunk's sha256, and the whole set's once every chunk arrived"
+    },
+    {
+      "name": "history_chunk_1",
+      "request": {
+        "method": "GET",
+        "target": "/sync/v1/requests/r_Hs7mQ2pLw9Xe/history/1",
+        "headers": {
+          "Authorization": "Bearer FH80gxmOjqV-XKYIOMt3DefZUd_ZveZzRFcxfZhEhNk"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body_text": "{\"index\":1,\"rows\":[{\"song_id\":\"b08b0fe04bf13f006d1707b337c1f8ac9fda8ddfc68a120f97554442302ac03f\",\"ended_at\":1700000300000,\"ms_played\":30000,\"reason_start\":\"unknown\",\"reason_end\":\"unknown\",\"shuffle\":false,\"spotify_track_uri\":\"spotify:track:InventedTrackNumber002\"},{\"song_id\":\"d7f33e2402d1ad81f8b7476daa63223aab1d4373cd58d89777fe53976b692a45\",\"ended_at\":1700300000000,\"ms_played\":240000,\"reason_start\":\"playbtn\",\"reason_end\":\"trackdone\",\"shuffle\":false,\"spotify_track_uri\":\"spotify:track:InventedTrackNumber004\"},{\"song_id\":\"d7f33e2402d1ad81f8b7476daa63223aab1d4373cd58d89777fe53976b692a45\",\"ended_at\":1700300240000,\"ms_played\":239000,\"reason_start\":\"trackdone\",\"reason_end\":\"logout\",\"shuffle\":false,\"spotify_track_uri\":\"spotify:track:InventedTrackNumber004\"}],\"sha256\":\"b32e79818e6c4a95ef838f5e03b876a82d1bf858cd71e3b395281b799eee3068\"}"
+      },
+      "note": "the exact answer body: the phone checks the chunk's sha256, and the whole set's once every chunk arrived"
+    },
+    {
+      "name": "history_chunk_out_of_range",
+      "request": {
+        "method": "GET",
+        "target": "/sync/v1/requests/r_Hs7mQ2pLw9Xe/history/2",
+        "headers": {
+          "Authorization": "Bearer FH80gxmOjqV-XKYIOMt3DefZUd_ZveZzRFcxfZhEhNk"
+        }
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "no such chunk",
+            "retryable": false
+          }
+        }
+      }
+    },
+    {
+      "name": "history_receipt",
+      "request": {
+        "method": "POST",
+        "target": "/sync/v1/requests/r_Hs7mQ2pLw9Xe/history/receipt",
+        "headers": {
+          "Authorization": "Bearer FH80gxmOjqV-XKYIOMt3DefZUd_ZveZzRFcxfZhEhNk",
+          "Content-Type": "application/json"
+        },
+        "body_text": "{\"delivery_id\":\"h_Dv5nR1sKp8Wy\",\"added\":6,\"present\":0}"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "state": "done",
+          "added": 6,
+          "present": 0
+        }
+      },
+      "note": "the phone wrote the rows in one transaction; sending the receipt again answers the same"
+    },
+    {
+      "name": "history_receipt_mismatch",
+      "request": {
+        "method": "POST",
+        "target": "/sync/v1/requests/r_Hs7mQ2pLw9Xe/history/receipt",
+        "headers": {
+          "Authorization": "Bearer FH80gxmOjqV-XKYIOMt3DefZUd_ZveZzRFcxfZhEhNk",
+          "Content-Type": "application/json"
+        },
+        "body_text": "{\"delivery_id\":\"h_Dv5nR1sKp8Wy\",\"added\":5,\"present\":0}"
+      },
+      "response": {
+        "status": 422,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "error": {
+            "code": "receipt_mismatch",
+            "message": "added and present do not add up to the plays sent",
+            "retryable": false
+          }
+        }
+      }
+    },
+    {
+      "name": "history_report_invalid",
+      "request": {
+        "method": "POST",
+        "target": "/sync/v1/requests/r_Hs7mQ2pLw9Xe/report",
+        "headers": {
+          "Authorization": "Bearer FH80gxmOjqV-XKYIOMt3DefZUd_ZveZzRFcxfZhEhNk",
+          "Content-Type": "application/json"
+        },
+        "body_text": "{\"problem\":\"history_invalid\"}"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "id": "r_Hs7mQ2pLw9Xe",
+          "kind": "history",
+          "state": "failed",
+          "reason": "history_invalid",
+          "created_at": 1767229200,
+          "expires_at": null,
+          "params": {
+            "delivery_id": "h_Dv5nR1sKp8Wy",
+            "plays": 6,
+            "songs": 3,
+            "chunks": 2,
+            "chunk_rows": 4,
+            "max_chunk_bytes": 855,
+            "sha256": "ce11c13cd0a1b7bb1616cbe99c53dd41277e28749b8045708c77cbe9180cee03"
+          },
+          "job": null
+        }
+      },
+      "note": "another time: a chunk or a row failed the phone's checks; nothing was written"
+    },
+    {
+      "name": "history_request_timed_out",
+      "request": {
+        "method": "GET",
+        "target": "/sync/v1/requests/r_Hs7mQ2pLw9Xe",
+        "headers": {
+          "Authorization": "Bearer FH80gxmOjqV-XKYIOMt3DefZUd_ZveZzRFcxfZhEhNk"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "id": "r_Hs7mQ2pLw9Xe",
+          "kind": "history",
+          "state": "failed",
+          "reason": "history_timeout",
+          "created_at": 1767229200,
+          "expires_at": null,
+          "params": {
+            "delivery_id": "h_Dv5nR1sKp8Wy",
+            "plays": 6,
+            "songs": 3,
+            "chunks": 2,
+            "chunk_rows": 4,
+            "max_chunk_bytes": 855,
+            "sha256": "ce11c13cd0a1b7bb1616cbe99c53dd41277e28749b8045708c77cbe9180cee03"
+          },
+          "job": null
+        }
+      },
+      "note": "another time: the phone was silent for 2 minutes after the accept or its last call"
+    },
+    {
+      "name": "ping_with_history_undo",
+      "request": {
+        "method": "POST",
+        "target": "/sync/v1/ping",
+        "headers": {
+          "Authorization": "Bearer FH80gxmOjqV-XKYIOMt3DefZUd_ZveZzRFcxfZhEhNk",
+          "Content-Type": "application/json"
+        },
+        "body_text": "{\"kinds\":[\"metadata\",\"transfer\",\"deliver\",\"history\",\"history_undo\"]}"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "device_id": "d_6yuQMIee0j9E",
+          "server_time": 1767229200,
+          "heartbeat_s": 10,
+          "requests": [
+            {
+              "id": "r_Un4dK8rTq3Zb",
+              "kind": "history_undo",
+              "state": "pending",
+              "reason": null,
+              "created_at": 1767229200,
+              "expires_at": 1767229800,
+              "params": {
+                "delivery_id": "h_Dv5nR1sKp8Wy",
+                "rows": 6,
+                "created_at": 1767229200
+              },
+              "job": null
+            }
+          ]
+        }
+      },
+      "note": "the phone asks its user every time ('Remove 6 imported plays (delivery of <date>)?'); created_at gives the date"
+    },
+    {
+      "name": "history_undo_receipt",
+      "request": {
+        "method": "POST",
+        "target": "/sync/v1/requests/r_Un4dK8rTq3Zb/history_undo/receipt",
+        "headers": {
+          "Authorization": "Bearer FH80gxmOjqV-XKYIOMt3DefZUd_ZveZzRFcxfZhEhNk",
+          "Content-Type": "application/json"
+        },
+        "body_text": "{\"delivery_id\":\"h_Dv5nR1sKp8Wy\",\"deleted\":6}"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "state": "done",
+          "deleted": 6
+        }
+      },
+      "note": "an unknown delivery ID deletes nothing: deleted 0"
+    },
+    {
+      "name": "metadata_complete_with_deliveries",
+      "request": {
+        "method": "POST",
+        "target": "/sync/v1/requests/r_Sg4nB8vXq1Lc/metadata/complete",
+        "headers": {
+          "Authorization": "Bearer FH80gxmOjqV-XKYIOMt3DefZUd_ZveZzRFcxfZhEhNk",
+          "Content-Type": "application/json"
+        },
+        "body_text": "{\"entries\":5,\"deliveries\":[{\"id\":\"h_Dv5nR1sKp8Wy\",\"rows\":6}]}"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "state": "done",
+          "entries": 5,
+          "missing": 1,
+          "covers": 2,
+          "files": 3
+        }
+      },
+      "note": "the optional deliveries: each delivery ID the phone holds, with its rows"
     },
     {
       "name": "vectors_pull",
@@ -3351,6 +3738,655 @@
           }
         }
       }
+    },
+    {
+      "name": "error_receipt_mismatch",
+      "request": "any route that can give it (PROTOCOL.md, section 9)",
+      "response": {
+        "status": 422,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "error": {
+            "code": "receipt_mismatch",
+            "message": "added and present do not add up to the plays sent",
+            "retryable": false
+          }
+        }
+      }
+    },
+    {
+      "name": "error_not_a_history_request",
+      "request": "any route that can give it (PROTOCOL.md, section 9)",
+      "response": {
+        "status": 409,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "error": {
+            "code": "not_a_history_request",
+            "message": "this request is not a history request",
+            "retryable": false
+          }
+        }
+      }
     }
-  ]
+  ],
+  "history": {
+    "note": "Delivering plays (PROTOCOL.md 7.16 and 7.17). `plays` are the PC's plays of the songs it delivers (invented); `rows` what it sends: the 0 ms play left out, the null reason and the reason synthX does not know ('remote') sent as 'unknown', the null shuffle as false, sorted by song, time and URI. `chunks` cut with chunk_rows 4 and max_chunk_bytes as in `params` (three rows fit by bytes); `chunks_by_rows` with chunk_rows 2. `sha256`: of every row's canonical line (compact JSON, fields in `row_fields` order, then a newline); each chunk's `sha256` of its own rows' lines. `song_digests`: the PC's digest of each song's sorted (URI, ended_at) pairs, never sent. `checks`: the phone's row checks with `now_ms`, `songs` the song IDs it holds (the last one missing); `problem` the field refused, or null. `receipts`: added + present must equal plays.",
+    "row_fields": [
+      "song_id",
+      "ended_at",
+      "ms_played",
+      "reason_start",
+      "reason_end",
+      "shuffle",
+      "spotify_track_uri"
+    ],
+    "reasons": [
+      "trackdone",
+      "clickrow",
+      "fwdbtn",
+      "backbtn",
+      "playbtn",
+      "appload",
+      "endplay",
+      "logout",
+      "trackerror",
+      "unknown"
+    ],
+    "plays": [
+      {
+        "song_id": "b08b0fe04bf13f006d1707b337c1f8ac9fda8ddfc68a120f97554442302ac03f",
+        "ended_at": 1700000000000,
+        "ms_played": 215000,
+        "reason_start": "trackdone",
+        "reason_end": "trackdone",
+        "shuffle": false,
+        "spotify_track_uri": "spotify:track:InventedTrackNumber001"
+      },
+      {
+        "song_id": "b08b0fe04bf13f006d1707b337c1f8ac9fda8ddfc68a120f97554442302ac03f",
+        "ended_at": 1700000500000,
+        "ms_played": 0,
+        "reason_start": "clickrow",
+        "reason_end": "endplay",
+        "shuffle": false,
+        "spotify_track_uri": "spotify:track:InventedTrackNumber001"
+      },
+      {
+        "song_id": "b08b0fe04bf13f006d1707b337c1f8ac9fda8ddfc68a120f97554442302ac03f",
+        "ended_at": 1700000300000,
+        "ms_played": 30000,
+        "reason_start": null,
+        "reason_end": "remote",
+        "shuffle": null,
+        "spotify_track_uri": "spotify:track:InventedTrackNumber002"
+      },
+      {
+        "song_id": "63afc628b777b52b5cc0b901ba036699d63754e641c5def46373de03af33df45",
+        "ended_at": 1700200000000,
+        "ms_played": 180000,
+        "reason_start": "clickrow",
+        "reason_end": "trackdone",
+        "shuffle": true,
+        "spotify_track_uri": "spotify:track:InventedTrackNumber003"
+      },
+      {
+        "song_id": "63afc628b777b52b5cc0b901ba036699d63754e641c5def46373de03af33df45",
+        "ended_at": 1700100000000,
+        "ms_played": 8000,
+        "reason_start": "fwdbtn",
+        "reason_end": "fwdbtn",
+        "shuffle": true,
+        "spotify_track_uri": "spotify:track:InventedTrackNumber003"
+      },
+      {
+        "song_id": "d7f33e2402d1ad81f8b7476daa63223aab1d4373cd58d89777fe53976b692a45",
+        "ended_at": 1700300000000,
+        "ms_played": 240000,
+        "reason_start": "playbtn",
+        "reason_end": "trackdone",
+        "shuffle": false,
+        "spotify_track_uri": "spotify:track:InventedTrackNumber004"
+      },
+      {
+        "song_id": "d7f33e2402d1ad81f8b7476daa63223aab1d4373cd58d89777fe53976b692a45",
+        "ended_at": 1700300240000,
+        "ms_played": 239000,
+        "reason_start": "trackdone",
+        "reason_end": "logout",
+        "shuffle": false,
+        "spotify_track_uri": "spotify:track:InventedTrackNumber004"
+      }
+    ],
+    "rows": [
+      {
+        "song_id": "63afc628b777b52b5cc0b901ba036699d63754e641c5def46373de03af33df45",
+        "ended_at": 1700100000000,
+        "ms_played": 8000,
+        "reason_start": "fwdbtn",
+        "reason_end": "fwdbtn",
+        "shuffle": true,
+        "spotify_track_uri": "spotify:track:InventedTrackNumber003"
+      },
+      {
+        "song_id": "63afc628b777b52b5cc0b901ba036699d63754e641c5def46373de03af33df45",
+        "ended_at": 1700200000000,
+        "ms_played": 180000,
+        "reason_start": "clickrow",
+        "reason_end": "trackdone",
+        "shuffle": true,
+        "spotify_track_uri": "spotify:track:InventedTrackNumber003"
+      },
+      {
+        "song_id": "b08b0fe04bf13f006d1707b337c1f8ac9fda8ddfc68a120f97554442302ac03f",
+        "ended_at": 1700000000000,
+        "ms_played": 215000,
+        "reason_start": "trackdone",
+        "reason_end": "trackdone",
+        "shuffle": false,
+        "spotify_track_uri": "spotify:track:InventedTrackNumber001"
+      },
+      {
+        "song_id": "b08b0fe04bf13f006d1707b337c1f8ac9fda8ddfc68a120f97554442302ac03f",
+        "ended_at": 1700000300000,
+        "ms_played": 30000,
+        "reason_start": "unknown",
+        "reason_end": "unknown",
+        "shuffle": false,
+        "spotify_track_uri": "spotify:track:InventedTrackNumber002"
+      },
+      {
+        "song_id": "d7f33e2402d1ad81f8b7476daa63223aab1d4373cd58d89777fe53976b692a45",
+        "ended_at": 1700300000000,
+        "ms_played": 240000,
+        "reason_start": "playbtn",
+        "reason_end": "trackdone",
+        "shuffle": false,
+        "spotify_track_uri": "spotify:track:InventedTrackNumber004"
+      },
+      {
+        "song_id": "d7f33e2402d1ad81f8b7476daa63223aab1d4373cd58d89777fe53976b692a45",
+        "ended_at": 1700300240000,
+        "ms_played": 239000,
+        "reason_start": "trackdone",
+        "reason_end": "logout",
+        "shuffle": false,
+        "spotify_track_uri": "spotify:track:InventedTrackNumber004"
+      }
+    ],
+    "sha256": "ce11c13cd0a1b7bb1616cbe99c53dd41277e28749b8045708c77cbe9180cee03",
+    "params": {
+      "delivery_id": "h_Dv5nR1sKp8Wy",
+      "plays": 6,
+      "songs": 3,
+      "chunks": 2,
+      "chunk_rows": 4,
+      "max_chunk_bytes": 855,
+      "sha256": "ce11c13cd0a1b7bb1616cbe99c53dd41277e28749b8045708c77cbe9180cee03"
+    },
+    "chunks": [
+      {
+        "index": 0,
+        "rows": [
+          {
+            "song_id": "63afc628b777b52b5cc0b901ba036699d63754e641c5def46373de03af33df45",
+            "ended_at": 1700100000000,
+            "ms_played": 8000,
+            "reason_start": "fwdbtn",
+            "reason_end": "fwdbtn",
+            "shuffle": true,
+            "spotify_track_uri": "spotify:track:InventedTrackNumber003"
+          },
+          {
+            "song_id": "63afc628b777b52b5cc0b901ba036699d63754e641c5def46373de03af33df45",
+            "ended_at": 1700200000000,
+            "ms_played": 180000,
+            "reason_start": "clickrow",
+            "reason_end": "trackdone",
+            "shuffle": true,
+            "spotify_track_uri": "spotify:track:InventedTrackNumber003"
+          },
+          {
+            "song_id": "b08b0fe04bf13f006d1707b337c1f8ac9fda8ddfc68a120f97554442302ac03f",
+            "ended_at": 1700000000000,
+            "ms_played": 215000,
+            "reason_start": "trackdone",
+            "reason_end": "trackdone",
+            "shuffle": false,
+            "spotify_track_uri": "spotify:track:InventedTrackNumber001"
+          }
+        ],
+        "sha256": "b64e826d89547c22ddae54448db4624cff594fbe67adbf3f71ee7731ed9ab35b"
+      },
+      {
+        "index": 1,
+        "rows": [
+          {
+            "song_id": "b08b0fe04bf13f006d1707b337c1f8ac9fda8ddfc68a120f97554442302ac03f",
+            "ended_at": 1700000300000,
+            "ms_played": 30000,
+            "reason_start": "unknown",
+            "reason_end": "unknown",
+            "shuffle": false,
+            "spotify_track_uri": "spotify:track:InventedTrackNumber002"
+          },
+          {
+            "song_id": "d7f33e2402d1ad81f8b7476daa63223aab1d4373cd58d89777fe53976b692a45",
+            "ended_at": 1700300000000,
+            "ms_played": 240000,
+            "reason_start": "playbtn",
+            "reason_end": "trackdone",
+            "shuffle": false,
+            "spotify_track_uri": "spotify:track:InventedTrackNumber004"
+          },
+          {
+            "song_id": "d7f33e2402d1ad81f8b7476daa63223aab1d4373cd58d89777fe53976b692a45",
+            "ended_at": 1700300240000,
+            "ms_played": 239000,
+            "reason_start": "trackdone",
+            "reason_end": "logout",
+            "shuffle": false,
+            "spotify_track_uri": "spotify:track:InventedTrackNumber004"
+          }
+        ],
+        "sha256": "b32e79818e6c4a95ef838f5e03b876a82d1bf858cd71e3b395281b799eee3068"
+      }
+    ],
+    "chunks_by_rows": [
+      {
+        "index": 0,
+        "rows": [
+          {
+            "song_id": "63afc628b777b52b5cc0b901ba036699d63754e641c5def46373de03af33df45",
+            "ended_at": 1700100000000,
+            "ms_played": 8000,
+            "reason_start": "fwdbtn",
+            "reason_end": "fwdbtn",
+            "shuffle": true,
+            "spotify_track_uri": "spotify:track:InventedTrackNumber003"
+          },
+          {
+            "song_id": "63afc628b777b52b5cc0b901ba036699d63754e641c5def46373de03af33df45",
+            "ended_at": 1700200000000,
+            "ms_played": 180000,
+            "reason_start": "clickrow",
+            "reason_end": "trackdone",
+            "shuffle": true,
+            "spotify_track_uri": "spotify:track:InventedTrackNumber003"
+          }
+        ],
+        "sha256": "3858d0e7bab8ba5445efbda585112ad3b210d454846472ad8439b2b3ad484784"
+      },
+      {
+        "index": 1,
+        "rows": [
+          {
+            "song_id": "b08b0fe04bf13f006d1707b337c1f8ac9fda8ddfc68a120f97554442302ac03f",
+            "ended_at": 1700000000000,
+            "ms_played": 215000,
+            "reason_start": "trackdone",
+            "reason_end": "trackdone",
+            "shuffle": false,
+            "spotify_track_uri": "spotify:track:InventedTrackNumber001"
+          },
+          {
+            "song_id": "b08b0fe04bf13f006d1707b337c1f8ac9fda8ddfc68a120f97554442302ac03f",
+            "ended_at": 1700000300000,
+            "ms_played": 30000,
+            "reason_start": "unknown",
+            "reason_end": "unknown",
+            "shuffle": false,
+            "spotify_track_uri": "spotify:track:InventedTrackNumber002"
+          }
+        ],
+        "sha256": "0233089b1b4ddba42f3113202781cf88233346ac457159e2a066f621be331c1e"
+      },
+      {
+        "index": 2,
+        "rows": [
+          {
+            "song_id": "d7f33e2402d1ad81f8b7476daa63223aab1d4373cd58d89777fe53976b692a45",
+            "ended_at": 1700300000000,
+            "ms_played": 240000,
+            "reason_start": "playbtn",
+            "reason_end": "trackdone",
+            "shuffle": false,
+            "spotify_track_uri": "spotify:track:InventedTrackNumber004"
+          },
+          {
+            "song_id": "d7f33e2402d1ad81f8b7476daa63223aab1d4373cd58d89777fe53976b692a45",
+            "ended_at": 1700300240000,
+            "ms_played": 239000,
+            "reason_start": "trackdone",
+            "reason_end": "logout",
+            "shuffle": false,
+            "spotify_track_uri": "spotify:track:InventedTrackNumber004"
+          }
+        ],
+        "sha256": "e52bfc1baa7fa555c94a806e56c94c7f74b4a4a5dbe04635b56bdba95595709c"
+      }
+    ],
+    "song_digests": {
+      "63afc628b777b52b5cc0b901ba036699d63754e641c5def46373de03af33df45": "0fa80b85f10c2f6c4e66e8c54a1f068e5b047b7cc863a6f209b90dbf02cb5b2f",
+      "b08b0fe04bf13f006d1707b337c1f8ac9fda8ddfc68a120f97554442302ac03f": "8198702deb47b5a6eede614a044b96a6e981044afea6bf23569c97595da8b9f3",
+      "d7f33e2402d1ad81f8b7476daa63223aab1d4373cd58d89777fe53976b692a45": "27915e732bf21c6c3ebd9e83a6951a632a4536bb0cacbc49a048a5b8c9e0f3d5"
+    },
+    "now_ms": 1767225600000,
+    "songs": [
+      "b08b0fe04bf13f006d1707b337c1f8ac9fda8ddfc68a120f97554442302ac03f",
+      "63afc628b777b52b5cc0b901ba036699d63754e641c5def46373de03af33df45",
+      "d7f33e2402d1ad81f8b7476daa63223aab1d4373cd58d89777fe53976b692a45",
+      "271457ebe8dbf28b7b82bb8a197badd5615b474f829227b4698b785fee5f3e2d"
+    ],
+    "checks": [
+      {
+        "note": "a valid row",
+        "row": {
+          "song_id": "63afc628b777b52b5cc0b901ba036699d63754e641c5def46373de03af33df45",
+          "ended_at": 1700100000000,
+          "ms_played": 8000,
+          "reason_start": "fwdbtn",
+          "reason_end": "fwdbtn",
+          "shuffle": true,
+          "spotify_track_uri": "spotify:track:InventedTrackNumber003"
+        },
+        "problem": null
+      },
+      {
+        "note": "a song the phone holds as missing: accepted",
+        "row": {
+          "song_id": "271457ebe8dbf28b7b82bb8a197badd5615b474f829227b4698b785fee5f3e2d",
+          "ended_at": 1700100000000,
+          "ms_played": 8000,
+          "reason_start": "fwdbtn",
+          "reason_end": "fwdbtn",
+          "shuffle": true,
+          "spotify_track_uri": "spotify:track:InventedTrackNumber003"
+        },
+        "problem": null
+      },
+      {
+        "note": "a song not on the phone",
+        "row": {
+          "song_id": "d2494fb56c71b96fa6332e3a054e94ce08eef0abce1d3b5d38a46a4d18ada076",
+          "ended_at": 1700100000000,
+          "ms_played": 8000,
+          "reason_start": "fwdbtn",
+          "reason_end": "fwdbtn",
+          "shuffle": true,
+          "spotify_track_uri": "spotify:track:InventedTrackNumber003"
+        },
+        "problem": "song_id"
+      },
+      {
+        "note": "a song ID in capitals",
+        "row": {
+          "song_id": "B08B0FE04BF13F006D1707B337C1F8AC9FDA8DDFC68A120F97554442302AC03F",
+          "ended_at": 1700100000000,
+          "ms_played": 8000,
+          "reason_start": "fwdbtn",
+          "reason_end": "fwdbtn",
+          "shuffle": true,
+          "spotify_track_uri": "spotify:track:InventedTrackNumber003"
+        },
+        "problem": "song_id"
+      },
+      {
+        "note": "2008-01-01T00:00:00Z, the earliest",
+        "row": {
+          "song_id": "63afc628b777b52b5cc0b901ba036699d63754e641c5def46373de03af33df45",
+          "ended_at": 1199145600000,
+          "ms_played": 8000,
+          "reason_start": "fwdbtn",
+          "reason_end": "fwdbtn",
+          "shuffle": true,
+          "spotify_track_uri": "spotify:track:InventedTrackNumber003"
+        },
+        "problem": null
+      },
+      {
+        "note": "1 ms before 2008",
+        "row": {
+          "song_id": "63afc628b777b52b5cc0b901ba036699d63754e641c5def46373de03af33df45",
+          "ended_at": 1199145599999,
+          "ms_played": 8000,
+          "reason_start": "fwdbtn",
+          "reason_end": "fwdbtn",
+          "shuffle": true,
+          "spotify_track_uri": "spotify:track:InventedTrackNumber003"
+        },
+        "problem": "ended_at"
+      },
+      {
+        "note": "now + 1 day, the latest",
+        "row": {
+          "song_id": "63afc628b777b52b5cc0b901ba036699d63754e641c5def46373de03af33df45",
+          "ended_at": 1767312000000,
+          "ms_played": 8000,
+          "reason_start": "fwdbtn",
+          "reason_end": "fwdbtn",
+          "shuffle": true,
+          "spotify_track_uri": "spotify:track:InventedTrackNumber003"
+        },
+        "problem": null
+      },
+      {
+        "note": "now + 1 day + 1 ms",
+        "row": {
+          "song_id": "63afc628b777b52b5cc0b901ba036699d63754e641c5def46373de03af33df45",
+          "ended_at": 1767312000001,
+          "ms_played": 8000,
+          "reason_start": "fwdbtn",
+          "reason_end": "fwdbtn",
+          "shuffle": true,
+          "spotify_track_uri": "spotify:track:InventedTrackNumber003"
+        },
+        "problem": "ended_at"
+      },
+      {
+        "note": "ended_at as a string",
+        "row": {
+          "song_id": "63afc628b777b52b5cc0b901ba036699d63754e641c5def46373de03af33df45",
+          "ended_at": "1700000000000",
+          "ms_played": 8000,
+          "reason_start": "fwdbtn",
+          "reason_end": "fwdbtn",
+          "shuffle": true,
+          "spotify_track_uri": "spotify:track:InventedTrackNumber003"
+        },
+        "problem": "ended_at"
+      },
+      {
+        "note": "1 ms, the shortest",
+        "row": {
+          "song_id": "63afc628b777b52b5cc0b901ba036699d63754e641c5def46373de03af33df45",
+          "ended_at": 1700100000000,
+          "ms_played": 1,
+          "reason_start": "fwdbtn",
+          "reason_end": "fwdbtn",
+          "shuffle": true,
+          "spotify_track_uri": "spotify:track:InventedTrackNumber003"
+        },
+        "problem": null
+      },
+      {
+        "note": "0 ms: never sent, refused",
+        "row": {
+          "song_id": "63afc628b777b52b5cc0b901ba036699d63754e641c5def46373de03af33df45",
+          "ended_at": 1700100000000,
+          "ms_played": 0,
+          "reason_start": "fwdbtn",
+          "reason_end": "fwdbtn",
+          "shuffle": true,
+          "spotify_track_uri": "spotify:track:InventedTrackNumber003"
+        },
+        "problem": "ms_played"
+      },
+      {
+        "note": "one day, the longest",
+        "row": {
+          "song_id": "63afc628b777b52b5cc0b901ba036699d63754e641c5def46373de03af33df45",
+          "ended_at": 1700100000000,
+          "ms_played": 86400000,
+          "reason_start": "fwdbtn",
+          "reason_end": "fwdbtn",
+          "shuffle": true,
+          "spotify_track_uri": "spotify:track:InventedTrackNumber003"
+        },
+        "problem": null
+      },
+      {
+        "note": "one day + 1 ms",
+        "row": {
+          "song_id": "63afc628b777b52b5cc0b901ba036699d63754e641c5def46373de03af33df45",
+          "ended_at": 1700100000000,
+          "ms_played": 86400001,
+          "reason_start": "fwdbtn",
+          "reason_end": "fwdbtn",
+          "shuffle": true,
+          "spotify_track_uri": "spotify:track:InventedTrackNumber003"
+        },
+        "problem": "ms_played"
+      },
+      {
+        "note": "a fraction",
+        "row": {
+          "song_id": "63afc628b777b52b5cc0b901ba036699d63754e641c5def46373de03af33df45",
+          "ended_at": 1700100000000,
+          "ms_played": 1.5,
+          "reason_start": "fwdbtn",
+          "reason_end": "fwdbtn",
+          "shuffle": true,
+          "spotify_track_uri": "spotify:track:InventedTrackNumber003"
+        },
+        "problem": "ms_played"
+      },
+      {
+        "note": "true is not a number",
+        "row": {
+          "song_id": "63afc628b777b52b5cc0b901ba036699d63754e641c5def46373de03af33df45",
+          "ended_at": 1700100000000,
+          "ms_played": true,
+          "reason_start": "fwdbtn",
+          "reason_end": "fwdbtn",
+          "shuffle": true,
+          "spotify_track_uri": "spotify:track:InventedTrackNumber003"
+        },
+        "problem": "ms_played"
+      },
+      {
+        "note": "a reason synthX does not know",
+        "row": {
+          "song_id": "63afc628b777b52b5cc0b901ba036699d63754e641c5def46373de03af33df45",
+          "ended_at": 1700100000000,
+          "ms_played": 8000,
+          "reason_start": "remote",
+          "reason_end": "fwdbtn",
+          "shuffle": true,
+          "spotify_track_uri": "spotify:track:InventedTrackNumber003"
+        },
+        "problem": "reason_start"
+      },
+      {
+        "note": "a null reason",
+        "row": {
+          "song_id": "63afc628b777b52b5cc0b901ba036699d63754e641c5def46373de03af33df45",
+          "ended_at": 1700100000000,
+          "ms_played": 8000,
+          "reason_start": "fwdbtn",
+          "reason_end": null,
+          "shuffle": true,
+          "spotify_track_uri": "spotify:track:InventedTrackNumber003"
+        },
+        "problem": "reason_end"
+      },
+      {
+        "note": "shuffle as 0",
+        "row": {
+          "song_id": "63afc628b777b52b5cc0b901ba036699d63754e641c5def46373de03af33df45",
+          "ended_at": 1700100000000,
+          "ms_played": 8000,
+          "reason_start": "fwdbtn",
+          "reason_end": "fwdbtn",
+          "shuffle": 0,
+          "spotify_track_uri": "spotify:track:InventedTrackNumber003"
+        },
+        "problem": "shuffle"
+      },
+      {
+        "note": "an episode URI",
+        "row": {
+          "song_id": "63afc628b777b52b5cc0b901ba036699d63754e641c5def46373de03af33df45",
+          "ended_at": 1700100000000,
+          "ms_played": 8000,
+          "reason_start": "fwdbtn",
+          "reason_end": "fwdbtn",
+          "shuffle": true,
+          "spotify_track_uri": "spotify:episode:InventedTrackNumber001"
+        },
+        "problem": "spotify_track_uri"
+      },
+      {
+        "note": "a URI of 21 characters",
+        "row": {
+          "song_id": "63afc628b777b52b5cc0b901ba036699d63754e641c5def46373de03af33df45",
+          "ended_at": 1700100000000,
+          "ms_played": 8000,
+          "reason_start": "fwdbtn",
+          "reason_end": "fwdbtn",
+          "shuffle": true,
+          "spotify_track_uri": "spotify:track:InventedTrackNumber01"
+        },
+        "problem": "spotify_track_uri"
+      },
+      {
+        "note": "a field left out",
+        "row": {
+          "song_id": "63afc628b777b52b5cc0b901ba036699d63754e641c5def46373de03af33df45",
+          "ended_at": 1700100000000,
+          "ms_played": 8000,
+          "reason_start": "fwdbtn",
+          "reason_end": "fwdbtn",
+          "spotify_track_uri": "spotify:track:InventedTrackNumber003"
+        },
+        "problem": "shuffle"
+      }
+    ],
+    "receipts": [
+      {
+        "plays": 6,
+        "added": 6,
+        "present": 0,
+        "accepted": true
+      },
+      {
+        "plays": 6,
+        "added": 0,
+        "present": 6,
+        "accepted": true
+      },
+      {
+        "plays": 6,
+        "added": 4,
+        "present": 2,
+        "accepted": true
+      },
+      {
+        "plays": 6,
+        "added": 5,
+        "present": 0,
+        "accepted": false
+      },
+      {
+        "plays": 6,
+        "added": 6,
+        "present": 1,
+        "accepted": false
+      }
+    ]
+  }
 }

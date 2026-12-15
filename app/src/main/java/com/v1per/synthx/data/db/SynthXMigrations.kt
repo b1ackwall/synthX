@@ -356,3 +356,20 @@ val MIGRATION_18_19 = object : Migration(18, 19) {
         db.execSQL("ALTER TABLE playback_cursor ADD COLUMN source_id TEXT")
     }
 }
+
+/**
+ * Lets listen_history hold plays imported from sXmic (PROTOCOL.md 7.16): each row's delivery ID, a unique
+ * (song_id, spotify_track_uri, ended_at) index so an imported play is never added twice, and an index on the
+ * delivery ID for its undo. Additive only: every row keeps its values and gets a null delivery ID. synthX's own
+ * plays have a null Spotify track, and SQLite treats NULLs as distinct, so the unique index cannot fail on them.
+ */
+val MIGRATION_19_20 = object : Migration(19, 20) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE listen_history ADD COLUMN delivery_id TEXT")
+        db.execSQL(
+            "CREATE UNIQUE INDEX index_listen_history_song_id_spotify_track_uri_ended_at " +
+                "ON listen_history (song_id, spotify_track_uri, ended_at)",
+        )
+        db.execSQL("CREATE INDEX index_listen_history_delivery_id ON listen_history (delivery_id)")
+    }
+}

@@ -86,6 +86,7 @@ internal object SxmicErrorText {
         SxmicErrorCode.NOT_ACCEPTED,
         SxmicErrorCode.NOT_A_JOB,
         SxmicErrorCode.NOT_A_METADATA_REQUEST,
+        SxmicErrorCode.NOT_A_HISTORY_REQUEST,
         SxmicErrorCode.METADATA_INCOMPLETE,
         SxmicErrorCode.COVERS_INCOMPLETE,
         SxmicErrorCode.COVER_NOT_REFERENCED,
@@ -103,6 +104,7 @@ internal object SxmicErrorText {
         SxmicErrorCode.UNSUPPORTED_MEDIA_TYPE,
         SxmicErrorCode.DUPLICATE_ID,
         SxmicErrorCode.ACK_MISMATCH,
+        SxmicErrorCode.RECEIPT_MISMATCH,
         -> R.string.sxmic_error_incompatible
 
         SxmicErrorCode.UNKNOWN -> R.string.sxmic_error_unknown

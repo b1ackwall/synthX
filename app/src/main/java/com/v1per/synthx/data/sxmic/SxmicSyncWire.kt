@@ -35,6 +35,14 @@ internal data class RequestParamsWire(
     @SerialName("max_string_bytes") val maxStringBytes: Int? = null,
     @SerialName("max_cover_bytes") val maxCoverBytes: Int? = null,
     val fields: List<String>? = null,
+    @SerialName("delivery_id") val deliveryId: String? = null,
+    val plays: Int? = null,
+    val chunks: Int? = null,
+    @SerialName("chunk_rows") val chunkRows: Int? = null,
+    @SerialName("max_chunk_bytes") val maxChunkBytes: Int? = null,
+    val sha256: String? = null,
+    val rows: Long? = null,
+    @SerialName("created_at") val createdAt: Long? = null,
 )
 
 @Serializable
@@ -133,8 +141,13 @@ enum class SxmicRequestKind(val wire: String) {
     METADATA("metadata"),
     TRANSFER("transfer"),
     DELIVER("deliver"),
+    HISTORY("history"),
+    HISTORY_UNDO("history_undo"),
     UNKNOWN(""),
     ;
+
+    /** A kind the user is asked about every time, never covered by "Always allow for this PC" (section 10.11). */
+    val isHistory: Boolean get() = this == HISTORY || this == HISTORY_UNDO
 
     companion object {
         /** The kinds this phone knows, advertised in every ping (section 7.0). */
@@ -202,6 +215,8 @@ enum class SxmicProblem(val wire: String) {
     PHONE_PERMISSION("phone_permission"),
     PHONE_LIBRARY_UNAVAILABLE("phone_library_unavailable"),
     PHONE_ERROR("phone_error"),
+    HISTORY_INVALID("history_invalid"),
+    HISTORY_WRITE_FAILED("history_write_failed"),
 }
 
 /** Why a song is skipped (section 7.9). */
@@ -225,6 +240,10 @@ data class SxmicRequest(
     val job: SxmicRequestJob?,
     /** A `metadata` request's limits (section 7.5); null for every other kind. */
     val metadataLimits: SxmicMetadataLimits? = null,
+    /** A `history` request's parameters (section 7.16); null for every other kind, or when they are invalid. */
+    val history: SxmicHistoryParams? = null,
+    /** A `history_undo` request's parameters (section 7.17); null for every other kind, or when they are invalid. */
+    val undo: SxmicUndoParams? = null,
 ) {
     val pauseReason: SxmicPauseReason? get() = if (state ==
         SxmicRequestState.PAUSED
@@ -315,6 +334,8 @@ internal fun RequestWire.toDomain(): SxmicRequest = SxmicRequest(
     vectors = params.vectors ?: 0,
     job = job?.let { SxmicRequestJob(it.id, it.phase, it.action, it.mayDisconnect) },
     metadataLimits = if (kind == SxmicRequestKind.METADATA.wire) params.toMetadataLimits() else null,
+    history = if (kind == SxmicRequestKind.HISTORY.wire) params.toHistoryParams() else null,
+    undo = if (kind == SxmicRequestKind.HISTORY_UNDO.wire) params.toUndoParams() else null,
 )
 
 internal fun JobWire.toDomain(): SxmicJob = SxmicJob(

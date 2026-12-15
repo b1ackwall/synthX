@@ -41,7 +41,25 @@ internal interface SxmicSyncApi {
         chunk: MetadataChunkWire,
     ): SxmicOutcome<MetadataChunkAnswer>
 
-    suspend fun metadataComplete(requestId: String, entries: Int): SxmicOutcome<SxmicMetadataSummary>
+    /** Completes the library information; [deliveries] are left out of the body when there are none (section 7.5). */
+    suspend fun metadataComplete(
+        requestId: String,
+        entries: Int,
+        deliveries: List<DeliveryCountWire> = emptyList(),
+    ): SxmicOutcome<SxmicMetadataSummary>
+
+    /** One chunk of delivered plays as the PC sent it, at most [maxBytes] (section 7.16). */
+    suspend fun historyChunk(requestId: String, index: Int, maxBytes: Int): SxmicOutcome<ByteArray>
+
+    suspend fun historyReceipt(
+        requestId: String,
+        deliveryId: String,
+        added: Int,
+        present: Int,
+    ): SxmicOutcome<SxmicHistoryReceipt>
+
+    /** The undo's receipt (section 7.17); the answer is the rows the PC stored as deleted. */
+    suspend fun historyUndoReceipt(requestId: String, deliveryId: String, deleted: Int): SxmicOutcome<Int>
 
     /** Sends one cover as stored, [jpeg] being exactly the bytes [coverId] hashes (section 7.5, "Covers"). */
     suspend fun cover(requestId: String, coverId: String, jpeg: ByteArray): SxmicOutcome<CoverAnswer>
@@ -110,9 +128,20 @@ internal class SxmicSyncClient(
             )
         }
 
-    override suspend fun metadataComplete(requestId: String, entries: Int): SxmicOutcome<SxmicMetadataSummary> {
+    override suspend fun metadataComplete(
+        requestId: String,
+        entries: Int,
+        deliveries: List<DeliveryCountWire>,
+    ): SxmicOutcome<SxmicMetadataSummary> {
         if (!isRequestId(requestId)) return malformed()
-        val body = encode(MetadataCompleteBody.serializer(), MetadataCompleteBody(entries))
+        val body = if (deliveries.isEmpty()) {
+            encode(MetadataCompleteBody.serializer(), MetadataCompleteBody(entries))
+        } else {
+            encode(
+                MetadataCompleteWithDeliveriesBody.serializer(),
+                MetadataCompleteWithDeliveriesBody(entries, deliveries),
+            )
+        }
         return json("POST", "$REQUESTS/$requestId/metadata/complete", body, MetadataCompleteAnswer.serializer()).map {
             SxmicMetadataSummary(it.entries, it.missing, it.covers, it.files)
         }
@@ -130,6 +159,40 @@ internal class SxmicSyncClient(
                 maxBodyBytes = SxmicHttpClient.MAX_COVER_BYTES,
             ).decoded(CoverAnswer.serializer())
         }
+
+    override suspend fun historyChunk(requestId: String, index: Int, maxBytes: Int): SxmicOutcome<ByteArray> {
+        if (!isRequestId(requestId) || index < 0) return malformed()
+        val limit = maxBytes.coerceIn(1, SxmicHistoryLimits.MAX_CHUNK_BYTES)
+        return when (val answer = call("GET", "$REQUESTS/$requestId/history/$index", null, maxAnswerBytes = limit)) {
+            is SxmicOutcome.Failed -> answer
+
+            is SxmicOutcome.Ok -> if (answer.value.status == HTTP_OK) {
+                SxmicOutcome.Ok(answer.value.body)
+            } else {
+                SxmicOutcome.Failed(serverFailure(answer.value))
+            }
+        }
+    }
+
+    override suspend fun historyReceipt(
+        requestId: String,
+        deliveryId: String,
+        added: Int,
+        present: Int,
+    ): SxmicOutcome<SxmicHistoryReceipt> {
+        if (!isRequestId(requestId) || !SxmicHistoryLimits.isDeliveryId(deliveryId)) return malformed()
+        val body = encode(HistoryReceiptBody.serializer(), HistoryReceiptBody(deliveryId, added, present))
+        return json("POST", "$REQUESTS/$requestId/history/receipt", body, HistoryReceiptAnswer.serializer()).map {
+            SxmicHistoryReceipt(it.added, it.present)
+        }
+    }
+
+    override suspend fun historyUndoReceipt(requestId: String, deliveryId: String, deleted: Int): SxmicOutcome<Int> {
+        if (!isRequestId(requestId) || !SxmicHistoryLimits.isDeliveryId(deliveryId)) return malformed()
+        val body = encode(UndoReceiptBody.serializer(), UndoReceiptBody(deliveryId, deleted))
+        return json("POST", "$REQUESTS/$requestId/history_undo/receipt", body, UndoReceiptAnswer.serializer())
+            .map { it.deleted }
+    }
 
     override suspend fun job(jobId: String): SxmicOutcome<SxmicJob> = if (!isJobId(jobId)) {
         malformed()

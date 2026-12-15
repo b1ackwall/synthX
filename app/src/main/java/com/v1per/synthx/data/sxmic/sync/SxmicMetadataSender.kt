@@ -1,5 +1,6 @@
 package com.v1per.synthx.data.sxmic.sync
 
+import com.v1per.synthx.data.sxmic.DeliveryCountWire
 import com.v1per.synthx.data.sxmic.MetadataChunkWire
 import com.v1per.synthx.data.sxmic.SxmicBackoff
 import com.v1per.synthx.data.sxmic.SxmicErrorCode
@@ -55,9 +56,12 @@ internal class SxmicMetadataSender(
     override suspend fun run(request: SxmicRequest): SxmicMetadataSendState {
         val id = request.id
         val limits = request.metadataLimits ?: SxmicMetadataLimits.DEFAULT
+        var deliveries = emptyList<DeliveryCountWire>()
         val plan = try {
             withContext(io) {
-                val songs = SxmicMetadataSnapshot.songs(source.read(), vectors.versions(), limits)
+                val details = source.read()
+                deliveries = SxmicMetadataSnapshot.deliveries(details)
+                val songs = SxmicMetadataSnapshot.songs(details, vectors.versions(), limits)
                 SxmicMetadataSnapshot.plan(songs, limits)
             }
         } catch (_: IllegalStateException) {
@@ -73,7 +77,7 @@ internal class SxmicMetadataSender(
             for (cover in newCovers) sendCover(id, cover)?.let { return it }
         }
         repeat(MAX_COMPLETIONS) {
-            when (val done = retrying { api.metadataComplete(id, total) }) {
+            when (val done = retrying { api.metadataComplete(id, total, deliveries) }) {
                 is SxmicOutcome.Ok -> return SxmicMetadataSendState.Done(id, done.value)
                 is SxmicOutcome.Failed -> resendMissing(id, done.failure, sent, limits)?.let { return it }
             }

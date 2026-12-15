@@ -17,12 +17,18 @@ import androidx.room.PrimaryKey
  * [reasonEnd] is `unknown` while the play is still open. [skipped] is `msPlayed < 15000`, whatever
  * the reason. [spotifyTrackUri] is always null for synthX's own plays. [playSource] is the stored
  * value of the queue's PlaySource and [sourceId] the playlist, album or artist id for those three.
+ *
+ * Plays imported from sXmic (PROTOCOL.md 7.16) carry a [spotifyTrackUri] and the [deliveryId] that brought them;
+ * synthX's own plays have neither. The unique (song_id, spotify_track_uri, ended_at) index keeps an imported play
+ * from being added twice; SQLite treats NULLs as distinct, so it never constrains synthX's own plays.
  */
 @Entity(
     tableName = "listen_history",
     indices = [
         Index(value = ["song_id"]),
         Index(value = ["ended_at"]),
+        Index(value = ["song_id", "spotify_track_uri", "ended_at"], unique = true),
+        Index(value = ["delivery_id"]),
     ],
 )
 data class ListenHistoryEntity(
@@ -37,4 +43,5 @@ data class ListenHistoryEntity(
     @ColumnInfo(name = "spotify_track_uri") val spotifyTrackUri: String? = null,
     @ColumnInfo(name = "play_source") val playSource: String? = null,
     @ColumnInfo(name = "source_id") val sourceId: String? = null,
+    @ColumnInfo(name = "delivery_id") val deliveryId: String? = null,
 )

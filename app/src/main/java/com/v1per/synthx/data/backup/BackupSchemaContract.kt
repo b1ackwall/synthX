@@ -193,6 +193,20 @@ internal object BackupSchemaContracts {
                 ),
             hasMigrationPathToCurrent = true,
         ),
+        // 19_20 adds listen_history's delivery_id column, its unique imported-play index and the delivery index.
+        BackupSchemaContract(
+            userVersion = 20,
+            roomIdentityHash = "0c3b1b42535ecb50a862d37c748f11ae",
+            expectedTables = coreTables +
+                setOf(
+                    "queue_items",
+                    "queue_baseline_items",
+                    "playback_cursor",
+                    "pending_cleanups",
+                    "listen_history",
+                ),
+            hasMigrationPathToCurrent = true,
+        ),
     ).associateBy { it.userVersion }
 
     val current: BackupSchemaContract

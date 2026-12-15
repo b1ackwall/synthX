@@ -3,13 +3,15 @@ package com.v1per.synthx.ui.screens.sxmic
 import androidx.annotation.StringRes
 import com.v1per.synthx.data.sxmic.SxmicJob
 import com.v1per.synthx.data.sxmic.SxmicPauseReason
+import com.v1per.synthx.data.sxmic.SxmicHistoryParams
 import com.v1per.synthx.data.sxmic.SxmicRequest
 import com.v1per.synthx.data.sxmic.SxmicRequestKind
 import com.v1per.synthx.data.sxmic.SxmicRequestState
 import com.v1per.synthx.data.sxmic.SxmicTransferMode
+import com.v1per.synthx.data.sxmic.SxmicUndoParams
 import com.v1per.synthx.data.sxmic.sync.SxmicJobProgress
 
-/** A transfer, deliver or metadata request waiting for Accept or Decline. Counts only. */
+/** A transfer, deliver, metadata, history or history_undo request waiting for Accept or Decline. Counts only. */
 data class SxmicTransferPrompt(
     val requestId: String,
     val kind: SxmicRequestKind,
@@ -19,6 +21,10 @@ data class SxmicTransferPrompt(
     val vectors: Long,
     /** A `metadata` request only: how many songs this phone would send; null when it could not be counted. */
     val ownSongs: Int? = null,
+    /** A `history` request only: the plays and songs of the delivery. */
+    val history: SxmicHistoryParams? = null,
+    /** A `history_undo` request only: the delivery's rows and date. */
+    val undo: SxmicUndoParams? = null,
 )
 
 /** The job section: the request's state, the phase and the counts. Never a song detail. */
@@ -59,7 +65,7 @@ data class SxmicSyncUiState(
 )
 
 internal fun SxmicRequest.toPrompt(ownSongs: Int? = null) =
-    SxmicTransferPrompt(id, kind, mode, songs, bytes, vectors, ownSongs)
+    SxmicTransferPrompt(id, kind, mode, songs, bytes, vectors, ownSongs, history, undo)
 
 /** The request alone, before the job's counts are known. */
 internal fun SxmicRequest.toJobView(running: Boolean = false) = SxmicJobView(

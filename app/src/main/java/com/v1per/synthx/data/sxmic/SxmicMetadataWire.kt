@@ -26,6 +26,8 @@ internal data class MetadataEntryWire(
     val size: Long?,
     val ext: String?,
     val vector: String?,
+    /** The song's imported plays this phone holds (listen_history rows with a Spotify track); 0 when none. */
+    @SerialName("spotify_plays") val spotifyPlays: Int?,
 )
 
 /** The fields of [MetadataEntryWire] after `id`, by their wire names, in the spec's order: all this phone knows. */
@@ -40,6 +42,7 @@ internal val METADATA_FIELDS = listOf(
     "size",
     "ext",
     "vector",
+    "spotify_plays",
 )
 
 /**

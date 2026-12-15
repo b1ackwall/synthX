@@ -69,7 +69,7 @@ class SxmicSongDetailsDaoInstrumentedTest {
         links.insertSongArtist(SongArtistEntity("s1", "ar1", 1))
         links.insertSongArtist(SongArtistEntity("s3", "ar0", 0))
 
-        val details = songs.getSxmicSongDetails()
+        val details = songs.getSxmicSongDetails(maxDeliveries = 400)
 
         val byId = details.songs.associateBy { it.id }
         assertEquals(setOf("s1", "s2", "s3", "s4"), byId.keys)
@@ -83,5 +83,42 @@ class SxmicSongDetailsDaoInstrumentedTest {
         assertEquals(artistNames, s1.map { it.name })
         assertEquals(listOf(SxmicSongArtistRow("s3", 0, "Invented One")), details.artists.filter { it.songId == "s3" })
         assertEquals(4, details.artists.size)
+    }
+
+    /**
+     * The history's counts: each song's imported plays (rows with a Spotify track URI; synthX's own plays are not
+     * counted), and each delivery with its rows, in delivery ID order and at most the limit.
+     */
+    @Test fun importedPlaysAndDeliveriesAreCountedFromTheHistory() = runBlocking {
+        val history = database.listenHistoryDao()
+        fun row(song: String, endedAt: Long, uri: String?, delivery: String?) = ListenHistoryEntity(
+            songId = song,
+            endedAt = endedAt,
+            msPlayed = 1_000,
+            reasonStart = "trackdone",
+            reasonEnd = "trackdone",
+            shuffle = false,
+            skipped = false,
+            spotifyTrackUri = uri,
+            deliveryId = delivery,
+        )
+        val uri = "spotify:track:InventedTrackNumber001"
+        history.insert(row("s1", 1, null, null))
+        history.insert(row("s1", 2, uri, "h_Bbbbbbbbbbbb"))
+        history.insert(row("s1", 3, uri, "h_Aaaaaaaaaaaa"))
+        history.insert(row("s2", 4, uri, "h_Bbbbbbbbbbbb"))
+        history.insert(row("s3", 5, null, null))
+        history.insert(row("s3", 6, uri, "h_Cccccccccccc"))
+
+        val details = database.songDao().getSxmicSongDetails(maxDeliveries = 2)
+
+        assertEquals(
+            setOf(SxmicImportedPlaysRow("s1", 2), SxmicImportedPlaysRow("s2", 1), SxmicImportedPlaysRow("s3", 1)),
+            details.importedPlays.toSet(),
+        )
+        assertEquals(
+            listOf(SxmicDeliveryRowsRow("h_Aaaaaaaaaaaa", 1), SxmicDeliveryRowsRow("h_Bbbbbbbbbbbb", 2)),
+            details.deliveries,
+        )
     }
 }

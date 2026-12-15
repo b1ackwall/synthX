@@ -1,5 +1,9 @@
 package com.v1per.synthx.data.sxmic.sync
 
+import com.v1per.synthx.data.sxmic.SxmicHistoryLimits
+import com.v1per.synthx.data.sxmic.DeliveryCountWire
+import com.v1per.synthx.data.db.SxmicImportedPlaysRow
+import com.v1per.synthx.data.db.SxmicDeliveryRowsRow
 import com.v1per.synthx.data.db.SxmicSongArtistRow
 import com.v1per.synthx.data.db.SxmicSongDetailRow
 import com.v1per.synthx.data.db.SxmicSongDetails
@@ -204,5 +208,32 @@ class SxmicMetadataSenderTest {
             assertFalse("content://" in body || "invented/song" in body || "invented.FLAC" in body, body)
         }
         assertEquals("mulan-l10-ms-v1", chunks.getValue(0).entries.map(::entry).single { it.id == id(0) }.vector)
+    }
+
+    /**
+     * Each song carries its imported plays (0 when it has none), and the completion lists the deliveries the history
+     * holds: each once, valid IDs with rows only, at most 400; none at all leaves `deliveries` out.
+     */
+    @Test fun importedPlaysAndDeliveriesGoWithTheLibraryInformation() {
+        val held =
+            List(SxmicHistoryLimits.MAX_DELIVERIES + 2) {
+                SxmicDeliveryRowsRow("h_Delivery%04d".format(it).take(14), 3)
+            }
+        val details = details(3).copy(
+            importedPlays = listOf(SxmicImportedPlaysRow(id(1), 7)),
+            deliveries = listOf(
+                SxmicDeliveryRowsRow("h_NotAnId", 2),
+                SxmicDeliveryRowsRow("h_Dv5nR1sKp8Wy", 0),
+            ) + held + held.take(1),
+        )
+        assertIs<SxmicMetadataSendState.Done>(runBlocking { sender(source(details)).run(request(chunkEntries = 3)) })
+        assertEquals(listOf(0, 7, 0), chunks.getValue(0).entries.map { entry(it).spotifyPlays })
+        val sent = api.completedDeliveries.single()
+        assertEquals(SxmicHistoryLimits.MAX_DELIVERIES, sent.size)
+        assertEquals(held.take(SxmicHistoryLimits.MAX_DELIVERIES).map { DeliveryCountWire(it.deliveryId, 3) }, sent)
+
+        api.completedDeliveries.clear()
+        assertIs<SxmicMetadataSendState.Done>(runBlocking { sender(source(details(2))).run(request()) })
+        assertEquals(listOf(emptyList()), api.completedDeliveries)
     }
 }
