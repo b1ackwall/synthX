@@ -1,6 +1,7 @@
 package com.v1per.synthx.data.sxmic.sync
 
 import com.v1per.synthx.data.sxmic.DeliveryCountWire
+import com.v1per.synthx.data.sxmic.LibraryFingerprintWire
 import com.v1per.synthx.data.sxmic.MetadataChunkWire
 import com.v1per.synthx.data.sxmic.SxmicBackoff
 import com.v1per.synthx.data.sxmic.SxmicErrorCode
@@ -41,7 +42,8 @@ internal fun interface SxmicMetadataRunner {
  * held vector versions once, cuts the chunks before any file is looked at, then for each chunk looks up its songs'
  * files and stored art (only for the fields the request lists), sends the chunk, and sends the covers no earlier
  * chunk named. Then it completes, resending only the chunks the PC names in `metadata_incomplete` and the covers it
- * names in `covers_incomplete`. It never starts the whole set again on its own: if it stops, the PC fails the
+ * names in `covers_incomplete`. The completion carries the fingerprint of exactly the library read at the start
+ * (7.18). It never starts the whole set again on its own: if it stops, the PC fails the
  * request with `metadata_timeout` and the user asks again there. Transient failures are retried briefly, well inside the PC's 2-minute timeout.
  */
 internal class SxmicMetadataSender(
@@ -49,6 +51,7 @@ internal class SxmicMetadataSender(
     private val source: SxmicMetadataSource,
     private val vectors: SxmicVectorStore,
     private val covers: SxmicCoverReader,
+    private val art: SxmicArtStamps,
     private val io: CoroutineDispatcher,
     private val backoff: SxmicBackoff = SxmicBackoff(maxAttempts = MAX_ATTEMPTS),
     private val sleep: suspend (Long) -> Unit = { delay(it) },
@@ -57,11 +60,18 @@ internal class SxmicMetadataSender(
         val id = request.id
         val limits = request.metadataLimits ?: SxmicMetadataLimits.DEFAULT
         var deliveries = emptyList<DeliveryCountWire>()
+        var fingerprint: LibraryFingerprintWire? = null
         val plan = try {
             withContext(io) {
+                // The stamps are read before any art is, so art changed during the send shows at the next check.
+                val stamps = art.stamps()
                 val details = source.read()
+                val versions = vectors.versions()
                 deliveries = SxmicMetadataSnapshot.deliveries(details)
-                val songs = SxmicMetadataSnapshot.songs(details, vectors.versions(), limits)
+                fingerprint = orNullOnFailure {
+                    SxmicLibraryState.of(details, SxmicLibraryRest(stamps, versions)).fingerprint()
+                }
+                val songs = SxmicMetadataSnapshot.songs(details, versions, limits)
                 SxmicMetadataSnapshot.plan(songs, limits)
             }
         } catch (_: IllegalStateException) {
@@ -77,7 +87,7 @@ internal class SxmicMetadataSender(
             for (cover in newCovers) sendCover(id, cover)?.let { return it }
         }
         repeat(MAX_COMPLETIONS) {
-            when (val done = retrying { api.metadataComplete(id, total, deliveries) }) {
+            when (val done = retrying { api.metadataComplete(id, total, deliveries, fingerprint) }) {
                 is SxmicOutcome.Ok -> return SxmicMetadataSendState.Done(id, done.value)
                 is SxmicOutcome.Failed -> resendMissing(id, done.failure, sent, limits)?.let { return it }
             }

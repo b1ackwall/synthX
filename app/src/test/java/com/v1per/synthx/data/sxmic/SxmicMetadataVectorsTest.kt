@@ -4,6 +4,7 @@ import com.v1per.synthx.data.db.SxmicSongArtistRow
 import com.v1per.synthx.data.db.SxmicImportedPlaysRow
 import com.v1per.synthx.data.db.SxmicSongDetailRow
 import com.v1per.synthx.data.db.SxmicSongDetails
+import com.v1per.synthx.data.sxmic.sync.NO_ART
 import com.v1per.synthx.data.sxmic.sync.FakeMetadataSource
 import com.v1per.synthx.data.sxmic.sync.FakeSyncApi
 import com.v1per.synthx.data.sxmic.sync.FakeVectorStore
@@ -139,6 +140,7 @@ class SxmicMetadataVectorsTest {
                 ),
                 store,
                 coverReader(),
+                NO_ART,
                 Dispatchers.Unconfined,
                 sleep = {
                 },
@@ -170,7 +172,8 @@ class SxmicMetadataVectorsTest {
         val source = FakeMetadataSource(details(), fileInfo())
         val request = decode(example("metadata_accept").obj("response").getValue("body"), RequestWire.serializer())
             .toDomain().copy(metadataLimits = bare)
-        val sender = SxmicMetadataSender(api, source, FakeVectorStore(), reader, Dispatchers.Unconfined, sleep = {})
+        val sender =
+            SxmicMetadataSender(api, source, FakeVectorStore(), reader, NO_ART, Dispatchers.Unconfined, sleep = {})
         assertIs<SxmicMetadataSendState.Done>(runBlocking { sender.run(request) })
         assertEquals(0, artReads)
         assertEquals(emptyList(), source.asked)
@@ -200,7 +203,7 @@ class SxmicMetadataVectorsTest {
         }
         val request = decode(example("metadata_accept").obj("response").getValue("body"), RequestWire.serializer())
             .toDomain().copy(metadataLimits = limits)
-        val sender = SxmicMetadataSender(api, source, store, coverReader(), Dispatchers.Unconfined, sleep = {})
+        val sender = SxmicMetadataSender(api, source, store, coverReader(), NO_ART, Dispatchers.Unconfined, sleep = {})
         val done = assertIs<SxmicMetadataSendState.Done>(runBlocking { sender.run(request) })
         assertEquals(1, source.reads, "the database is read once")
 

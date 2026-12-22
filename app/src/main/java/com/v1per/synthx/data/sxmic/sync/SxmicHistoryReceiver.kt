@@ -90,15 +90,18 @@ internal class SxmicHistoryReceiver(
             }
             val rows = withContext(io) { checkedRows(params, songs) }
                 ?: return report(id, SxmicProblem.HISTORY_INVALID)
-            val receipt = try {
+            val written = try {
                 store.write(params.deliveryId, rows)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 return report(id, SxmicProblem.HISTORY_WRITE_FAILED)
             }
+            val receipt = written.result
             return when (
-                val sent = retrying { api.historyReceipt(id, params.deliveryId, receipt.added, receipt.present) }
+                val sent = retrying {
+                    api.historyReceipt(id, params.deliveryId, receipt.added, receipt.present, written.change)
+                }
             ) {
                 is SxmicOutcome.Ok -> SxmicHistoryRunState.Added(id, receipt.added, receipt.present)
                 is SxmicOutcome.Failed -> failed(id, sent.failure)
@@ -139,14 +142,17 @@ internal class SxmicHistoryReceiver(
     private suspend fun undo(request: SxmicRequest): SxmicHistoryRunState {
         val id = request.id
         val params = request.undo ?: return report(id, SxmicProblem.HISTORY_INVALID)
-        val deleted = try {
+        val undone = try {
             store.undo(params.deliveryId)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
             return report(id, SxmicProblem.HISTORY_WRITE_FAILED)
         }
-        return when (val sent = retrying { api.historyUndoReceipt(id, params.deliveryId, deleted) }) {
+        val deleted = undone.result
+        return when (
+            val sent = retrying { api.historyUndoReceipt(id, params.deliveryId, deleted, undone.change) }
+        ) {
             is SxmicOutcome.Ok -> SxmicHistoryRunState.Removed(id, deleted)
             is SxmicOutcome.Failed -> failed(id, sent.failure)
         }

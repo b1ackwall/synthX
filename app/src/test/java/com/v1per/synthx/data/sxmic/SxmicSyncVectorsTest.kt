@@ -30,7 +30,7 @@ import kotlin.test.assertTrue
 
 /**
  * Reproduces the sync half of sXmic's test vectors (test resources sxmic/test-vectors.json): song IDs, vector
- * messages (and every rejection, in the spec's order), a large library's metadata chunks, and every one of the 104
+ * messages (and every rejection, in the spec's order), a large library's metadata chunks, and every one of the 110
  * examples, including each error code's.
  */
 class SxmicSyncVectorsTest {
@@ -253,8 +253,8 @@ class SxmicSyncVectorsTest {
         assertEquals(example("reconcile_chunk").obj("request").str("body_text"), body)
     }
 
-    @Test fun all104ExamplesAreRead() {
-        assertEquals(104, examples.size)
+    @Test fun all110ExamplesAreRead() {
+        assertEquals(110, examples.size)
         val read = mutableListOf<String>()
         for (example in examples) {
             val name = example.str("name")
@@ -282,9 +282,9 @@ class SxmicSyncVectorsTest {
 
                 name.startsWith("metadata_complete") -> decode(assertNotNull(body), MetadataCompleteAnswer.serializer())
 
-                name == "history_receipt" -> decode(assertNotNull(body), HistoryReceiptAnswer.serializer())
+                name.startsWith("history_receipt") -> decode(assertNotNull(body), HistoryReceiptAnswer.serializer())
 
-                name == "history_undo_receipt" -> decode(assertNotNull(body), UndoReceiptAnswer.serializer())
+                name.startsWith("history_undo_receipt") -> decode(assertNotNull(body), UndoReceiptAnswer.serializer())
 
                 name.startsWith("history_chunk_") && response["body_text"] != null ->
                     assertNotNull(Json.parseToJsonElement(response.str("body_text")).jsonObject["rows"], name)
@@ -307,7 +307,12 @@ class SxmicSyncVectorsTest {
                     SxmicVectorMessage.decode(hex(response.str("body_hex"))),
                 )
 
-                name == "vectors_ack" -> decode(assertNotNull(body), AckAnswer.serializer())
+                name.startsWith("vectors_ack") -> decode(assertNotNull(body), AckAnswer.serializer())
+
+                name == "library_check" -> assertEquals(
+                    "done",
+                    decode(assertNotNull(body), LibraryCheckAnswer.serializer()).state,
+                )
 
                 name == "reconcile_chunk" -> decode(assertNotNull(body), ReconcileChunkAnswer.serializer())
 
@@ -327,7 +332,7 @@ class SxmicSyncVectorsTest {
                 }
             }
         }
-        assertEquals(104, read.size)
+        assertEquals(110, read.size)
     }
 
     @Test fun everyErrorExampleMapsToItsCodeAndAFixedMessage() {

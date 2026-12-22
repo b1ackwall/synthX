@@ -41,12 +41,19 @@ internal interface SxmicSyncApi {
         chunk: MetadataChunkWire,
     ): SxmicOutcome<MetadataChunkAnswer>
 
-    /** Completes the library information; [deliveries] are left out of the body when there are none (section 7.5). */
+    /**
+     * Completes the library information (section 7.5); [deliveries] are left out of the body when there are none, and
+     * [fingerprint], of the library this request read, when it is null (section 7.18).
+     */
     suspend fun metadataComplete(
         requestId: String,
         entries: Int,
         deliveries: List<DeliveryCountWire> = emptyList(),
+        fingerprint: LibraryFingerprintWire? = null,
     ): SxmicOutcome<SxmicMetadataSummary>
+
+    /** Answers a library check (section 7.18). */
+    suspend fun libraryCheck(requestId: String, fingerprint: LibraryFingerprintWire): SxmicOutcome<Unit>
 
     /** One chunk of delivered plays as the PC sent it, at most [maxBytes] (section 7.16). */
     suspend fun historyChunk(requestId: String, index: Int, maxBytes: Int): SxmicOutcome<ByteArray>
@@ -56,10 +63,16 @@ internal interface SxmicSyncApi {
         deliveryId: String,
         added: Int,
         present: Int,
+        change: LibraryChangeWire? = null,
     ): SxmicOutcome<SxmicHistoryReceipt>
 
     /** The undo's receipt (section 7.17); the answer is the rows the PC stored as deleted. */
-    suspend fun historyUndoReceipt(requestId: String, deliveryId: String, deleted: Int): SxmicOutcome<Int>
+    suspend fun historyUndoReceipt(
+        requestId: String,
+        deliveryId: String,
+        deleted: Int,
+        change: LibraryChangeWire? = null,
+    ): SxmicOutcome<Int>
 
     /** Sends one cover as stored, [jpeg] being exactly the bytes [coverId] hashes (section 7.5, "Covers"). */
     suspend fun cover(requestId: String, coverId: String, jpeg: ByteArray): SxmicOutcome<CoverAnswer>
@@ -75,7 +88,12 @@ internal interface SxmicSyncApi {
     /** The next vector message, or null when none is ready (204). */
     suspend fun pullVectors(jobId: String, max: Int): SxmicOutcome<ByteArray?>
 
-    suspend fun ack(jobId: String, checksumHex: String, stored: List<String>): SxmicOutcome<AckAnswer>
+    suspend fun ack(
+        jobId: String,
+        checksumHex: String,
+        stored: List<String>,
+        change: LibraryChangeWire? = null,
+    ): SxmicOutcome<AckAnswer>
 
     suspend fun reconcileChunk(
         jobId: String,
@@ -132,19 +150,22 @@ internal class SxmicSyncClient(
         requestId: String,
         entries: Int,
         deliveries: List<DeliveryCountWire>,
+        fingerprint: LibraryFingerprintWire?,
     ): SxmicOutcome<SxmicMetadataSummary> {
         if (!isRequestId(requestId)) return malformed()
-        val body = if (deliveries.isEmpty()) {
-            encode(MetadataCompleteBody.serializer(), MetadataCompleteBody(entries))
-        } else {
-            encode(
-                MetadataCompleteWithDeliveriesBody.serializer(),
-                MetadataCompleteWithDeliveriesBody(entries, deliveries),
-            )
-        }
+        val body = encode(
+            MetadataCompleteBody.serializer(),
+            MetadataCompleteBody(entries, deliveries.ifEmpty { null }, fingerprint),
+        )
         return json("POST", "$REQUESTS/$requestId/metadata/complete", body, MetadataCompleteAnswer.serializer()).map {
             SxmicMetadataSummary(it.entries, it.missing, it.covers, it.files)
         }
+    }
+
+    override suspend fun libraryCheck(requestId: String, fingerprint: LibraryFingerprintWire): SxmicOutcome<Unit> {
+        if (!isRequestId(requestId)) return malformed()
+        val body = encode(LibraryCheckBody.serializer(), LibraryCheckBody(fingerprint))
+        return json("POST", "$REQUESTS/$requestId/library_check", body, LibraryCheckAnswer.serializer()).map { }
     }
 
     override suspend fun cover(requestId: String, coverId: String, jpeg: ByteArray) =
@@ -179,17 +200,23 @@ internal class SxmicSyncClient(
         deliveryId: String,
         added: Int,
         present: Int,
+        change: LibraryChangeWire?,
     ): SxmicOutcome<SxmicHistoryReceipt> {
         if (!isRequestId(requestId) || !SxmicHistoryLimits.isDeliveryId(deliveryId)) return malformed()
-        val body = encode(HistoryReceiptBody.serializer(), HistoryReceiptBody(deliveryId, added, present))
+        val body = encode(HistoryReceiptBody.serializer(), HistoryReceiptBody(deliveryId, added, present, change))
         return json("POST", "$REQUESTS/$requestId/history/receipt", body, HistoryReceiptAnswer.serializer()).map {
             SxmicHistoryReceipt(it.added, it.present)
         }
     }
 
-    override suspend fun historyUndoReceipt(requestId: String, deliveryId: String, deleted: Int): SxmicOutcome<Int> {
+    override suspend fun historyUndoReceipt(
+        requestId: String,
+        deliveryId: String,
+        deleted: Int,
+        change: LibraryChangeWire?,
+    ): SxmicOutcome<Int> {
         if (!isRequestId(requestId) || !SxmicHistoryLimits.isDeliveryId(deliveryId)) return malformed()
-        val body = encode(UndoReceiptBody.serializer(), UndoReceiptBody(deliveryId, deleted))
+        val body = encode(UndoReceiptBody.serializer(), UndoReceiptBody(deliveryId, deleted, change))
         return json("POST", "$REQUESTS/$requestId/history_undo/receipt", body, UndoReceiptAnswer.serializer())
             .map { it.deleted }
     }
@@ -261,9 +288,14 @@ internal class SxmicSyncClient(
         }
     }
 
-    override suspend fun ack(jobId: String, checksumHex: String, stored: List<String>): SxmicOutcome<AckAnswer> {
+    override suspend fun ack(
+        jobId: String,
+        checksumHex: String,
+        stored: List<String>,
+        change: LibraryChangeWire?,
+    ): SxmicOutcome<AckAnswer> {
         if (!isJobId(jobId)) return malformed()
-        val body = encode(AckBody.serializer(), AckBody(checksumHex, stored))
+        val body = encode(AckBody.serializer(), AckBody(checksumHex, stored, change))
         return json("POST", "$JOBS/$jobId/vectors/ack", body, AckAnswer.serializer())
     }
 

@@ -14,10 +14,16 @@ internal object SxmicSyncText {
     @StringRes
     fun kind(kind: SxmicRequestKind): Int = when (kind) {
         SxmicRequestKind.METADATA -> R.string.sxmic_kind_metadata
+
         SxmicRequestKind.DELIVER -> R.string.sxmic_kind_deliver
+
         SxmicRequestKind.HISTORY -> R.string.sxmic_kind_history
+
         SxmicRequestKind.HISTORY_UNDO -> R.string.sxmic_kind_history_undo
-        SxmicRequestKind.TRANSFER, SxmicRequestKind.UNKNOWN -> R.string.sxmic_kind_transfer
+
+        // A library check is never shown.
+        SxmicRequestKind.TRANSFER, SxmicRequestKind.LIBRARY_CHECK, SxmicRequestKind.UNKNOWN ->
+            R.string.sxmic_kind_transfer
     }
 
     @StringRes

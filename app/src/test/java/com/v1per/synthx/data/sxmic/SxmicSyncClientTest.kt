@@ -99,6 +99,18 @@ class SxmicSyncClientTest {
             client.metadataComplete(metadataRequest, 5, listOf(DeliveryCountWire(delivery, 6)))
         }.ok()
 
+        fun change(name: String): LibraryChangeWire = SxmicJson.decodeFromJsonElement(
+            LibraryChangeWire.serializer(),
+            Json.parseToJsonElement(examples.getValue(name).request().str("body_text"))
+                .jsonObject.getValue("library_change"),
+        )
+        val delivered = change("history_receipt_with_library_change")
+        run("metadata_complete_with_fingerprint") {
+            client.metadataComplete(metadataRequest, 5, listOf(DeliveryCountWire(delivery, 6)), delivered.before)
+        }.ok()
+        val check = examples.getValue("library_check").request().str("target").split('/')[4]
+        run("library_check") { client.libraryCheck(check, delivered.after) }.ok()
+
         val history = examples.getValue("history_accept").request().str("target").split('/')[4]
         val accepted = run("history_accept") { client.accept(history) }.ok()
         assertEquals(SxmicRequestKind.HISTORY, accepted.kind)
@@ -118,6 +130,7 @@ class SxmicSyncClientTest {
             SxmicHistoryReceipt(6, 0),
             run("history_receipt") { client.historyReceipt(history, delivery, 6, 0) }.ok(),
         )
+        run("history_receipt_with_library_change") { client.historyReceipt(history, delivery, 6, 0, delivered) }.ok()
         assertEquals(
             SxmicErrorCode.RECEIPT_MISMATCH,
             run("history_receipt_mismatch") { client.historyReceipt(history, delivery, 5, 0) }.failure().code,
@@ -128,6 +141,8 @@ class SxmicSyncClientTest {
         )
         val undo = examples.getValue("history_undo_receipt").request().str("target").split('/')[4]
         assertEquals(6, run("history_undo_receipt") { client.historyUndoReceipt(undo, delivery, 6) }.ok())
+        val undone = change("history_undo_receipt_with_library_change")
+        run("history_undo_receipt_with_library_change") { client.historyUndoReceipt(undo, delivery, 6, undone) }.ok()
 
         assertEquals(SxmicRequestState.IN_PROGRESS, run("request_accept") { client.accept(request) }.ok().state)
         assertNotNull(run("request_accept") { client.accept(request) }.ok().job)

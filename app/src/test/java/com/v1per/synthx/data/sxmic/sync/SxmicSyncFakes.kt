@@ -4,6 +4,8 @@ import com.v1per.synthx.data.db.SxmicSongDetails
 import com.v1per.synthx.data.sxmic.AckAnswer
 import com.v1per.synthx.data.sxmic.CoverAnswer
 import com.v1per.synthx.data.sxmic.DeliveryCountWire
+import com.v1per.synthx.data.sxmic.LibraryChangeWire
+import com.v1per.synthx.data.sxmic.LibraryFingerprintWire
 import com.v1per.synthx.data.sxmic.MetadataChunkAnswer
 import com.v1per.synthx.data.sxmic.MetadataChunkWire
 import com.v1per.synthx.data.sxmic.SxmicMetadataLimits
@@ -118,6 +120,9 @@ internal object SxmicSyncFixtures {
         ByteArray(size) { ((seed + 31 * it + 7 * (it shr 8)) and 0xFF).toByte() }
 }
 
+/** A phone without stored art. */
+internal val NO_ART = SxmicArtStamps { emptyMap() }
+
 /** A PC that answers every call from a script; unscripted calls succeed. Records each call as "name args". */
 internal class FakeSyncApi : SxmicSyncApi {
     val calls = mutableListOf<String>()
@@ -190,20 +195,53 @@ internal class FakeSyncApi : SxmicSyncApi {
     override suspend fun metadataChunk(requestId: String, index: Int, chunk: MetadataChunkWire) =
         record("metadata chunk $index") { onMetadataChunk(index, chunk) }
 
-    override suspend fun metadataComplete(requestId: String, entries: Int, deliveries: List<DeliveryCountWire>) =
-        record("metadata complete $entries") {
-            completedDeliveries += deliveries
-            onMetadataComplete(entries)
+    /** The fingerprint each completion carried, and the change each receipt and acknowledgement carried. */
+    val completedFingerprints = mutableListOf<LibraryFingerprintWire?>()
+    val changes = mutableListOf<LibraryChangeWire?>()
+
+    /** Each answered library check: its request and the fingerprint. */
+    val checks = mutableListOf<Pair<String, LibraryFingerprintWire>>()
+
+    override suspend fun metadataComplete(
+        requestId: String,
+        entries: Int,
+        deliveries: List<DeliveryCountWire>,
+        fingerprint: LibraryFingerprintWire?,
+    ) = record("metadata complete $entries") {
+        completedDeliveries += deliveries
+        completedFingerprints += fingerprint
+        onMetadataComplete(entries)
+    }
+
+    override suspend fun libraryCheck(requestId: String, fingerprint: LibraryFingerprintWire): SxmicOutcome<Unit> =
+        record("library check $requestId") {
+            checks += requestId to fingerprint
+            SxmicOutcome.Ok(Unit)
         }
 
     override suspend fun historyChunk(requestId: String, index: Int, maxBytes: Int) =
         record("history chunk $index") { onHistoryChunk(index) }
 
-    override suspend fun historyReceipt(requestId: String, deliveryId: String, added: Int, present: Int) =
-        record("history receipt $added $present") { onHistoryReceipt(added, present) }
+    override suspend fun historyReceipt(
+        requestId: String,
+        deliveryId: String,
+        added: Int,
+        present: Int,
+        change: LibraryChangeWire?,
+    ) = record("history receipt $added $present") {
+        changes += change
+        onHistoryReceipt(added, present)
+    }
 
-    override suspend fun historyUndoReceipt(requestId: String, deliveryId: String, deleted: Int) =
-        record("history undo receipt $deleted") { onUndoReceipt(deleted) }
+    override suspend fun historyUndoReceipt(
+        requestId: String,
+        deliveryId: String,
+        deleted: Int,
+        change: LibraryChangeWire?,
+    ) = record("history undo receipt $deleted") {
+        changes += change
+        onUndoReceipt(deleted)
+    }
 
     override suspend fun cover(requestId: String, coverId: String, jpeg: ByteArray) =
         record("cover ${coverId.take(SxmicSyncFixtures.COVER_ID_SHOWN)}") { onCover(coverId, jpeg) }
@@ -236,8 +274,11 @@ internal class FakeSyncApi : SxmicSyncApi {
         pulls.removeFirstOrNull() ?: SxmicOutcome.Ok(null)
     }
 
-    override suspend fun ack(jobId: String, checksumHex: String, stored: List<String>) =
-        record("ack ${stored.size}") { onAck(checksumHex, stored) }
+    override suspend fun ack(jobId: String, checksumHex: String, stored: List<String>, change: LibraryChangeWire?) =
+        record("ack ${stored.size}") {
+            changes += change
+            onAck(checksumHex, stored)
+        }
 
     override suspend fun reconcileChunk(jobId: String, index: Int, round: Int, totalChunks: Int, held: List<String>) =
         record("held $round $index/$totalChunks ${held.size}") { onReconcileChunk(index, held) }

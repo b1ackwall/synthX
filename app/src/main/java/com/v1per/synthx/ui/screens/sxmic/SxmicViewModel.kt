@@ -18,15 +18,15 @@ import com.v1per.synthx.data.sxmic.SxmicProtocol
 import com.v1per.synthx.data.sxmic.SxmicService
 import com.v1per.synthx.data.db.SynthXDatabase
 import com.v1per.synthx.data.sxmic.sync.AndroidSxmicHistoryStore
-import com.v1per.synthx.data.sxmic.sync.AndroidSxmicMetadataSource
 import com.v1per.synthx.data.sxmic.sync.SxmicHistoryReceiver
 import com.v1per.synthx.data.sxmic.sync.SxmicHistoryStaging
 import com.v1per.synthx.data.sxmic.sync.SxmicMetadataSender
-import com.v1per.synthx.data.sxmic.sync.SxmicStoredCovers
 import com.v1per.synthx.data.sxmic.sync.countOrNull
+import com.v1per.synthx.data.sxmic.sync.sxmicLibraryReader
+import com.v1per.synthx.data.sxmic.sync.sxmicMetadataSource
+import com.v1per.synthx.data.sxmic.sync.sxmicStoredCovers
 import com.v1per.synthx.data.sxmic.sync.RoomSxmicVectorStore
 import com.v1per.synthx.data.sxmic.sync.SxmicLink
-import com.v1per.synthx.data.sxmic.sync.SxmicProviderFiles
 import com.v1per.synthx.data.sxmic.sync.SxmicSyncService
 import com.v1per.synthx.data.sxmic.sync.SxmicVectorDatabase
 import com.v1per.synthx.data.sxmic.sync.SxmicSession
@@ -42,7 +42,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 import java.io.IOException
 import java.security.GeneralSecurityException
 import java.security.ProviderException
@@ -400,26 +399,25 @@ class SxmicViewModel internal constructor(
             metadataRunner = { api ->
                 SxmicMetadataSender(
                     api = api,
-                    source = metadataSource(app),
+                    source = sxmicMetadataSource(app),
                     vectors = RoomSxmicVectorStore(SxmicVectorDatabase.getInstance(app).vectorDao()),
-                    covers = SxmicStoredCovers(File(app.filesDir, SxmicStoredCovers.ART_DIR)),
+                    covers = sxmicStoredCovers(app),
+                    art = sxmicStoredCovers(app),
                     io = Dispatchers.IO,
                 )
             },
             historyRunner = { api ->
                 SxmicHistoryReceiver(
                     api = api,
-                    store = AndroidSxmicHistoryStore { SynthXDatabase.getInstance(app) },
+                    store = AndroidSxmicHistoryStore(
+                        database = { SynthXDatabase.getInstance(app) },
+                        rest = sxmicLibraryReader(app)::rest,
+                    ),
                     staging = SxmicHistoryStaging.of(app),
                     io = Dispatchers.IO,
                 )
             },
-            songCount = { limits -> withContext(Dispatchers.IO) { metadataSource(app).countOrNull(limits) } },
-        )
-
-        private fun metadataSource(app: Context) = AndroidSxmicMetadataSource(
-            database = { SynthXDatabase.getInstance(app) },
-            provider = SxmicProviderFiles(app.contentResolver),
+            songCount = { limits -> withContext(Dispatchers.IO) { sxmicMetadataSource(app).countOrNull(limits) } },
         )
     }
 

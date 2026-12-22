@@ -86,7 +86,7 @@ internal object SxmicSyncDecision {
             SxmicRequestKind.METADATA -> metadata(request, alwaysAllowed)
             SxmicRequestKind.TRANSFER, SxmicRequestKind.DELIVER -> job(request, stored, serviceRunning)
             SxmicRequestKind.HISTORY, SxmicRequestKind.HISTORY_UNDO -> history(request)
-            SxmicRequestKind.UNKNOWN -> SxmicSyncStep.Idle
+            SxmicRequestKind.LIBRARY_CHECK, SxmicRequestKind.UNKNOWN -> SxmicSyncStep.Idle
         }
     }
 

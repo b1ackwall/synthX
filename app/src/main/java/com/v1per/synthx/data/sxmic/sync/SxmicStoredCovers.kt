@@ -19,7 +19,21 @@ internal fun interface SxmicCoverReader {
  * as it is (PROTOCOL.md 7.5, "Covers"): never decoded, scaled or re-encoded. Only these bytes and their hash leave
  * the phone: never a path, a file name or a URI.
  */
-internal class SxmicStoredCovers(private val artDir: File) : SxmicCoverReader {
+internal class SxmicStoredCovers(private val artDir: File) :
+    SxmicCoverReader,
+    SxmicArtStamps {
+    /** Each song's stored art with its size and modification time: one folder listing, no file opened. */
+    override fun stamps(): Map<String, String> {
+        val stamps = HashMap<String, String>()
+        for (file in artDir.listFiles().orEmpty()) {
+            val name = file.name
+            if (!name.startsWith(ART_PREFIX) || !name.endsWith(ART_SUFFIX)) continue
+            val songId = name.substring(ART_PREFIX.length, name.length - ART_SUFFIX.length)
+            if (SxmicSongId.isSongId(songId)) stamps[songId] = "${file.length()}:${file.lastModified()}"
+        }
+        return stamps
+    }
+
     override fun read(songId: String, maxBytes: Int): SxmicCover? {
         if (!SxmicSongId.isSongId(songId)) return null
         val file = File(artDir, "$ART_PREFIX$songId$ART_SUFFIX")
@@ -57,10 +71,11 @@ internal class SxmicStoredCovers(private val artDir: File) : SxmicCoverReader {
             bytes[bytes.size - 2] == 0xFF.toByte() && bytes[bytes.size - 1] == 0xD9.toByte()
 
         /** A cover's ID: the SHA-256 of its bytes, lowercase hex. */
-        fun sha256Hex(bytes: ByteArray): String {
-            val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
-            val out = StringBuilder(digest.size * 2)
-            for (byte in digest) {
+        fun sha256Hex(bytes: ByteArray): String = hex(MessageDigest.getInstance("SHA-256").digest(bytes))
+
+        fun hex(bytes: ByteArray): String {
+            val out = StringBuilder(bytes.size * 2)
+            for (byte in bytes) {
                 val value = byte.toInt() and BYTE_MASK
                 out.append(HEX_DIGITS[value shr NIBBLE_BITS]).append(HEX_DIGITS[value and NIBBLE_MASK])
             }

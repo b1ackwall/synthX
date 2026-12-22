@@ -1,5 +1,6 @@
 package com.v1per.synthx.data.sxmic.sync
 
+import com.v1per.synthx.data.sxmic.LibraryChangeWire
 import com.v1per.synthx.data.sxmic.SxmicBackoff
 import com.v1per.synthx.data.sxmic.SxmicErrorCode
 import com.v1per.synthx.data.sxmic.SxmicFailure
@@ -16,6 +17,7 @@ import com.v1per.synthx.data.sxmic.SxmicSyncLimits
 import com.v1per.synthx.data.sxmic.SxmicUploadReader
 import com.v1per.synthx.data.sxmic.SxmicUploadSong
 import com.v1per.synthx.data.sxmic.SxmicUploadState
+import com.v1per.synthx.data.sxmic.SxmicVectorBatch
 import com.v1per.synthx.data.sxmic.SxmicVectorMessage
 import com.v1per.synthx.data.sxmic.isUnauthenticated
 import kotlinx.coroutines.delay
@@ -85,6 +87,7 @@ internal class SxmicJobRunner(
     private val api: SxmicSyncApi,
     private val files: SxmicSongFiles,
     private val vectors: SxmicVectorStore,
+    private val library: suspend () -> SxmicLibraryState?,
     private val backoff: SxmicBackoff = SxmicBackoff(),
     private val sleep: suspend (Long) -> Unit = { delay(it) },
     private val clock: () -> Long = System::currentTimeMillis,
@@ -101,6 +104,9 @@ internal class SxmicJobRunner(
 
     private var unreachableSince: Long? = null
     private val songFailures = HashMap<String, Int>()
+
+    /** The songs of stored messages whose acknowledgement got no answer, with the version each held before. */
+    private val unacknowledged = HashMap<String, String?>()
     private var lastJob: SxmicJob? = null
 
     suspend fun run(jobId: String): SxmicRunOutcome {
@@ -280,6 +286,7 @@ internal class SxmicJobRunner(
 
             is SxmicVectorMessage.Result.Accepted -> decoded.batch
         }
+        val before = library()
         try {
             vectors.store(batch)
         } catch (_: SxmicVectorStorageFullException) {
@@ -287,10 +294,31 @@ internal class SxmicJobRunner(
         } catch (_: SxmicVectorStoreException) {
             return report(job, SxmicProblem.PHONE_ERROR)
         }
-        return when (val acked = call { api.ack(job.id, batch.checksumHex, batch.ids) }) {
-            is SxmicOutcome.Ok -> Step.Ok
+        val change = changeOf(before, batch)
+        return when (val acked = call { api.ack(job.id, batch.checksumHex, batch.ids, change) }) {
+            is SxmicOutcome.Ok -> {
+                unacknowledged.clear()
+                Step.Ok
+            }
+
             is SxmicOutcome.Failed -> Step.Failed(acked.failure)
         }
+    }
+
+    /**
+     * The library's fingerprints without and with [batch] (PROTOCOL.md 7.18), from the library as it was read before
+     * the batch was stored. The PC sends every unacknowledged vector again, so a song of an earlier message that this
+     * one holds too was never acknowledged and counts as not stored yet; one it does not hold was, and only the
+     * answer was lost.
+     */
+    private fun changeOf(state: SxmicLibraryState?, batch: SxmicVectorBatch): LibraryChangeWire? {
+        unacknowledged.keys.retainAll(batch.ids.toSet())
+        if (state == null) return null
+        for (id in batch.ids) if (id !in unacknowledged) unacknowledged[id] = state.versions[id]
+        val before = HashMap(state.versions)
+        for ((id, version) in unacknowledged) if (version == null) before.remove(id) else before[id] = version
+        val after = before + batch.ids.associateWith { batch.version }
+        return LibraryChangeWire(state.fingerprint(before), state.fingerprint(after))
     }
 
     private suspend fun reconcile(job: SxmicJob, round: Int): Step {

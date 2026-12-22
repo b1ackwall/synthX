@@ -1374,7 +1374,7 @@
           "Authorization": "Bearer FH80gxmOjqV-XKYIOMt3DefZUd_ZveZzRFcxfZhEhNk",
           "Content-Type": "application/json"
         },
-        "body_text": "{\"kinds\":[\"metadata\",\"transfer\",\"deliver\",\"history\",\"history_undo\"]}"
+        "body_text": "{\"kinds\":[\"metadata\",\"transfer\",\"deliver\",\"history\",\"history_undo\",\"library_check\"]}"
       },
       "response": {
         "status": 200,
@@ -2407,7 +2407,7 @@
           "Authorization": "Bearer FH80gxmOjqV-XKYIOMt3DefZUd_ZveZzRFcxfZhEhNk",
           "Content-Type": "application/json"
         },
-        "body_text": "{\"kinds\":[\"metadata\",\"transfer\",\"deliver\",\"history\",\"history_undo\"]}"
+        "body_text": "{\"kinds\":[\"metadata\",\"transfer\",\"deliver\",\"history\",\"history_undo\",\"library_check\"]}"
       },
       "response": {
         "status": 200,
@@ -2675,7 +2675,7 @@
           "Authorization": "Bearer FH80gxmOjqV-XKYIOMt3DefZUd_ZveZzRFcxfZhEhNk",
           "Content-Type": "application/json"
         },
-        "body_text": "{\"kinds\":[\"metadata\",\"transfer\",\"deliver\",\"history\",\"history_undo\"]}"
+        "body_text": "{\"kinds\":[\"metadata\",\"transfer\",\"deliver\",\"history\",\"history_undo\",\"library_check\"]}"
       },
       "response": {
         "status": 200,
@@ -2816,6 +2816,166 @@
           "delivered": 1
         }
       }
+    },
+    {
+      "name": "ping_with_library_check",
+      "request": {
+        "method": "POST",
+        "target": "/sync/v1/ping",
+        "headers": {
+          "Authorization": "Bearer FH80gxmOjqV-XKYIOMt3DefZUd_ZveZzRFcxfZhEhNk",
+          "Content-Type": "application/json"
+        },
+        "body_text": "{\"kinds\":[\"metadata\",\"transfer\",\"deliver\",\"history\",\"history_undo\",\"library_check\"]}"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "device_id": "d_6yuQMIee0j9E",
+          "server_time": 1767229200,
+          "heartbeat_s": 10,
+          "requests": [
+            {
+              "id": "r_Lc5tV9nHb2Ys",
+              "kind": "library_check",
+              "state": "pending",
+              "reason": null,
+              "created_at": 1767229200,
+              "expires_at": 1767229220,
+              "params": {},
+              "job": null
+            }
+          ]
+        }
+      },
+      "note": "the phone answers by itself: no prompt and nothing visible (7.18)"
+    },
+    {
+      "name": "library_check",
+      "request": {
+        "method": "POST",
+        "target": "/sync/v1/requests/r_Lc5tV9nHb2Ys/library_check",
+        "headers": {
+          "Authorization": "Bearer FH80gxmOjqV-XKYIOMt3DefZUd_ZveZzRFcxfZhEhNk",
+          "Content-Type": "application/json"
+        },
+        "body_text": "{\"library_fingerprint\":{\"version\":1,\"value\":\"3314319135ce8220aed824b1781cee8dc1e91a05784601cdfecca8ce896e464a\"}}"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "state": "done"
+        }
+      },
+      "note": "the fingerprint of the library as it is now; answering again changes nothing"
+    },
+    {
+      "name": "metadata_complete_with_fingerprint",
+      "request": {
+        "method": "POST",
+        "target": "/sync/v1/requests/r_Sg4nB8vXq1Lc/metadata/complete",
+        "headers": {
+          "Authorization": "Bearer FH80gxmOjqV-XKYIOMt3DefZUd_ZveZzRFcxfZhEhNk",
+          "Content-Type": "application/json"
+        },
+        "body_text": "{\"entries\":5,\"deliveries\":[{\"id\":\"h_Dv5nR1sKp8Wy\",\"rows\":6}],\"library_fingerprint\":{\"version\":1,\"value\":\"0ec2cb3f866c9a075b98befe687bbf24466c141de0073e51edf3a64233a6189a\"}}"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "state": "done",
+          "entries": 5,
+          "missing": 1,
+          "covers": 2,
+          "files": 3
+        }
+      },
+      "note": "the fingerprint of the library the phone read for this request"
+    },
+    {
+      "name": "history_receipt_with_library_change",
+      "request": {
+        "method": "POST",
+        "target": "/sync/v1/requests/r_Hs7mQ2pLw9Xe/history/receipt",
+        "headers": {
+          "Authorization": "Bearer FH80gxmOjqV-XKYIOMt3DefZUd_ZveZzRFcxfZhEhNk",
+          "Content-Type": "application/json"
+        },
+        "body_text": "{\"delivery_id\":\"h_Dv5nR1sKp8Wy\",\"added\":6,\"present\":0,\"library_change\":{\"before\":{\"version\":1,\"value\":\"0ec2cb3f866c9a075b98befe687bbf24466c141de0073e51edf3a64233a6189a\"},\"after\":{\"version\":1,\"value\":\"3314319135ce8220aed824b1781cee8dc1e91a05784601cdfecca8ce896e464a\"}}}"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "state": "done",
+          "added": 6,
+          "present": 0
+        }
+      },
+      "note": "before and after are read inside the transaction that wrote the plays"
+    },
+    {
+      "name": "history_undo_receipt_with_library_change",
+      "request": {
+        "method": "POST",
+        "target": "/sync/v1/requests/r_Un4dK8rTq3Zb/history_undo/receipt",
+        "headers": {
+          "Authorization": "Bearer FH80gxmOjqV-XKYIOMt3DefZUd_ZveZzRFcxfZhEhNk",
+          "Content-Type": "application/json"
+        },
+        "body_text": "{\"delivery_id\":\"h_Dv5nR1sKp8Wy\",\"deleted\":6,\"library_change\":{\"before\":{\"version\":1,\"value\":\"3314319135ce8220aed824b1781cee8dc1e91a05784601cdfecca8ce896e464a\"},\"after\":{\"version\":1,\"value\":\"0ec2cb3f866c9a075b98befe687bbf24466c141de0073e51edf3a64233a6189a\"}}}"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "state": "done",
+          "deleted": 6
+        }
+      },
+      "note": "before and after are read inside the transaction that deleted the plays"
+    },
+    {
+      "name": "vectors_ack_with_library_change",
+      "request": {
+        "method": "POST",
+        "target": "/sync/v1/jobs/j_Hc8wT1yRe5Ua/vectors/ack",
+        "headers": {
+          "Authorization": "Bearer FH80gxmOjqV-XKYIOMt3DefZUd_ZveZzRFcxfZhEhNk",
+          "Content-Type": "application/json"
+        },
+        "body_text": "{\"message\":\"9fb554b8cfa456fee0bc201523abd87eedd9f760cd4e8ab80cb6b78892e37ce0\",\"stored\":[\"dbe6c9a6e4e84ffdda1fa6c965eddec882db882eeef7b344319e95d94c3c5dbb\"],\"library_change\":{\"before\":{\"version\":1,\"value\":\"0ec2cb3f866c9a075b98befe687bbf24466c141de0073e51edf3a64233a6189a\"},\"after\":{\"version\":1,\"value\":\"3314319135ce8220aed824b1781cee8dc1e91a05784601cdfecca8ce896e464a\"}}}"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "acked": 1,
+          "delivered": 1
+        }
+      },
+      "note": "after is before with this message's songs added"
     },
     {
       "name": "reconcile_chunk",

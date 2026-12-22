@@ -2,6 +2,8 @@ package com.v1per.synthx.data.sxmic.sync
 
 import com.v1per.synthx.data.sxmic.SxmicFailure
 import com.v1per.synthx.data.sxmic.SxmicHistoryParams
+import com.v1per.synthx.data.sxmic.LibraryChangeWire
+import com.v1per.synthx.data.sxmic.LibraryFingerprintWire
 import com.v1per.synthx.data.sxmic.SxmicHistoryReceipt
 import com.v1per.synthx.data.sxmic.SxmicHistoryRow
 import com.v1per.synthx.data.sxmic.SxmicOutcome
@@ -66,18 +68,25 @@ class SxmicHistoryReceiverTest {
         val written = mutableListOf<Pair<String, List<SxmicHistoryRow>>>()
         val undone = mutableListOf<String>()
         var failWrite = false
+        var change: LibraryChangeWire? = LibraryChangeWire(
+            LibraryFingerprintWire(1, "a".repeat(64)),
+            LibraryFingerprintWire(1, "b".repeat(64)),
+        )
 
         override suspend fun songIds() = songs
 
-        override suspend fun write(deliveryId: String, rows: List<SxmicHistoryRow>): SxmicHistoryReceipt {
+        override suspend fun write(
+            deliveryId: String,
+            rows: List<SxmicHistoryRow>,
+        ): SxmicLibraryWritten<SxmicHistoryReceipt> {
             if (failWrite) error("disk full")
             written += deliveryId to rows
-            return SxmicHistoryReceipt(rows.size - 1, 1)
+            return SxmicLibraryWritten(SxmicHistoryReceipt(rows.size - 1, 1), change)
         }
 
-        override suspend fun undo(deliveryId: String): Int {
+        override suspend fun undo(deliveryId: String): SxmicLibraryWritten<Int> {
             undone += deliveryId
-            return 4
+            return SxmicLibraryWritten(4, change)
         }
     }
 
@@ -107,6 +116,7 @@ class SxmicHistoryReceiverTest {
         assertEquals(params.deliveryId, deliveryId)
         assertEquals(history.getValue("rows").jsonArray.size, rows.size)
         assertEquals(listOf("history chunk 0", "history chunk 1", "history receipt 5 1"), api.calls)
+        assertEquals(listOf(store.change), api.changes)
         stagingIsEmpty()
     }
 
@@ -178,5 +188,6 @@ class SxmicHistoryReceiverTest {
         assertEquals(SxmicHistoryRunState.Removed(SxmicSyncFixtures.REQUEST_ID, 4), run(undo))
         assertEquals(listOf(params.deliveryId), store.undone)
         assertEquals(listOf("history undo receipt 4"), api.calls)
+        assertEquals(listOf(store.change), api.changes)
     }
 }

@@ -4,6 +4,7 @@ import com.v1per.synthx.data.sxmic.SxmicErrorCode
 import com.v1per.synthx.data.sxmic.SxmicFailure
 import com.v1per.synthx.data.sxmic.SxmicOutcome
 import com.v1per.synthx.data.sxmic.SxmicPermissionCheck
+import com.v1per.synthx.data.sxmic.LibraryFingerprintWire
 import com.v1per.synthx.data.sxmic.SxmicPing
 import com.v1per.synthx.data.sxmic.SxmicRequestKind
 import com.v1per.synthx.ui.testing.TestTimeouts
@@ -48,9 +49,18 @@ class SxmicSessionTest {
             },
             scope,
             dispatcher,
-            { FakeSyncApi() },
+            { api },
+            library = {
+                fingerprints++
+                computing()
+                fingerprint
+            },
         )
     }
+    private val api = FakeSyncApi()
+    private var fingerprints = 0
+    private var computing: suspend () -> Unit = {}
+    private var fingerprint: LibraryFingerprintWire? = LibraryFingerprintWire(1, "a".repeat(64))
 
     @After fun tearDown() = scope.cancel()
 
@@ -122,6 +132,47 @@ class SxmicSessionTest {
         service.pingResult = { SxmicOutcome.Ok(SxmicPing(10, listOf(unknown))) }
         session.pingSoon()
         assertNull(session.state.value.openRequest)
+        hold.release()
+    }
+
+    private fun check(id: String) = SxmicSyncFixtures.request(kind = SxmicRequestKind.LIBRARY_CHECK, id = id)
+
+    /** PROTOCOL.md 7.18: answered once however often the PC repeats it, and nothing of it reaches the page. */
+    @Test fun aLibraryCheckIsAnsweredOnceAndNeverShown() {
+        service.pingResult = { SxmicOutcome.Ok(SxmicPing(10, listOf(check("r_AAAAAAAAAAAA")))) }
+        val hold = session.acquire(SxmicSession.Holder.PAGE)
+        assertNull(session.state.value.openRequest)
+        assertNull(session.metadataSend.value)
+        session.pingSoon()
+        assertEquals(listOf("library check r_AAAAAAAAAAAA"), api.calls)
+        assertEquals(1, fingerprints)
+        service.pingResult = { SxmicOutcome.Ok(SxmicPing(10, listOf(check("r_BBBBBBBBBBBB")))) }
+        session.pingSoon()
+        assertEquals(listOf("r_AAAAAAAAAAAA", "r_BBBBBBBBBBBB"), api.checks.map { it.first })
+        assertEquals(setOf(fingerprint), api.checks.map { it.second }.toSet())
+        hold.release()
+    }
+
+    /** The heartbeat goes on while the fingerprint is computed, so the user's request is not held back. */
+    @Test fun aRequestArrivesWhileALibraryCheckIsComputed() {
+        computing = { awaitCancellation() }
+        service.pingResult = { SxmicOutcome.Ok(SxmicPing(10, listOf(check("r_AAAAAAAAAAAA")))) }
+        val hold = session.acquire(SxmicSession.Holder.PAGE)
+        assertEquals(1, fingerprints)
+        val metadata = SxmicSyncFixtures.request(kind = SxmicRequestKind.METADATA)
+        service.pingResult = { SxmicOutcome.Ok(SxmicPing(10, listOf(metadata))) }
+        session.pingSoon()
+        assertEquals(metadata, session.state.value.openRequest)
+        assertEquals(emptyList(), api.calls)
+        hold.release()
+    }
+
+    @Test fun aFingerprintThatCannotBeReadIsNotSent() {
+        fingerprint = null
+        service.pingResult = { SxmicOutcome.Ok(SxmicPing(10, listOf(check("r_AAAAAAAAAAAA")))) }
+        val hold = session.acquire(SxmicSession.Holder.PAGE)
+        assertEquals(1, fingerprints)
+        assertEquals(emptyList(), api.calls)
         hold.release()
     }
 

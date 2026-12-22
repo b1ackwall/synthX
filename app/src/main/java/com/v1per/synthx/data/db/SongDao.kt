@@ -185,7 +185,13 @@ interface SongDao {
      * [maxDeliveries] deliveries, in one transaction.
      */
     @Transaction
-    suspend fun getSxmicSongDetails(maxDeliveries: Int): SxmicSongDetails = SxmicSongDetails(
+    suspend fun getSxmicSongDetails(maxDeliveries: Int): SxmicSongDetails = readSxmicSongDetails(maxDeliveries)
+
+    /**
+     * [getSxmicSongDetails] for a caller already inside a transaction. It opens none of its own: a nested one that
+     * failed would roll the caller's write back even if the caller caught the failure.
+     */
+    suspend fun readSxmicSongDetails(maxDeliveries: Int): SxmicSongDetails = SxmicSongDetails(
         getSxmicSongDetailRows(),
         getSxmicSongArtistRows(),
         getSxmicImportedPlays(),

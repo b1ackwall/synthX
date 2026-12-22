@@ -1,5 +1,7 @@
 package com.v1per.synthx.data.sxmic
 
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
@@ -65,9 +67,19 @@ internal data class MetadataChunkAnswer(
     @SerialName("total_entries") val totalEntries: Int = 0,
 )
 
-/** `POST .../requests/{request}/metadata/complete` body: the number of songs sent in all. */
+/**
+ * `POST .../requests/{request}/metadata/complete` body: the number of songs sent in all, the deliveries held and the
+ * fingerprint of the library read for this request (section 7.18). What is null is left out.
+ */
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
-internal data class MetadataCompleteBody(val entries: Int)
+internal data class MetadataCompleteBody(
+    val entries: Int,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val deliveries: List<DeliveryCountWire>? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    @SerialName("library_fingerprint")
+    val libraryFingerprint: LibraryFingerprintWire? = null,
+)
 
 /** The completion answer: the snapshot the PC stored. Counts only. */
 @Serializable

@@ -83,6 +83,7 @@ class SxmicSyncService : Service() {
                     SxmicProviderFiles(contentResolver),
                 ),
                 vectors = RoomSxmicVectorStore(SxmicVectorDatabase.getInstance(applicationContext).vectorDao()),
+                library = sxmicLibraryReader(applicationContext)::state,
                 onProgress = ::onProgress,
             ).run(job.jobId)
             when (outcome) {

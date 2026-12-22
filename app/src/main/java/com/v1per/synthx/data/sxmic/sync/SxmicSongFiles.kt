@@ -1,6 +1,7 @@
 package com.v1per.synthx.data.sxmic.sync
 
 import android.content.ContentResolver
+import android.content.Context
 import android.database.Cursor
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -12,6 +13,8 @@ import com.v1per.synthx.data.db.SynthXDatabase
 import com.v1per.synthx.data.sxmic.SxmicHistoryLimits
 import com.v1per.synthx.data.repository.RepositoryDbOperation
 import com.v1per.synthx.data.repository.SongRepository
+import kotlinx.coroutines.Dispatchers
+import java.io.File
 import java.io.FileNotFoundException
 import java.io.InputStream
 
@@ -113,6 +116,23 @@ internal class AndroidSxmicMetadataSource(
 
     override fun info(fileUri: String): SxmicFileInfo? = provider.info(fileUri)
 }
+
+/** [SxmicMetadataSource] over the app's database and content resolver. */
+internal fun sxmicMetadataSource(app: Context): SxmicMetadataSource = AndroidSxmicMetadataSource(
+    database = { SynthXDatabase.getInstance(app) },
+    provider = SxmicProviderFiles(app.contentResolver),
+)
+
+/** The stored art in the app's files. */
+internal fun sxmicStoredCovers(app: Context) = SxmicStoredCovers(File(app.filesDir, SxmicStoredCovers.ART_DIR))
+
+/** The library fingerprint's reader over the app's databases and stored art. */
+internal fun sxmicLibraryReader(app: Context) = SxmicLibraryReader(
+    details = sxmicMetadataSource(app)::read,
+    vectors = RoomSxmicVectorStore(SxmicVectorDatabase.getInstance(app).vectorDao()),
+    art = sxmicStoredCovers(app),
+    io = Dispatchers.IO,
+)
 
 /** The placeholder file path a retag leaves on the old row (SongDao.clearFilePathForRetag). */
 internal const val STALE_PREFIX = "stale://"

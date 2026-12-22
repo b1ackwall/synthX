@@ -3,6 +3,9 @@ package com.v1per.synthx.data.sxmic.sync
 import com.v1per.synthx.data.sxmic.NextWire
 import com.v1per.synthx.data.sxmic.toAction
 import com.v1per.synthx.data.sxmic.ReconcileCompleteAnswer
+import com.v1per.synthx.data.db.SxmicSongDetailRow
+import com.v1per.synthx.data.db.SxmicSongDetails
+import com.v1per.synthx.data.sxmic.LibraryChangeWire
 import com.v1per.synthx.data.sxmic.SxmicBackoff
 import com.v1per.synthx.data.sxmic.SxmicErrorCode
 import com.v1per.synthx.data.sxmic.SxmicFailure
@@ -28,6 +31,7 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 /** The job runner against a scripted PC: every `next.action`, every skip reason, and every way a run ends. */
@@ -46,6 +50,7 @@ class SxmicJobRunnerTest {
         api = api,
         files = files,
         vectors = vectors,
+        library = { state(vectors.versions()).takeIf { libraryReadable } },
         backoff = SxmicBackoff(random = { 0.5 }),
         sleep = {
             sleeps += it
@@ -54,6 +59,63 @@ class SxmicJobRunnerTest {
         clock = { now },
         onProgress = { progress += it },
     )
+
+    private var libraryReadable = true
+    private val messageSong = "dbe6c9a6e4e84ffdda1fa6c965eddec882db882eeef7b344319e95d94c3c5dbb"
+
+    /** A library of the message's song and another, holding [versions]. */
+    private fun state(versions: Map<String, String>) = SxmicLibraryState.of(
+        SxmicSongDetails(
+            listOf(messageSong, "0".repeat(64)).map {
+                SxmicSongDetailRow(it, "Invented", null, 1, "content://$it", false, null)
+            },
+            emptyList(),
+        ),
+        SxmicLibraryRest(emptyMap(), versions),
+    )
+
+    private fun change(before: Map<String, String>, after: Map<String, String>) =
+        LibraryChangeWire(state(before).fingerprint(), state(after).fingerprint())
+
+    /** PROTOCOL.md 7.18: before and after differ by the message alone. */
+    @Test fun anAcknowledgementCarriesTheLibraryBeforeAndAfterItsMessage() {
+        vectors.rows["0".repeat(64)] = "old" to ByteArray(0)
+        script(SxmicNextAction.Pull(1))
+        api.pulls += SxmicOutcome.Ok(vectorMessage())
+        run()
+        val held = mapOf("0".repeat(64) to "old")
+        val expected = change(held, held + (messageSong to SxmicVectorMessage.VECTOR_VERSION))
+        assertEquals(listOf<LibraryChangeWire?>(expected), api.changes)
+        assertNotEquals(expected.before, expected.after)
+    }
+
+    /** The message comes again because its acknowledgement failed: the PC never counted it, so neither does before. */
+    @Test fun aMessageSentAgainCountsAsNotStoredBefore() {
+        script(SxmicNextAction.Pull(1), SxmicNextAction.Pull(1))
+        api.pulls += SxmicOutcome.Ok(vectorMessage())
+        api.pulls += SxmicOutcome.Ok(vectorMessage())
+        var refused = true
+        api.onAck = { _, ids ->
+            if (refused) {
+                refused = false
+                SxmicOutcome.Failed(SxmicFailure.MalformedResponse)
+            } else {
+                SxmicOutcome.Ok(com.v1per.synthx.data.sxmic.AckAnswer(ids.size, ids.size))
+            }
+        }
+        run()
+        val expected = change(emptyMap(), mapOf(messageSong to SxmicVectorMessage.VECTOR_VERSION))
+        assertEquals(listOf<LibraryChangeWire?>(expected, expected), api.changes)
+    }
+
+    @Test fun anUnreadableLibraryLeavesTheChangeOutAndStoresTheVectors() {
+        libraryReadable = false
+        script(SxmicNextAction.Pull(1))
+        api.pulls += SxmicOutcome.Ok(vectorMessage())
+        assertIs<SxmicRunOutcome.Finished>(run())
+        assertEquals(listOf<LibraryChangeWire?>(null), api.changes)
+        assertEquals(setOf(messageSong), vectors.rows.keys.toSet())
+    }
 
     private fun run(): SxmicRunOutcome = runBlocking { runner().run(SxmicSyncFixtures.JOB_ID) }
 

@@ -1,5 +1,7 @@
 package com.v1per.synthx.data.sxmic
 
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -114,8 +116,15 @@ internal data class PauseBody(val reason: String)
 @Serializable
 internal data class ReportBody(val problem: String)
 
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
-internal data class AckBody(val message: String, val stored: List<String>)
+internal data class AckBody(
+    val message: String,
+    val stored: List<String>,
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    @SerialName("library_change")
+    val libraryChange: LibraryChangeWire? = null,
+)
 
 @Serializable
 internal data class AckAnswer(val acked: Int = 0, val delivered: Int = 0)
@@ -143,6 +152,9 @@ enum class SxmicRequestKind(val wire: String) {
     DELIVER("deliver"),
     HISTORY("history"),
     HISTORY_UNDO("history_undo"),
+
+    /** Answered silently by the session (section 7.18): never the page's open request, never asked about or shown. */
+    LIBRARY_CHECK("library_check"),
     UNKNOWN(""),
     ;
 

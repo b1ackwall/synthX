@@ -44,6 +44,8 @@ class SxmicSourceRulesTest {
             "sync/SxmicStoredCovers.kt",
             "sync/SxmicHistoryReceiver.kt",
             "sync/SxmicHistoryStore.kt",
+            "sync/SxmicLibraryState.kt",
+            "SxmicLibraryWire.kt",
             "SxmicMetadataWire.kt",
             "SxmicHistoryWire.kt",
             "SxmicHistoryRows.kt",
@@ -194,6 +196,30 @@ class SxmicSourceRulesTest {
             ).findAll(store).count(),
         )
         assertTrue("File(context.noBackupFilesDir, DIR)" in store, "staging under noBackupFilesDir")
+    }
+
+    /**
+     * The library check is silent (PROTOCOL.md 7.18): only the session answers it, and no page or notification code
+     * does more than leave the kind out.
+     */
+    @Test fun theLibraryCheckIsAnsweredByTheSessionAndShownNowhere() {
+        val code = sxmicCode.mapValues { it.value.replace(COMMENT, "") }
+        val callers = code.filterValues { ".libraryCheck(" in it }.keys.map { it.substringAfterLast('/') }
+        assertEquals(listOf("SxmicSession.kt"), callers)
+        val screens = code.filterKeys { "/ui/screens/sxmic/" in it.replace(File.separatorChar, '/') }
+            .filterValues { "LIBRARY_CHECK" in it }.keys.map { it.substringAfterLast('/') }.toSet()
+        assertEquals(setOf("SxmicSyncDecision.kt", "SxmicSyncText.kt"), screens)
+        val decision = code.entries.single { it.key.endsWith("SxmicSyncDecision.kt") }.value
+        assertTrue("SxmicRequestKind.LIBRARY_CHECK, SxmicRequestKind.UNKNOWN -> SxmicSyncStep.Idle" in decision)
+    }
+
+    /** The fingerprint asks no provider and opens no art file: its reader only lists and stamps. */
+    @Test fun theLibraryFingerprintOpensNoFile() {
+        val state = sxmicCode.entries.single { it.key.endsWith("SxmicLibraryState.kt") }.value.replace(COMMENT, "")
+        assertTrue(Regex("""readBytes|inputStream|ContentResolver|\.info\(|\.open\(""").find(state) == null)
+        val covers = sxmicCode.entries.single { it.key.endsWith("SxmicStoredCovers.kt") }.value.replace(COMMENT, "")
+        val stamps = covers.substringAfter("fun stamps()").substringBefore("override fun read(")
+        assertTrue("lastModified()" in stamps && "readBytes" !in stamps, stamps)
     }
 
     @Test fun theSxmicPackagesNeverLogOrPrint() {

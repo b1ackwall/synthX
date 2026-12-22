@@ -1,5 +1,7 @@
 package com.v1per.synthx.data.sxmic
 
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -21,19 +23,30 @@ data class SxmicHistoryParams(
 data class SxmicUndoParams(val deliveryId: String, val rows: Long, val createdAtSeconds: Long?)
 
 /** `POST .../history/receipt` body (section 7.16). */
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 internal data class HistoryReceiptBody(
     @SerialName("delivery_id") val deliveryId: String,
     val added: Int,
     val present: Int,
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    @SerialName("library_change")
+    val libraryChange: LibraryChangeWire? = null,
 )
 
 @Serializable
 internal data class HistoryReceiptAnswer(val state: String = "", val added: Int = 0, val present: Int = 0)
 
 /** `POST .../history_undo/receipt` body (section 7.17). */
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
-internal data class UndoReceiptBody(@SerialName("delivery_id") val deliveryId: String, val deleted: Int)
+internal data class UndoReceiptBody(
+    @SerialName("delivery_id") val deliveryId: String,
+    val deleted: Int,
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    @SerialName("library_change")
+    val libraryChange: LibraryChangeWire? = null,
+)
 
 @Serializable
 internal data class UndoReceiptAnswer(val state: String = "", val deleted: Int = 0)
@@ -41,10 +54,6 @@ internal data class UndoReceiptAnswer(val state: String = "", val deleted: Int =
 /** One delivery the phone holds, as the library information's completion lists it (section 7.5). */
 @Serializable
 internal data class DeliveryCountWire(val id: String, val rows: Int)
-
-/** `POST .../metadata/complete` body of a phone that holds deliveries: the songs sent and the deliveries held. */
-@Serializable
-internal data class MetadataCompleteWithDeliveriesBody(val entries: Int, val deliveries: List<DeliveryCountWire>)
 
 /** A delivery's receipt as the PC stored it. */
 data class SxmicHistoryReceipt(val added: Int, val present: Int)

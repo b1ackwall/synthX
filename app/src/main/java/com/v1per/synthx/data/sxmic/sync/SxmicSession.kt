@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.content.ContextCompat
 import com.v1per.synthx.data.sxmic.FileSxmicPairingStore
+import com.v1per.synthx.data.sxmic.LibraryFingerprintWire
 import com.v1per.synthx.data.sxmic.SxmicBackoff
 import com.v1per.synthx.data.sxmic.SxmicSyncApi
 import com.v1per.synthx.data.sxmic.SxmicSyncClient
@@ -83,6 +84,8 @@ class SxmicSession internal constructor(
     private val io: CoroutineDispatcher,
     private val apiFactory: (SxmicPairing) -> SxmicSyncApi,
     private val clock: () -> Long = System::currentTimeMillis,
+    /** This phone's library fingerprint, or null when it cannot be read; it must not throw. */
+    private val library: suspend () -> LibraryFingerprintWire? = { null },
 ) {
     /** Who may hold the heartbeat: only the visible sXmic page (PROTOCOL.md 10.1). */
     enum class Holder { PAGE, }
@@ -115,6 +118,8 @@ class SxmicSession internal constructor(
     private var loop: Job? = null
     private var metadataJob: Job? = null
     private var historyJob: Job? = null
+    private var checkJob: Job? = null
+    private var lastCheckId: String? = null
     private val wake = Channel<Unit>(Channel.CONFLATED)
     private val loadMutex = Mutex()
     private val pauseMutex = Mutex()
@@ -233,6 +238,20 @@ class SxmicSession internal constructor(
         true
     }
 
+    /**
+     * Answers a library check (PROTOCOL.md 7.18) beside the heartbeat: silent, nothing of it reaches [state]. The PC
+     * repeats an open check in every answer, so each is looked at once. A failure is not retried or shown.
+     */
+    private fun answerLibraryCheck(requestId: String, deviceId: String): Unit = synchronized(lock) {
+        if (requestId == lastCheckId) return
+        lastCheckId = requestId
+        checkJob?.cancel()
+        checkJob = scope.launch {
+            val fingerprint = library() ?: return@launch
+            if (_state.value.pairing?.deviceId == deviceId) api()?.libraryCheck(requestId, fingerprint)
+        }
+    }
+
     /** Whether the user chose "Always allow for this PC" on a metadata prompt of the current pairing. */
     fun metadataAlwaysAllowed(): Boolean = _state.value.pairing?.metadataAlwaysAllowed == true
 
@@ -345,13 +364,16 @@ class SxmicSession internal constructor(
         if (_state.value.pairing !== pairing) return SxmicProtocol.DEFAULT_HEARTBEAT_SECONDS
         return when (outcome) {
             is SxmicOutcome.Ok -> {
+                val requests = outcome.value.requests
+                requests.firstOrNull { it.kind == SxmicRequestKind.LIBRARY_CHECK }
+                    ?.let { answerLibraryCheck(it.id, pairing.deviceId) }
                 _state.update {
                     it.copy(
                         link = SxmicLink.CONNECTED,
                         failure = null,
                         lastContactMillis = clock(),
-                        openRequest = outcome.value.requests.firstOrNull { request ->
-                            request.kind != SxmicRequestKind.UNKNOWN
+                        openRequest = requests.firstOrNull { request ->
+                            request.kind != SxmicRequestKind.UNKNOWN && request.kind != SxmicRequestKind.LIBRARY_CHECK
                         },
                         answers = it.answers + 1,
                     )
@@ -406,6 +428,7 @@ class SxmicSession internal constructor(
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
             io = Dispatchers.IO,
             apiFactory = { pairing -> SxmicSyncClient(pairing) },
+            library = { sxmicLibraryReader(app).state()?.fingerprint() },
         )
     }
 }

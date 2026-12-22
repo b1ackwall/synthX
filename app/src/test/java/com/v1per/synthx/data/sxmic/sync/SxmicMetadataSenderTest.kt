@@ -42,6 +42,7 @@ class SxmicMetadataSenderTest {
     private val log = mutableListOf<String>()
     private val art = mutableMapOf<String, ByteArray>()
     private val coverReads = mutableListOf<String>()
+    private var stamps = emptyMap<String, String>()
 
     private fun id(n: Int) = MessageDigest.getInstance("SHA-256").digest(byteArrayOf(n.toByte()))
         .joinToString("") { "%02x".format(it) }
@@ -88,7 +89,7 @@ class SxmicMetadataSenderTest {
     ).copy(metadataLimits = SxmicMetadataLimits.of(chunkEntries, null, null, null, null, null, null))
 
     private fun sender(source: SxmicMetadataSource, store: FakeVectorStore = FakeVectorStore()) =
-        SxmicMetadataSender(api, source, store, reader, Dispatchers.Unconfined, sleep = {})
+        SxmicMetadataSender(api, source, store, reader, { stamps }, Dispatchers.Unconfined, sleep = {})
 
     private val chunks = mutableMapOf<Int, MetadataChunkWire>()
 
@@ -125,6 +126,28 @@ class SxmicMetadataSenderTest {
         assertNull(missing.ext)
         assertTrue(sent.filter { !it.missing }.all { it.size == 4_000L && it.ext == "flac" })
         assertEquals("metadata complete 5", api.calls.last())
+    }
+
+    /**
+     * The completion carries the fingerprint of exactly the library this send read (PROTOCOL.md 7.18): a tag or art
+     * changed while it runs is not in it, so the next check says "changed".
+     */
+    @Test fun theCompletionCarriesTheFingerprintOfTheLibraryItRead() {
+        val read = details(3)
+        val source = FakeMetadataSource(read)
+        val store = FakeVectorStore().apply { rows[id(1)] = "v1" to ByteArray(0) }
+        stamps = mapOf(id(0) to "200:1")
+        val before = SxmicLibraryState.of(read, SxmicLibraryRest(stamps, mapOf(id(1) to "v1"))).fingerprint()
+        val answer = api.onMetadataChunk
+        api.onMetadataChunk = { index, chunk ->
+            source.details = details(4)
+            stamps = mapOf(id(0) to "200:2")
+            store.rows.clear()
+            answer(index, chunk)
+        }
+        assertIs<SxmicMetadataSendState.Done>(runBlocking { sender(source, store).run(request()) })
+        assertEquals(listOf<Any?>(before), api.completedFingerprints)
+        assertEquals(1, source.reads)
     }
 
     /** Identical art is one cover, sent once after the chunk that first names it; bad art is a null cover_id. */

@@ -5,13 +5,23 @@ import androidx.room.withTransaction
 import com.v1per.synthx.data.backup.DatabaseStartupGate
 import com.v1per.synthx.data.db.ListenHistoryDao
 import com.v1per.synthx.data.db.ListenHistoryEntity
+import com.v1per.synthx.data.db.SongDao
 import com.v1per.synthx.data.db.SynthXDatabase
 import com.v1per.synthx.data.repository.RepositoryDbOperation
+import com.v1per.synthx.data.sxmic.LibraryChangeWire
+import com.v1per.synthx.data.sxmic.LibraryFingerprintWire
+import com.v1per.synthx.data.sxmic.SxmicHistoryLimits
 import com.v1per.synthx.data.sxmic.SxmicHistoryReceipt
 import com.v1per.synthx.data.sxmic.SxmicHistoryRow
 import com.v1per.synthx.playback.isSkippedPlay
 import java.io.File
 import java.io.IOException
+
+/**
+ * What a write did, with the library's fingerprints from just before and just after it (PROTOCOL.md 7.18), or a null
+ * [change] when they could not be read.
+ */
+internal class SxmicLibraryWritten<T>(val result: T, val change: LibraryChangeWire?)
 
 /** What a delivery of plays reads and writes in synthX's database (faked in the receiver's tests). */
 internal interface SxmicHistoryStore {
@@ -19,35 +29,50 @@ internal interface SxmicHistoryStore {
     suspend fun songIds(): Set<String>
 
     /** Writes one delivery in one transaction (PROTOCOL.md 7.16, step 3) and returns its receipt. */
-    suspend fun write(deliveryId: String, rows: List<SxmicHistoryRow>): SxmicHistoryReceipt
+    suspend fun write(deliveryId: String, rows: List<SxmicHistoryRow>): SxmicLibraryWritten<SxmicHistoryReceipt>
 
     /** Deletes one delivery's rows in one transaction (PROTOCOL.md 7.17); returns how many. */
-    suspend fun undo(deliveryId: String): Int
+    suspend fun undo(deliveryId: String): SxmicLibraryWritten<Int>
 }
 
 /**
  * [SxmicHistoryStore] over synthX's database. Every access is admitted by [RepositoryDbOperation] after the startup
- * gate, and each write or undo is one transaction, so a restore never meets half a delivery.
+ * gate, and each write or undo is one transaction, so a restore never meets half a delivery. The fingerprints of
+ * before and after are read inside it, so they differ by that write alone; [rest] is what no such write touches.
  */
-internal class AndroidSxmicHistoryStore(private val database: () -> SynthXDatabase) : SxmicHistoryStore {
+internal class AndroidSxmicHistoryStore(
+    private val database: () -> SynthXDatabase,
+    private val rest: suspend () -> SxmicLibraryRest?,
+) : SxmicHistoryStore {
     override suspend fun songIds(): Set<String> {
         DatabaseStartupGate.awaitReady()
         return RepositoryDbOperation.run { database().songDao().getSxmicSongIds().toSet() }
     }
 
-    override suspend fun write(deliveryId: String, rows: List<SxmicHistoryRow>): SxmicHistoryReceipt {
+    override suspend fun write(
+        deliveryId: String,
+        rows: List<SxmicHistoryRow>,
+    ): SxmicLibraryWritten<SxmicHistoryReceipt> {
         DatabaseStartupGate.awaitReady()
+        val around = rest()
         return RepositoryDbOperation.run {
             val db = database()
-            db.withTransaction { SxmicHistoryWrite.write(db.listenHistoryDao(), deliveryId, rows) }
+            db.withTransaction {
+                SxmicHistoryWrite.around(db.songDao(), around) {
+                    SxmicHistoryWrite.write(db.listenHistoryDao(), deliveryId, rows)
+                }
+            }
         }
     }
 
-    override suspend fun undo(deliveryId: String): Int {
+    override suspend fun undo(deliveryId: String): SxmicLibraryWritten<Int> {
         DatabaseStartupGate.awaitReady()
+        val around = rest()
         return RepositoryDbOperation.run {
             val db = database()
-            db.withTransaction { db.listenHistoryDao().deleteDelivery(deliveryId) }
+            db.withTransaction {
+                SxmicHistoryWrite.around(db.songDao(), around) { db.listenHistoryDao().deleteDelivery(deliveryId) }
+            }
         }
     }
 }
@@ -60,6 +85,24 @@ internal class AndroidSxmicHistoryStore(private val database: () -> SynthXDataba
  */
 internal object SxmicHistoryWrite {
     const val BATCH_ROWS = 500
+
+    /**
+     * Runs [write] in the caller's transaction and reads the library's fingerprint before and after it. A failed read
+     * leaves the change out and never fails the write, so it opens no transaction of its own.
+     */
+    suspend fun <T> around(songs: SongDao, rest: SxmicLibraryRest?, write: suspend () -> T): SxmicLibraryWritten<T> {
+        val before = rest?.let { fingerprint(songs, it) }
+        val result = write()
+        val after = if (before == null) null else fingerprint(songs, rest)
+        return SxmicLibraryWritten(
+            result,
+            if (before == null || after == null) null else LibraryChangeWire(before, after),
+        )
+    }
+
+    private suspend fun fingerprint(songs: SongDao, rest: SxmicLibraryRest): LibraryFingerprintWire? = orNullOnFailure {
+        SxmicLibraryState.of(songs.readSxmicSongDetails(SxmicHistoryLimits.MAX_DELIVERIES), rest).fingerprint()
+    }
 
     suspend fun write(dao: ListenHistoryDao, deliveryId: String, rows: List<SxmicHistoryRow>): SxmicHistoryReceipt {
         val held = dao.countDelivery(deliveryId)

@@ -3,6 +3,7 @@ package com.v1per.synthx.data.sxmic
 import com.v1per.synthx.data.db.SxmicSongArtistRow
 import com.v1per.synthx.data.db.SxmicSongDetailRow
 import com.v1per.synthx.data.db.SxmicSongDetails
+import com.v1per.synthx.data.sxmic.sync.NO_ART
 import com.v1per.synthx.data.sxmic.sync.FakeMetadataSource
 import com.v1per.synthx.data.sxmic.sync.FakeSongFiles
 import com.v1per.synthx.data.sxmic.sync.FakeVectorStore
@@ -77,7 +78,9 @@ class SxmicWireSyncTest {
             val vectors = FakeVectorStore()
             val noCovers = SxmicCoverReader { _, _ -> null }
             val send =
-                runBlocking { SxmicMetadataSender(client, source, vectors, noCovers, Dispatchers.IO).run(accepted) }
+                runBlocking {
+                    SxmicMetadataSender(client, source, vectors, noCovers, NO_ART, Dispatchers.IO).run(accepted)
+                }
             val done = assertIs<SxmicMetadataSendState.Done>(send, "$send")
             assertEquals(source.details.songs.size, done.summary.entries)
             println("library information: ${done.summary.entries} songs sent, ${done.summary.files} with file details")
@@ -107,7 +110,7 @@ class SxmicWireSyncTest {
             val started = System.nanoTime()
             var outcome: SxmicRunOutcome
             do {
-                outcome = runBlocking { SxmicJobRunner(client, FakeSongFiles(), vectors).run(jobId) }
+                outcome = runBlocking { SxmicJobRunner(client, FakeSongFiles(), vectors, { null }).run(jobId) }
                 // A download job may hand the phone off while the PC computes; this test just asks again.
                 if (outcome == SxmicRunOutcome.MayDisconnect) Thread.sleep(5_000)
             } while (outcome == SxmicRunOutcome.MayDisconnect)

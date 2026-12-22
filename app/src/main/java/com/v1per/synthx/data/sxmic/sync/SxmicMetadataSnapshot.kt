@@ -61,6 +61,30 @@ internal object SxmicMetadataSnapshot {
         .take(SxmicHistoryLimits.MAX_DELIVERIES)
         .map { DeliveryCountWire(it.deliveryId, it.rows) }
 
+    /**
+     * Writes everything a send of [details] would hold into [out], for the library fingerprint (PROTOCOL.md 7.18),
+     * whatever the order the database read gives: the songs by ID, each with its stored fields, its artists by
+     * position, its imported plays and its art's stamp from [art], then the deliveries by ID. The file path stands in
+     * for the file's size and extension, so no provider is asked; it goes into the hash only. Strings are whole, not
+     * cut to a request's limit. Returns the IDs of the songs written.
+     */
+    fun digest(details: SxmicSongDetails, art: Map<String, String>, out: SxmicDigest): Set<String> {
+        val artists = details.artists.groupBy { it.songId }
+        val plays = details.importedPlays.associate { it.songId to it.plays }
+        val songs = offered(details.songs).sortedBy { it.id }.toList()
+        out.number(songs.size.toLong())
+        for (row in songs) {
+            out.text(row.id).text(row.title).text(row.albumTitle).number(row.duration).text(row.filePath)
+            out.number(if (row.isMissing) 1 else 0).number(row.missingSince)
+            val names = artists[row.id].orEmpty().sortedWith(compareBy({ it.position }, { it.name }))
+            out.number(names.size.toLong())
+            for (name in names) out.text(name.name)
+            out.number((plays[row.id] ?: 0).toLong()).text(art[row.id])
+        }
+        for (delivery in deliveries(details).sortedBy { it.id }) out.text(delivery.id).number(delivery.rows.toLong())
+        return songs.mapTo(HashSet()) { it.id }
+    }
+
     /** How many songs [songs] would send: the same filter, so the prompt's count is the count sent. */
     fun count(details: SxmicSongDetails, limits: SxmicMetadataLimits): Int =
         offered(details.songs).count().coerceAtMost(limits.maxEntries)
