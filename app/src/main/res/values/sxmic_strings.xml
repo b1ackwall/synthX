@@ -127,9 +127,9 @@
 
     <!-- Sync: requests and jobs. Counts only, never a song title or path. -->
     <string name="sxmic_section_sync">Sync</string>
-    <string name="sxmic_sync_error_service">synthX couldn’t start the transfer. Open this page again and retry.</string>
+    <string name="sxmic_sync_error_service">synthX couldn’t start the transfer yet. It tries again while synthX is open.</string>
     <string name="sxmic_metadata_failed">Sending the library information failed. Ask again on the PC.</string>
-    <string name="sxmic_sync_error_save">The transfer was accepted, but this phone couldn’t save it. Open this page again.</string>
+    <string name="sxmic_sync_error_save">The transfer was accepted, but this phone couldn’t save it yet. synthX tries again while it is open.</string>
     <string name="sxmic_state_pending">The PC has a new request.</string>
     <string name="sxmic_state_picked_up">Waiting for your answer.</string>
     <string name="sxmic_state_accepted">Accepted. Waiting for its turn on the PC.</string>
@@ -194,12 +194,11 @@
     <string name="sxmic_resume_restart_message">synthX starts the transfer again where the PC left off.</string>
     <string name="sxmic_action_resume">Resume</string>
     <string name="sxmic_action_not_now">Not now</string>
-    <string name="sxmic_action_review_request">Answer request</string>
 
-    <!-- The Accept / Decline prompt. -->
-    <string name="sxmic_prompt_transfer_title">Send songs to the PC?</string>
-    <string name="sxmic_prompt_deliver_title">Get results from the PC?</string>
-    <string name="sxmic_prompt_metadata_title">Send your library information to the PC?</string>
+    <!-- The Accept / Decline prompt, in the popup and on the page. %1$s in a title is the computer’s name. -->
+    <string name="sxmic_prompt_transfer_title">Send songs to %1$s?</string>
+    <string name="sxmic_prompt_deliver_title">Get results from %1$s?</string>
+    <string name="sxmic_prompt_metadata_title">Send your library information to %1$s?</string>
     <plurals name="sxmic_prompt_metadata">
         <item quantity="one">The title, artists, album, length, file size and type, album cover and vector status of your %1$d song are sent to the PC, missing songs included. Also sent: the number of imported Spotify plays each song already has on this phone, and the list of imported-play deliveries this phone holds (their IDs and play counts). Covers are sent as they are stored in synthX. For songs without tags the title may come from the file name. The PC keeps a copy and replaces it the next time you send.</item>
         <item quantity="other">The title, artists, album, length, file size and type, album cover and vector status of each of your %1$d songs are sent to the PC, missing songs included. Also sent: the number of imported Spotify plays each song already has on this phone, and the list of imported-play deliveries this phone holds (their IDs and play counts). Covers are sent as they are stored in synthX. For songs without tags the title may come from the file name. The PC keeps a copy and replaces it the next time you send.</item>
@@ -220,4 +219,6 @@
     </plurals>
     <string name="sxmic_action_accept">Accept</string>
     <string name="sxmic_action_decline">Decline</string>
+    <string name="sxmic_request_gone_title">Request no longer available</string>
+    <string name="sxmic_request_gone_message">The computer cancelled it, or it ran out of time. Ask again there if you still need it.</string>
 </resources>

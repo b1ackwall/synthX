@@ -180,6 +180,9 @@ internal class FakeSyncApi : SxmicSyncApi {
     /** Runs inside every upload before it answers: a song that takes long to send. */
     var whileUploading: suspend () -> Unit = {}
 
+    /** Runs inside every accept before it answers. */
+    var whileAccepting: suspend () -> Unit = {}
+
     /** Runs inside every pause report before it answers. */
     var whilePausing: suspend () -> Unit = {}
 
@@ -198,7 +201,10 @@ internal class FakeSyncApi : SxmicSyncApi {
 
     override suspend fun pickup(requestId: String) = record("pickup $requestId") { onPickup(requestId) }
 
-    override suspend fun accept(requestId: String) = record("accept $requestId") { onAccept(requestId) }
+    override suspend fun accept(requestId: String) = record("accept $requestId") {
+        whileAccepting()
+        onAccept(requestId)
+    }
 
     override suspend fun decline(requestId: String) = record("decline $requestId") {
         SxmicOutcome.Ok(SxmicSyncFixtures.request(state = SxmicRequestState.CANCELLED, reason = "declined"))

@@ -20,7 +20,7 @@ import kotlin.test.assertTrue
  *   out of backups;
  * - song details leave the phone only through one snapshot file, and of a song's art only the stored bytes and their
  *   cover_id: never a path, a file name or a URI;
- * - only the visible page holds the heartbeat; the transfer service never pings.
+ * - only the app on screen and the visible page hold the heartbeat, in debug builds; the transfer service never pings.
  */
 class SxmicSourceRulesTest {
     @get:Rule(order = TestTimeouts.RULE_ORDER)
@@ -77,10 +77,19 @@ class SxmicSourceRulesTest {
             "SxmicSyncUiState.kt",
             "SxmicTransferDialog.kt",
             "SxmicSyncController.kt",
+            "SxmicJobCard.kt",
+            "SxmicJobStarter.kt",
+            "SxmicRequestPrompt.kt",
+            "SxmicAppViewModel.kt",
+            "SxmicAppHost.kt",
+            "SxmicPopupGate.kt",
+            "SxmicSyncFactory.kt",
             "SxmicMetadataSender.kt",
             "SxmicHistoryReceiver.kt",
             "SxmicHistoryPrompt.kt",
             "SxmicSession.kt",
+            "SxmicHeartbeat.kt",
+            "SxmicLibraryCheck.kt",
             "SxmicViewModel.kt",
             "SxmicUiState.kt",
             "SxmicComputerForm.kt",
@@ -145,14 +154,25 @@ class SxmicSourceRulesTest {
         assertEquals(listOf("com/v1per/synthx/data/sxmic/sync/SxmicMetadataSnapshot.kt"), users)
     }
 
-    /** The heartbeat is the page's alone (PROTOCOL.md 10.1): the transfer service never claims it. */
-    @Test fun onlyThePageHoldsTheHeartbeat() {
+    /** The heartbeat needs synthX on screen (PROTOCOL.md 10.1): the transfer service never claims it. */
+    @Test fun onlyTheAppShellAndThePageHoldTheHeartbeat() {
         val code = sxmicCode.mapValues { it.value.replace(COMMENT, "") }
         val holders = code.filterValues { Regex("""\bSxmicSession\.Holder\b""").containsMatchIn(it) }
             .keys.map { it.substringAfterLast('/').substringAfterLast(File.separatorChar) }
-        assertEquals(listOf("SxmicViewModel.kt"), holders)
+        assertEquals(setOf("SxmicAppViewModel.kt", "SxmicViewModel.kt"), holders.toSet())
         val service = code.entries.single { it.key.endsWith("SxmicSyncService.kt") }.value
         assertTrue("session.acquire(" !in service && "holdWhileActive" !in service)
+    }
+
+    /** Release and benchmark builds never connect: the session checks it, and so does the shell. */
+    @Test fun onlyDebugBuildsConnect() {
+        val factory = sxmicCode.entries.single { it.key.endsWith("SxmicSessionFactory.kt") }.value
+        assertTrue("enabled = BuildConfig.DEBUG" in factory)
+        val shell = ProductionSource.allCode().entries.single { it.key.endsWith("SxmicRoutes.kt") }.value
+        assertTrue("if (!BuildConfig.DEBUG) return shell()" in shell)
+        val hosts = ProductionSource.allCode().filterValues { Regex("""\bSxmicAppHost\(""").containsMatchIn(it) }.keys
+            .map { it.substringAfterLast(File.separatorChar) }
+        assertEquals(setOf("SxmicAppHost.kt", "SxmicRoutes.kt"), hosts.toSet())
     }
 
     @Test fun theTransferServiceIsDeclaredInTheDebugManifestOnly() {
@@ -219,7 +239,7 @@ class SxmicSourceRulesTest {
     @Test fun theLibraryCheckIsAnsweredByTheSessionAndShownNowhere() {
         val code = sxmicCode.mapValues { it.value.replace(COMMENT, "") }
         val callers = code.filterValues { ".libraryCheck(" in it }.keys.map { it.substringAfterLast('/') }
-        assertEquals(listOf("SxmicSession.kt"), callers)
+        assertEquals(listOf("SxmicLibraryCheck.kt"), callers)
         val screens = code.filterKeys { "/ui/screens/sxmic/" in it.replace(File.separatorChar, '/') }
             .filterValues { "LIBRARY_CHECK" in it }.keys.map { it.substringAfterLast('/') }.toSet()
         assertEquals(setOf("SxmicSyncDecision.kt", "SxmicSyncText.kt"), screens)

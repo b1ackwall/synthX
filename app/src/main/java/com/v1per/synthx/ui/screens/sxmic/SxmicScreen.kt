@@ -22,9 +22,9 @@ import com.v1per.synthx.ui.components.SettingsDetailScaffold
 import com.v1per.synthx.ui.components.rememberNotificationPermissionGate
 
 /**
- * The sXmic page (debug builds only for now; see SettingsScreen). The page's hold on the heartbeat, its sync steps
- * and the permission re-check run under `repeatOnLifecycle(STARTED)`, so the page sends nothing while the app is in
- * the background (a running transfer goes on in its own service, without the heartbeat).
+ * The sXmic page (debug builds only for now; see SettingsScreen). The page's hold on the heartbeat and the permission
+ * re-check run under `repeatOnLifecycle(STARTED)`. The app shell ([SxmicAppHost]) connects on every page and asks about
+ * requests; the page keeps those the user put off, and it alone offers to resume a transfer.
  */
 @Composable
 fun SxmicScreen(
@@ -79,21 +79,18 @@ fun SxmicScreen(
                 onStop = viewModel::stopTransfer,
                 onCancel = viewModel::cancelTransfer,
                 onReopenResume = viewModel::reopenResume,
-                onReopenPrompt = viewModel::reopenTransferPrompt,
+                prompt = SxmicPromptActions(
+                    onAccept = {
+                        viewModel.acceptTransfer()
+                        notificationGate.runAfterRationale {}
+                    },
+                    onDecline = viewModel::declineTransfer,
+                    onAlwaysAllowChange = viewModel::setAlwaysAllow,
+                ),
             ),
         )
     }
 
-    SxmicTransferDialog(
-        prompt = sync.prompt,
-        visible = sync.promptDialogVisible,
-        busy = sync.busy,
-        alwaysAllow = sync.alwaysAllow,
-        onAlwaysAllowChange = viewModel::setAlwaysAllow,
-        onAccept = { notificationGate.runAfterRationale(viewModel::acceptTransfer) },
-        onDecline = viewModel::declineTransfer,
-        onDismiss = viewModel::dismissTransferPrompt,
-    )
     SxmicResumeDialog(
         offer = sync.resume,
         visible = sync.resumeDialogVisible,

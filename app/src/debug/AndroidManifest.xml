@@ -5,7 +5,7 @@
         Debug builds only: pairing with sXmic on the PC over the local network (ui/screens/sxmic).
         ACCESS_LOCAL_NETWORK is a runtime permission from Android 17 (API 37), asked on the sXmic page.
         To ship the feature, move both lines to src/main/AndroidManifest.xml and remove the
-        BuildConfig.DEBUG gate on the Settings row (SettingsScreen.kt).
+        BuildConfig.DEBUG gates (SettingsScreen.kt, SxmicRoutes.kt, SxmicSessionFactory.kt).
     -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />

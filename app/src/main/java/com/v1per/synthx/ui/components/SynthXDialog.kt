@@ -31,6 +31,7 @@ fun SynthXAlertDialog(
     title: (@Composable () -> Unit)? = null,
     text: (@Composable () -> Unit)? = null,
 ) {
+    CountOpenDialog()
     AlertDialog(
         onDismissRequest = onDismissRequest,
         confirmButton = {

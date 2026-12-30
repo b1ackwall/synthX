@@ -13,7 +13,7 @@ data class SxmicSessionState(
     val loaded: Boolean = false,
     /** The current computer's pairing: the only one that is pinged. */
     val pairing: SxmicPairing? = null,
-    /** The page was entered and no computer has answered yet: [pairing] is the last used one until one does. */
+    /** The automatic choice is on and no computer has answered yet: [pairing] is the last used one until one does. */
     val choosing: Boolean = false,
     val link: SxmicLink = SxmicLink.CHECKING,
     /** The last failure when [link] is [SxmicLink.FAILED] or [SxmicLink.NOT_REACHABLE]. */
@@ -21,6 +21,8 @@ data class SxmicSessionState(
     val lastContactMillis: Long? = null,
     /** The device's open request of a kind this phone knows, from the last heartbeat answer. */
     val openRequest: SxmicRequest? = null,
+    /** How far the computer's clock was ahead of this phone's at the last answer. */
+    val serverAheadMillis: Long = 0,
     /** Counts heartbeat answers, so two equal answers can be told apart. */
     val answers: Long = 0,
     /** The computer that answered 401: this phone was removed there, and the computer has been forgotten here. */

@@ -45,7 +45,7 @@ internal suspend fun SxmicSession.recordPause(reason: SxmicPauseReason): SxmicJo
 
 /**
  * Android's time limit: records the pause and tells the computer, within [LIMIT_REPORT_MS], so the service may stop
- * afterwards. An unsent report stays owed and goes out when the page next connects. Returns the paused job, if any.
+ * afterwards. An unsent report stays owed and goes out when synthX next connects. Returns the paused job, if any.
  */
 internal suspend fun SxmicSession.pauseAtLimit(): SxmicJobState? {
     val job = recordPause(SxmicPauseReason.FGS_TIMEOUT) ?: return null
@@ -86,7 +86,7 @@ internal fun sxmicEnding(outcome: SxmicRunOutcome): SxmicEnding? = when (outcome
 
 /**
  * The stored job after a run ended with [outcome]. A run interrupted by a restore keeps `service_running`, so the
- * page resumes it like after a reboot.
+ * page offers to resume it like after a reboot.
  */
 internal fun sxmicJobAfter(state: SxmicJobState, outcome: SxmicRunOutcome): SxmicJobState = when (outcome) {
     SxmicRunOutcome.Interrupted -> state

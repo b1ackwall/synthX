@@ -38,6 +38,8 @@ data class SxmicPing(
     val requests: List<SxmicRequest> = emptyList(),
     /** The computer's name (PROTOCOL.md 5.5), or null from an older one. */
     val computerName: String? = null,
+    /** The computer's clock (epoch seconds) as it answered: a request's `expires_at` is told by it. */
+    val serverTimeSeconds: Long = 0,
 )
 
 /**
@@ -201,6 +203,7 @@ class SxmicPairingService internal constructor(
                 heartbeatSeconds = sanitiseHeartbeat(ping.heartbeatSeconds),
                 requests = ping.requests.map { it.toDomain() },
                 computerName = sxmicComputerName(ping.computerName),
+                serverTimeSeconds = ping.serverTime,
             ),
         )
     }

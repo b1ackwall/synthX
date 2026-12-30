@@ -9,13 +9,25 @@ import androidx.compose.ui.unit.Dp
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import com.v1per.synthx.BuildConfig
 import com.v1per.synthx.R
 import com.v1per.synthx.navigation.Screen
 import com.v1per.synthx.ui.components.DetailTopBar
+import com.v1per.synthx.ui.screens.sxmic.SxmicAppHost
 import com.v1per.synthx.ui.screens.sxmic.SxmicScreen
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+
+/** Connects the shell to sXmic, in debug builds and outside the onboarding wizard. */
+@Composable
+internal fun WithSxmic(navController: NavHostController, shell: @Composable () -> Unit) {
+    if (!BuildConfig.DEBUG) return shell()
+    val entry by navController.currentBackStackEntryAsState()
+    val route = entry?.destination?.route
+    SxmicAppHost(active = route != null && route != Screen.Onboarding.route, content = shell)
+}
 
 /** Opens the sXmic page once [requested] is set (a tapped notification) and the nav graph is there, and resets it. */
 @Composable

@@ -1,8 +1,8 @@
 package com.v1per.synthx.ui.screens.sxmic
 
+import android.content.Context
 import androidx.annotation.StringRes
 import com.v1per.synthx.R
-import com.v1per.synthx.data.sxmic.SxmicErrorCode
 import com.v1per.synthx.data.sxmic.SxmicFailure
 import com.v1per.synthx.data.sxmic.SxmicOutcome
 import com.v1per.synthx.data.sxmic.SxmicPauseReason
@@ -31,10 +31,11 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
- * The sXmic page's part of sync, owned by SxmicViewModel: after every heartbeat answer it applies
- * [SxmicSyncDecision] (pickup and prompt, accepting an always-allowed metadata request, starting the service,
- * reporting a reboot, offering resume, reading a final state), and it carries out the user's answers. Steps run
- * one at a time. [cancel] alone waits for nothing: it works while the computer does not answer.
+ * The app's part of sync, one for the whole process ([get]) and shared by the app shell and the sXmic page: after
+ * every heartbeat answer it applies [SxmicSyncDecision] (pickup and prompt, accepting an always-allowed metadata
+ * request, starting the service, reporting a reboot, offering resume, reading a final state), and it carries out the
+ * user's answers. Steps run one at a time. [cancel] alone waits for nothing: it works while the computer does not
+ * answer. [scope] outlives every screen, so an answer given just before synthX is left still arrives and starts its work.
  *
  * Everything here belongs to the session's current computer and starts afresh when that changes.
  *
@@ -44,31 +45,35 @@ import kotlinx.coroutines.sync.withLock
 internal class SxmicSyncController(
     private val session: SxmicSession,
     private val scope: CoroutineScope,
-    private val startService: () -> Boolean,
+    startService: () -> Boolean,
     /** Keeps the app in the foreground while accepted work runs. */
-    private val startForWork: () -> Boolean,
+    startForWork: () -> Boolean,
     private val stopService: () -> Unit,
     /** Ends the service and forgets its job. */
     private val cancelService: () -> Unit,
     /** Removes the notification that asks to open synthX after Android's time limit. */
     private val clearLimitNotice: () -> Unit,
-    private val metadataRunner: (SxmicSyncApi) -> SxmicMetadataRunner,
+    metadataRunner: (SxmicSyncApi) -> SxmicMetadataRunner,
     /** Runs an accepted `history` or `history_undo` request. */
-    private val historyRunner: (SxmicSyncApi) -> SxmicHistoryRunner,
+    historyRunner: (SxmicSyncApi) -> SxmicHistoryRunner,
     /** The number of songs a `metadata` request would send now; null when the database cannot be read. */
-    private val songCount: suspend (SxmicMetadataLimits) -> Int?,
+    songCount: suspend (SxmicMetadataLimits) -> Int?,
 ) {
     private val _state = MutableStateFlow(SxmicSyncUiState())
     val state: StateFlow<SxmicSyncUiState> = _state.asStateFlow()
 
+    private val card = SxmicJobCard(session, _state)
+    private val starter =
+        SxmicJobStarter(session, _state, card, startService, startForWork, metadataRunner, historyRunner)
+    private val prompts = SxmicRequestPrompt(session, _state, scope, songCount)
     private val mutex = Mutex()
-    private var promptShownFor: String? = null
     private var resumeShownFor: String? = null
-    private var runningKind = SxmicRequestKind.TRANSFER
-    private var songCountFor: Pair<String, Int?>? = null
     private val workFailuresShown = mutableSetOf<String>()
 
-    /** The heartbeat answers counted as the page became visible: that many say nothing new. */
+    /** Counts the visits to the page, so that a late [pageClosed] cannot undo the next [pageEntered]. */
+    private var visit = 0
+
+    /** The heartbeat answers counted as synthX came on screen: that many say nothing new. */
     private var answersBefore = 0L
 
     /** This phone's ID with the current computer, as the running step uses it. */
@@ -80,35 +85,38 @@ internal class SxmicSyncController(
     /** The request behind the resume offer. */
     private var offered: SxmicRequest? = null
 
-    /** A transfer that ended unseen, cancelled on the PC perhaps: the next answer's turn reads how. */
-    private var endedUnseen: String? = null
+    /**
+     * Runs while synthX is on screen: reacts to heartbeat answers, the service's progress and metadata sends. Away from
+     * the screen the popup is closed; it opens again once the computer confirms that the request is still open.
+     */
+    suspend fun runWhileVisible() = try {
+        react()
+    } finally {
+        prompts.hide()
+    }
 
-    /** The request the user cancelled here; until the page is entered again its computer's reminders are ignored. */
-    @Volatile private var cancelled: String? = null
-
-    /** Runs while the page is visible: reacts to heartbeat answers, the service's progress and metadata sends. */
-    suspend fun runWhileVisible(): Unit = coroutineScope {
+    private suspend fun react(): Unit = coroutineScope {
         answersBefore = session.state.value.answers
-        if (!session.serviceRunning.value && _state.value.job?.running == true) showStopped()
+        if (!session.serviceRunning.value && _state.value.job?.running == true) card.showStopped()
         launch {
             session.jobProgress.collect { progress ->
-                if (progress != null) showJob(progress.toJobView(runningKind))
+                if (progress != null) card.showProgress(progress)
             }
         }
         launch { session.work.metadataSend.collect { showWorkFailure(it?.requestId, SxmicSyncText.failure(it)) } }
         launch { session.work.historyRun.collect { showWorkFailure(it?.requestId, SxmicSyncText.failure(it)) } }
-        launch { session.serviceRefusals.drop(1).collect { showRefused() } }
+        launch { session.serviceRefusals.drop(1).collect { starter.showRefused() } }
         // A service that stops changes what the page offers: ask the PC again instead of waiting a whole interval.
         launch {
             session.serviceRunning.drop(1).filter { !it }.collect {
-                showStopped()
+                card.showStopped()
                 session.pingSoon()
                 // A pause is offered for resuming now: the PC may hold the next heartbeat, having nothing new to say.
                 val paused = session.storedJob.current.value?.lastPause != null
                 if (paused && session.state.value.link == SxmicLink.CONNECTED) mutex.withLock { onAnswer() }
             }
         }
-        launch { session.storedJob.current.collect(::onStoredJob) }
+        launch { session.storedJob.current.collect(card::showStored) }
         launch {
             session.state.map { it.pairing?.deviceId }.distinctUntilChanged().collect {
                 mutex.withLock { followComputer() }
@@ -121,38 +129,39 @@ internal class SxmicSyncController(
             .collect { mutex.withLock { onAnswer() } }
     }
 
+    /**
+     * The user opened the page: resuming is offered (again), and a transfer cancelled on an earlier visit counts again
+     * if its computer still has it. Returns the visit, for [pageClosed].
+     */
+    fun pageEntered(): Int {
+        val suppressed = card.cancelled != null
+        card.cancelled = null
+        // Offered at once only when the computer is there to take it, else after its next answer.
+        val connected = session.state.value.link == SxmicLink.CONNECTED
+        val offer = _state.value.resume?.takeIf { connected }
+        resumeShownFor = offer?.requestId
+        _state.update { it.copy(resumeDialogVisible = offer != null) }
+        if (suppressed && connected) scope.launch { mutex.withLock { onAnswer() } }
+        return ++visit
+    }
+
+    /** What the page has shown once is not shown again: an error, the end of a transfer, "You cancelled". */
+    fun pageClosed(closed: Int) {
+        if (closed != visit) return
+        _state.update { it.copy(error = null, cancelled = false, job = it.job?.takeIf { job -> job.state.isOpen }) }
+    }
+
     /** Once another computer is current, nothing shown, asked or cancelled for the last one is left. */
     private fun followComputer() {
         deviceId = session.state.value.pairing?.deviceId
         if (deviceId == shownDevice) return
         shownDevice = deviceId
-        promptShownFor = null
         resumeShownFor = null
         offered = null
-        cancelled = null
-        _state.value = SxmicSyncUiState(job = session.jobProgress.value?.toJobView(runningKind))
-        onStoredJob(session.storedJob.current.value)
-    }
-
-    /** The stored job is shown from what this phone knows until its computer says more. */
-    private fun onStoredJob(job: SxmicJobState?) {
-        val known = job?.toJobView(serviceRunning = session.serviceRunning.value)
-        _state.update { it.copy(stored = job != null, job = it.job ?: known) }
-    }
-
-    /** The service ended, perhaps with no computer to say what follows: the section must not still say it runs. */
-    private fun showStopped() {
-        val job = _state.value.job ?: return
-        val stored = session.storedJob.current.value?.toJobView(serviceRunning = false)
-            ?.takeIf { it.requestId == job.requestId }
-        val unseen = stored == null && job.running && job.state.isOpen
-        if (unseen) endedUnseen = job.requestId
-        val known = if (stored == null) job else job.copy(state = stored.state, reason = stored.reason)
-        _state.update { it.copy(job = known.copy(running = false, reconnecting = false).takeUnless { unseen }) }
-    }
-
-    private fun showJob(job: SxmicJobView) {
-        if (job.requestId != cancelled) _state.update { it.copy(job = job) }
+        prompts.clear()
+        card.cancelled = null
+        _state.value = SxmicSyncUiState(job = session.jobProgress.value?.toJobView(card.runningKind))
+        card.showStored(session.storedJob.current.value)
     }
 
     private suspend fun onAnswer() {
@@ -167,12 +176,12 @@ internal class SxmicSyncController(
         val old = isFromBefore()
         val request = if (answered != null && (old || SxmicSyncDecision.isOutdated(answered, stored, serving))) {
             val now = (api.request(answered.id) as? SxmicOutcome.Ok)?.value ?: return
-            // One that ended while the page was away is read as final before anything is offered.
+            // One that ended while synthX was off screen is read as final before anything is offered.
             now.takeIf { !old || it.state.isOpen }
         } else {
             answered
         }
-        if (request != null && request.id == cancelled) return keepCancelled(api, request)
+        if (request != null && request.id == card.cancelled) return keepCancelled(api, request)
         val step = SxmicSyncDecision.decide(
             request,
             stored,
@@ -180,7 +189,7 @@ internal class SxmicSyncController(
             session.metadataAlwaysAllowed(),
         )
         if (step !is SxmicSyncStep.Prompt && step !is SxmicSyncStep.PickUp) {
-            _state.update { it.copy(prompt = null, promptDialogVisible = false) }
+            prompts.clear()
         }
         if (step !is SxmicSyncStep.OfferResume && step !is SxmicSyncStep.OfferRestart) {
             _state.update { it.copy(resume = null, resumeDialogVisible = false) }
@@ -200,69 +209,62 @@ internal class SxmicSyncController(
 
     private suspend fun apply(step: SxmicSyncStep, api: SxmicSyncApi, stored: SxmicJobState?) {
         when (step) {
-            SxmicSyncStep.Idle -> endedUnseen?.let { readFinal(api, it) }.also { endedUnseen = null }
+            SxmicSyncStep.Idle -> card.readUnseenEnd(api)
 
-            is SxmicSyncStep.ReadFinal -> readFinal(api, step.requestId)
+            is SxmicSyncStep.ReadFinal -> card.readFinal(api, step.requestId)
 
             is SxmicSyncStep.PickUp -> when (val picked = api.pickup(step.request.id)) {
                 is SxmicOutcome.Ok ->
                     apply(SxmicSyncDecision.afterPickup(picked.value, session.metadataAlwaysAllowed()), api, stored)
 
-                is SxmicOutcome.Failed -> showError(picked.failure)
+                // Closed or unreachable meanwhile: the next answer says what is open.
+                is SxmicOutcome.Failed -> prompts.clear()
             }
 
-            is SxmicSyncStep.Prompt -> showPrompt(step.request)
+            is SxmicSyncStep.Prompt -> prompts.show(step.request)
 
             is SxmicSyncStep.AcceptAtOnce -> {
-                _state.update { it.copy(prompt = null, promptDialogVisible = false) }
-                acceptRequest(api, step.request.id)
+                prompts.clear()
+                acceptRequest(api, step.request.id, asked = false)
             }
 
             is SxmicSyncStep.Adopt -> {
-                val saved = step.request.job?.let { remember(step.request, it.id, serviceRunning = true) }
-                if (saved != null) reportReboot(step.request) else showWaiting(api, step.request)
+                val saved = step.request.job?.let {
+                    starter.remember(step.request, it.id, deviceId, serviceRunning = true)
+                }
+                if (saved != null) reportReboot(step.request) else card.showWaiting(api, step.request)
             }
 
             is SxmicSyncStep.ReportReboot -> reportReboot(step.request)
 
             is SxmicSyncStep.OfferRestart -> {
-                showWaiting(api, step.request)
+                card.showWaiting(api, step.request)
                 offerResume(step.request, reason = null, paused = false)
             }
 
             is SxmicSyncStep.StartService -> {
-                showWaiting(api, step.request)
-                if (session.storedJob.current.value != null) start(step.request.kind)
+                card.showWaiting(api, step.request)
+                if (session.storedJob.current.value != null) starter.start(step.request.kind)
             }
 
             is SxmicSyncStep.Running -> {
-                runningKind = step.request.kind
+                card.runningKind = step.request.kind
                 _state.update { if (it.error == R.string.sxmic_sync_error_service) it.copy(error = null) else it }
             }
 
-            is SxmicSyncStep.Shown -> showWaiting(api, step.request)
+            is SxmicSyncStep.Shown -> card.showWaiting(api, step.request)
 
             is SxmicSyncStep.OfferResume -> {
-                showWaiting(api, step.request)
+                card.showWaiting(api, step.request)
                 val paused = step.request.state == SxmicRequestState.PAUSED && stored?.owedPause == null
                 offerResume(step.request, step.reason, paused)
             }
 
             is SxmicSyncStep.Continue -> {
-                showWaiting(api, step.request)
+                card.showWaiting(api, step.request)
                 continueTransfer(SxmicResumeOffer(step.request.id, SxmicPauseReason.FGS_TIMEOUT, step.paused))
             }
         }
-    }
-
-    /** The job's counts from the PC (the service is not running here, so nobody else asks). */
-    private suspend fun showWaiting(api: SxmicSyncApi, request: SxmicRequest) {
-        val jobId = request.job?.id
-        val view = when (val job = jobId?.let { api.job(it) }) {
-            is SxmicOutcome.Ok -> job.value.toJobView(request.kind).copy(reason = request.reason)
-            else -> request.toJobView()
-        }
-        showJob(view)
     }
 
     /** Goes on after Android's time limit without asking; only if that fails does Resume transfer appear. */
@@ -272,57 +274,13 @@ internal class SxmicSyncController(
         if (!session.whileAnswering { resumeLocked(offer) }) _state.update { it.copy(resume = offer) }
     }
 
-    private suspend fun readFinal(api: SxmicSyncApi, requestId: String) {
-        when (val answer = api.request(requestId)) {
-            is SxmicOutcome.Ok -> {
-                // Not final: the answer that no longer named it was an old one.
-                if (answer.value.state.isOpen) return
-                session.storedJob.clear()
-                _state.update { it.copy(job = answer.value.toJobView()) }
-                session.pingSoon()
-            }
-
-            is SxmicOutcome.Failed -> {
-                val failure = answer.failure
-                if (failure is SxmicFailure.Server && failure.code == SxmicErrorCode.NOT_FOUND) {
-                    session.storedJob.clear()
-                    session.pingSoon()
-                }
-            }
-        }
-    }
-
     private suspend fun reportReboot(request: SxmicRequest) {
         session.storedJob.update {
             it.copy(serviceRunning = false, lastPause = SxmicPauseReason.REBOOT.wire, pauseReported = false)
         }
-        showJob(request.toJobView())
+        card.show(request.toJobView())
         // Once the PC has the pause, its request says so and resuming is offered.
         if (session.reportOwedPause()) onAnswer() else session.pingSoon()
-    }
-
-    private suspend fun showPrompt(request: SxmicRequest) {
-        val first = promptShownFor != request.id
-        promptShownFor = request.id
-        val ownSongs = if (request.kind == SxmicRequestKind.METADATA) songCountOf(request) else null
-        _state.update {
-            it.copy(
-                prompt = request.toPrompt(ownSongs),
-                promptDialogVisible = it.promptDialogVisible || first,
-                // A new request starts with the box unticked.
-                alwaysAllow = if (first) false else it.alwaysAllow,
-                job = null,
-                cancelled = false,
-            )
-        }
-    }
-
-    /** The phone's own song count for a `metadata` prompt, read once per request. */
-    private suspend fun songCountOf(request: SxmicRequest): Int? {
-        songCountFor?.takeIf { it.first == request.id }?.let { return it.second }
-        val count = songCount(request.metadataLimits ?: SxmicMetadataLimits.DEFAULT)
-        songCountFor = request.id to count
-        return count
     }
 
     /** The one thing the page shows of accepted work, once: that it did not end well. The PC shows the rest. */
@@ -332,7 +290,7 @@ internal class SxmicSyncController(
     }
 
     private fun offerResume(request: SxmicRequest, reason: SxmicPauseReason?, paused: Boolean) {
-        if (request.id == cancelled) return
+        if (request.id == card.cancelled) return
         val offer = SxmicResumeOffer(request.id, reason, paused)
         val first = resumeShownFor != request.id
         resumeShownFor = request.id
@@ -340,81 +298,50 @@ internal class SxmicSyncController(
         _state.update { it.copy(resume = offer, resumeDialogVisible = it.resumeDialogVisible || first) }
     }
 
-    private suspend fun remember(request: SxmicRequest, jobId: String, serviceRunning: Boolean): SxmicJobState? {
-        val device = deviceId?.takeIf { request.id != cancelled } ?: return null
-        val state = request.toStoredJob(device, jobId, serviceRunning)
-        return try {
-            session.storedJob.save(state)
-            state
-        } catch (_: java.io.IOException) {
-            null
-        }
-    }
-
-    private fun start(kind: SxmicRequestKind) {
-        runningKind = kind
-        if (!startService()) showRefused()
-    }
-
-    /** Android refused the foreground: a transfer starts again with a later answer, accepted work goes on as it is. */
-    private fun showRefused() {
-        val working = session.work.running.value.isNotEmpty()
-        val text = if (working) R.string.sxmic_work_refused else R.string.sxmic_sync_error_service
-        _state.update { it.copy(error = text) }
-    }
-
     /** Accepts; with "Always allow for this PC" ticked on a metadata prompt, the choice is stored first. */
-    fun accept() = answer { api, prompt ->
+    fun accept() = answer(tooLate = prompts::gone) { api, prompt ->
         if (prompt.kind == SxmicRequestKind.METADATA && _state.value.alwaysAllow && !session.allowMetadataAlways()) {
             _state.update { it.copy(error = R.string.sxmic_sync_error_save) }
         }
-        acceptRequest(api, prompt.requestId)
+        acceptRequest(api, prompt.requestId, asked = true)
     }
 
-    private suspend fun acceptRequest(api: SxmicSyncApi, requestId: String): Unit = session.whileAnswering {
-        when (val accepted = api.accept(requestId)) {
-            is SxmicOutcome.Failed -> showError(accepted.failure)
+    /** [asked]: the user pressed Accept, and the prompt says why it failed; otherwise only the page does. */
+    private suspend fun acceptRequest(api: SxmicSyncApi, requestId: String, asked: Boolean): Unit =
+        session.whileAnswering {
+            when (val accepted = api.accept(requestId)) {
+                is SxmicOutcome.Failed ->
+                    if (asked) prompts.onAcceptFailed(accepted.failure) else showError(accepted.failure)
 
-            is SxmicOutcome.Ok -> {
-                val request = accepted.value
-                _state.update { it.copy(prompt = null, promptDialogVisible = false) }
-                val jobId = request.job?.id
-                if (request.kind == SxmicRequestKind.METADATA || request.kind.isHistory) {
-                    if (startWork(api, request) && !startForWork()) showRefused()
-                } else if (jobId != null && remember(request, jobId, serviceRunning = false) != null) {
-                    showJob(request.toJobView())
-                    start(request.kind)
-                } else if (jobId != null) {
-                    _state.update { it.copy(error = R.string.sxmic_sync_error_save) }
+                is SxmicOutcome.Ok -> {
+                    prompts.clear()
+                    starter.begin(api, accepted.value, deviceId)
                 }
             }
         }
-    }
 
-    /** The accepted request carries what its run needs; the run outlives the page. */
-    private fun startWork(api: SxmicSyncApi, request: SxmicRequest): Boolean =
-        if (request.kind == SxmicRequestKind.METADATA) {
-            session.work.startMetadataSend(request.id, deviceId) { metadataRunner(api).run(request) }
-        } else {
-            session.work.startHistoryRun(request.id, request.kind, deviceId) { historyRunner(api).run(request) }
-        }
-
-    fun decline() = answer { api, prompt ->
+    fun decline() = answer(tooLate = {}) { api, prompt ->
         when (val declined = api.decline(prompt.requestId)) {
-            is SxmicOutcome.Ok -> _state.update { it.copy(prompt = null, promptDialogVisible = false) }
-            is SxmicOutcome.Failed -> showError(declined.failure)
+            is SxmicOutcome.Ok -> prompts.clear()
+            is SxmicOutcome.Failed -> prompts.onDeclineFailed(declined.failure)
         }
     }
 
-    private fun answer(block: suspend (SxmicSyncApi, SxmicTransferPrompt) -> Unit) {
+    /** Runs [block] for the prompt on screen, or [tooLate] when it was closed since the tap. */
+    private fun answer(tooLate: () -> Unit, block: suspend (SxmicSyncApi, SxmicTransferPrompt) -> Unit) {
         val prompt = _state.value.prompt ?: return
         if (_state.value.busy) return
-        _state.update { it.copy(busy = true, error = null, promptDialogVisible = false) }
+        _state.update { it.copy(busy = true, error = null, promptError = null) }
         scope.launch {
             try {
                 mutex.withLock {
                     followComputer()
-                    session.api()?.let { block(it, prompt) }
+                    val api = session.api()
+                    if (api == null || _state.value.prompt?.requestId != prompt.requestId) {
+                        tooLate()
+                    } else {
+                        block(api, prompt)
+                    }
                 }
             } finally {
                 _state.update { it.copy(busy = false) }
@@ -453,10 +380,10 @@ internal class SxmicSyncController(
             it.copy(stoppedOnError = false, lastPause = null, pauseReported = true)
         } ?: offered?.takeIf { it.id == offer.requestId }?.let { request ->
             // Cancelled here earlier, or left by another install: this phone holds it again from now on.
-            request.job?.let { remember(request, it.id, serviceRunning = false) }
+            request.job?.let { starter.remember(request, it.id, deviceId, serviceRunning = false) }
         }
         _state.update { it.copy(resume = null) }
-        start(job?.kind?.let(SxmicRequestKind::fromWire) ?: SxmicRequestKind.TRANSFER)
+        starter.start(job?.kind?.let(SxmicRequestKind::fromWire) ?: SxmicRequestKind.TRANSFER)
         return true
     }
 
@@ -468,7 +395,7 @@ internal class SxmicSyncController(
      */
     fun cancel() {
         val requestId = session.storedJob.current.value?.requestId ?: _state.value.resume?.requestId ?: return
-        cancelled = requestId
+        card.cancelled = requestId
         offered = null
         _state.update {
             it.copy(job = null, resume = null, resumeDialogVisible = false, error = null, cancelled = true)
@@ -477,11 +404,12 @@ internal class SxmicSyncController(
         scope.launch { session.cancelJob() }
     }
 
-    fun dismissPrompt() = _state.update { it.copy(promptDialogVisible = false) }
+    /** "Later": the popup does not ask about this request again, the page does. */
+    fun putOff() = prompts.later()
+
+    fun dismissGone() = _state.update { it.copy(requestGone = false) }
 
     fun setAlwaysAllow(checked: Boolean) = _state.update { it.copy(alwaysAllow = checked) }
-
-    fun reopenPrompt() = _state.update { it.copy(promptDialogVisible = it.prompt != null) }
 
     fun dismissResume() = _state.update { it.copy(resumeDialogVisible = false) }
 
@@ -489,5 +417,16 @@ internal class SxmicSyncController(
 
     private fun showError(failure: SxmicFailure) {
         _state.update { it.copy(error = SxmicErrorText.forFailure(failure)) }
+    }
+
+    companion object {
+        @Volatile private var instance: SxmicSyncController? = null
+
+        /** Whether [get] has built it already; it takes a moment, so the shell does that off the main thread. */
+        val isBuilt: Boolean get() = instance != null
+
+        fun get(context: Context): SxmicSyncController = instance ?: synchronized(this) {
+            instance ?: createSxmicSyncController(context.applicationContext).also { instance = it }
+        }
     }
 }

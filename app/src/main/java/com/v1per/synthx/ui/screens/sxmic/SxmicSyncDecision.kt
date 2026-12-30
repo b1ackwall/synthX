@@ -6,7 +6,7 @@ import com.v1per.synthx.data.sxmic.SxmicRequestKind
 import com.v1per.synthx.data.sxmic.SxmicRequestState
 import com.v1per.synthx.data.sxmic.sync.SxmicJobState
 
-/** What the visible page does after a heartbeat answer (PROTOCOL.md 10.1 to 10.4). */
+/** What synthX does, on any page, after a heartbeat answer (PROTOCOL.md 10.1 to 10.4). */
 internal sealed interface SxmicSyncStep {
     /** Nothing open and nothing stored. */
     data object Idle : SxmicSyncStep

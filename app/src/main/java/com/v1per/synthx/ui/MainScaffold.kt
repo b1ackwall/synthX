@@ -89,12 +89,14 @@ fun MainScaffold(
 
         RestoreShellSurface.Terminal -> RestoreTerminalSurface(restoreTerminal, diagnosticOperationId)
 
-        RestoreShellSurface.Normal -> NormalShell(
-            navController,
-            startDestination,
-            restoreStatusViewModel,
-            sxmicPageRequested,
-        )
+        RestoreShellSurface.Normal -> WithSxmic(navController) {
+            NormalShell(
+                navController,
+                startDestination,
+                restoreStatusViewModel,
+                sxmicPageRequested,
+            )
+        }
     }
 }
 

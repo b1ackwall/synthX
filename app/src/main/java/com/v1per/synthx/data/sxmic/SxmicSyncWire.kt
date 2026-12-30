@@ -257,6 +257,8 @@ data class SxmicRequest(
     val history: SxmicHistoryParams? = null,
     /** A `history_undo` request's parameters (section 7.17); null for every other kind, or when they are invalid. */
     val undo: SxmicUndoParams? = null,
+    /** When it expires if nothing happens (epoch seconds, the computer's clock); null when it cannot. */
+    val expiresAtSeconds: Long? = null,
 ) {
     val pauseReason: SxmicPauseReason? get() = if (state ==
         SxmicRequestState.PAUSED
@@ -351,6 +353,7 @@ internal fun RequestWire.toDomain(): SxmicRequest = SxmicRequest(
     metadataLimits = if (kind == SxmicRequestKind.METADATA.wire) params.toMetadataLimits() else null,
     history = if (kind == SxmicRequestKind.HISTORY.wire) params.toHistoryParams() else null,
     undo = if (kind == SxmicRequestKind.HISTORY_UNDO.wire) params.toUndoParams() else null,
+    expiresAtSeconds = expiresAt,
 )
 
 internal fun JobWire.toDomain(): SxmicJob = SxmicJob(

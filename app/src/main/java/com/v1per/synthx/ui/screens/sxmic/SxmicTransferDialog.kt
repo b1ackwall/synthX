@@ -1,11 +1,14 @@
 package com.v1per.synthx.ui.screens.sxmic
 
 import android.text.format.Formatter
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Text
@@ -24,66 +27,104 @@ import com.v1per.synthx.ui.components.SynthXButtonWidth
 import com.v1per.synthx.ui.components.SynthXPrimaryButton
 import com.v1per.synthx.ui.components.SynthXSecondaryButton
 import com.v1per.synthx.ui.theme.Background
+import com.v1per.synthx.ui.theme.Error
 import com.v1per.synthx.ui.theme.Spacing
 import com.v1per.synthx.ui.theme.TextPrimary
 import com.v1per.synthx.ui.theme.TextTertiary
 
+/** What answering a prompt can do, in the popup and on the page. */
+internal data class SxmicPromptActions(
+    val onAccept: () -> Unit,
+    val onDecline: () -> Unit,
+    val onAlwaysAllowChange: (Boolean) -> Unit,
+)
+
 /**
- * The one Accept / Decline prompt of a transfer, deliver, metadata, history or history_undo request (PROTOCOL.md
- * 7.3, 7.16, 7.17 and 10.11): the mode, the song count and the size, the number of results, what the library
- * information holds and how many songs it covers with an "Always allow for this PC" checkbox, or the plays a delivery
- * adds or an undo removes (asked every time, no checkbox). Accept is Primary, Decline Secondary. Dismissing it only
- * hides it: the page keeps an Answer request button.
+ * The popup for a transfer, deliver, metadata, history or history_undo request (PROTOCOL.md 7.3, 7.16, 7.17 and
+ * 10.11), over any screen: who asks, what for, Accept (Primary) and Decline (Secondary). It stays open with its buttons
+ * off while the answer is on its way, and says why one did not arrive. [onLater]: Back or a tap outside.
  */
 @Composable
 internal fun SxmicTransferDialog(
-    prompt: SxmicTransferPrompt?,
-    visible: Boolean,
+    prompt: SxmicTransferPrompt,
     busy: Boolean,
     alwaysAllow: Boolean,
-    onAlwaysAllowChange: (Boolean) -> Unit,
-    onAccept: () -> Unit,
-    onDecline: () -> Unit,
-    onDismiss: () -> Unit,
+    @StringRes error: Int?,
+    actions: SxmicPromptActions,
+    onLater: () -> Unit,
 ) {
-    if (prompt == null || !visible) return
-    val deliver = prompt.kind == SxmicRequestKind.DELIVER
-    val metadata = prompt.kind == SxmicRequestKind.METADATA
-    val history = historyPromptTitle(prompt.kind)
     SynthXAlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                stringResource(
-                    when {
-                        metadata -> R.string.sxmic_prompt_metadata_title
-                        history != null -> history
-                        deliver -> R.string.sxmic_prompt_deliver_title
-                        else -> R.string.sxmic_prompt_transfer_title
-                    },
-                ),
-            )
-        },
+        onDismissRequest = onLater,
+        title = { Text(sxmicPromptTitle(prompt)) },
         text = {
-            if (metadata) {
-                MetadataPromptText(prompt.ownSongs, alwaysAllow, enabled = !busy, onAlwaysAllowChange)
-            } else if (history != null) {
-                HistoryPromptText(prompt)
-            } else {
-                PromptText(prompt, deliver)
+            // The library information's text is long: it scrolls, so the buttons stay on small screens.
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+            ) {
+                SxmicPromptBody(prompt, alwaysAllow, enabled = !busy, actions.onAlwaysAllowChange)
+                error?.let { Text(stringResource(it), color = Error) }
             }
         },
         confirmButton = {
-            SynthXPrimaryButton(onClick = onAccept, width = SynthXButtonWidth.Dialog, enabled = !busy) {
+            SynthXPrimaryButton(onClick = actions.onAccept, width = SynthXButtonWidth.Dialog, enabled = !busy) {
                 Text(stringResource(R.string.sxmic_action_accept))
             }
         },
         dismissButton = {
-            SynthXSecondaryButton(onClick = onDecline, width = SynthXButtonWidth.Dialog, enabled = !busy) {
+            SynthXSecondaryButton(onClick = actions.onDecline, width = SynthXButtonWidth.Dialog, enabled = !busy) {
                 Text(stringResource(R.string.sxmic_action_decline))
             }
         },
     )
+}
+
+/** Accept came after the computer had closed the request. */
+@Composable
+internal fun SxmicRequestGoneDialog(onDismiss: () -> Unit) {
+    SynthXAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.sxmic_request_gone_title)) },
+        text = { Text(stringResource(R.string.sxmic_request_gone_message)) },
+        confirmButton = {
+            SynthXPrimaryButton(onClick = onDismiss, width = SynthXButtonWidth.Dialog) {
+                Text(stringResource(R.string.action_ok))
+            }
+        },
+    )
+}
+
+/** Who asks and what for: "Send songs to Example PC?". */
+@Composable
+internal fun sxmicPromptTitle(prompt: SxmicTransferPrompt): String {
+    val title = when (prompt.kind) {
+        SxmicRequestKind.METADATA -> R.string.sxmic_prompt_metadata_title
+        SxmicRequestKind.DELIVER -> R.string.sxmic_prompt_deliver_title
+        else -> historyPromptTitle(prompt.kind) ?: R.string.sxmic_prompt_transfer_title
+    }
+    return stringResource(title, prompt.computer ?: stringResource(R.string.sxmic_the_computer))
+}
+
+/**
+ * What the request asks for, counts only: the mode, the song count and the size, the number of results, what the
+ * library information holds with an "Always allow for this PC" checkbox, or the plays a delivery adds or an undo
+ * removes (asked every time, no checkbox).
+ */
+@Composable
+internal fun SxmicPromptBody(
+    prompt: SxmicTransferPrompt,
+    alwaysAllow: Boolean,
+    enabled: Boolean,
+    onAlwaysAllowChange: (Boolean) -> Unit,
+) {
+    when {
+        prompt.kind == SxmicRequestKind.METADATA ->
+            MetadataPromptText(prompt.ownSongs, alwaysAllow, enabled, onAlwaysAllowChange)
+
+        historyPromptTitle(prompt.kind) != null -> HistoryPromptText(prompt)
+
+        else -> PromptText(prompt, deliver = prompt.kind == SxmicRequestKind.DELIVER)
+    }
 }
 
 @Composable

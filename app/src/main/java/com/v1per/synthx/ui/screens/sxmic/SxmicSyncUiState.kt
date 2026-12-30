@@ -27,6 +27,8 @@ data class SxmicTransferPrompt(
     val history: SxmicHistoryParams? = null,
     /** A `history_undo` request only: the delivery's rows and date. */
     val undo: SxmicUndoParams? = null,
+    /** The name of the computer that asks. */
+    val computer: String? = null,
 )
 
 /** The job section: the request's state, the phase and the counts. Never a song detail. */
@@ -58,7 +60,12 @@ data class SxmicResumeOffer(val requestId: String, val reason: SxmicPauseReason?
 
 data class SxmicSyncUiState(
     val prompt: SxmicTransferPrompt? = null,
+    /** The popup asks about [prompt]; otherwise the page does. */
     val promptDialogVisible: Boolean = false,
+    /** Why the last answer to [prompt] did not reach the computer. */
+    @param:StringRes val promptError: Int? = null,
+    /** Accept came too late: the computer had already closed the request. */
+    val requestGone: Boolean = false,
     /** "Always allow for this PC" is ticked on the open metadata prompt. */
     val alwaysAllow: Boolean = false,
     val job: SxmicJobView? = null,
@@ -73,8 +80,11 @@ data class SxmicSyncUiState(
     @param:StringRes val error: Int? = null,
 )
 
-internal fun SxmicRequest.toPrompt(ownSongs: Int? = null) =
-    SxmicTransferPrompt(id, kind, mode, songs, bytes, vectors, ownSongs, history, undo)
+internal fun SxmicRequest.toPrompt(ownSongs: Int? = null, computer: String? = null) =
+    SxmicTransferPrompt(id, kind, mode, songs, bytes, vectors, ownSongs, history, undo, computer)
+
+/** Without the prompt: it was answered, or the request is no longer open. */
+internal fun SxmicSyncUiState.withoutPrompt() = copy(prompt = null, promptDialogVisible = false, promptError = null)
 
 /** The request alone, before the job's counts are known. */
 internal fun SxmicRequest.toJobView(running: Boolean = false) = SxmicJobView(

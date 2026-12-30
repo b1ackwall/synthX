@@ -46,7 +46,12 @@ private fun PreviewFrame(
                 ),
                 onOpenAppSettings = {},
                 sync = sync,
-                syncActions = SxmicSyncActions(onStop = {}, onCancel = {}, onReopenResume = {}, onReopenPrompt = {}),
+                syncActions = SxmicSyncActions(
+                    onStop = {},
+                    onCancel = {},
+                    onReopenResume = {},
+                    prompt = SxmicPromptActions(onAccept = {}, onDecline = {}, onAlwaysAllowChange = {}),
+                ),
             )
         }
     }

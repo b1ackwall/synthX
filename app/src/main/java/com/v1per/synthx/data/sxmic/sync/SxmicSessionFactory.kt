@@ -1,0 +1,31 @@
+package com.v1per.synthx.data.sxmic.sync
+
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.content.ContextCompat
+import com.v1per.synthx.BuildConfig
+import com.v1per.synthx.data.sxmic.FileSxmicComputerStore
+import com.v1per.synthx.data.sxmic.KeystoreSecretWrapper
+import com.v1per.synthx.data.sxmic.SxmicPairingService
+import com.v1per.synthx.data.sxmic.SxmicPermissionCheck
+import com.v1per.synthx.data.sxmic.SxmicSyncClient
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+
+/** The app's session, over the real stores, permission and network. */
+internal fun createSxmicSession(app: Context): SxmicSession = SxmicSession(
+    store = FileSxmicComputerStore(app.noBackupFilesDir, KeystoreSecretWrapper()),
+    jobStore = SxmicJobStore(app.noBackupFilesDir),
+    service = SxmicPairingService(),
+    permission = SxmicPermissionCheck(Build.VERSION.SDK_INT) {
+        ContextCompat.checkSelfPermission(app, SxmicPermissionCheck.PERMISSION) ==
+            PackageManager.PERMISSION_GRANTED
+    },
+    scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    io = Dispatchers.IO,
+    apiFactory = { pairing -> SxmicSyncClient(pairing) },
+    library = { sxmicLibraryReader(app).state()?.fingerprint() },
+    enabled = BuildConfig.DEBUG,
+)

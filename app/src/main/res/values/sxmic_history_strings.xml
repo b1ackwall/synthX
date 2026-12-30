@@ -3,8 +3,8 @@
     <!-- Plays delivered from sXmic's History page (PROTOCOL.md 7.16 and 7.17). Counts only. -->
     <string name="sxmic_kind_history">Plays from the PC</string>
     <string name="sxmic_kind_history_undo">Removing plays from the PC</string>
-    <string name="sxmic_prompt_history_title">Add plays to your listening history?</string>
-    <string name="sxmic_prompt_history_undo_title">Remove imported plays?</string>
+    <string name="sxmic_prompt_history_title">Add plays from %1$s?</string>
+    <string name="sxmic_prompt_history_undo_title">Remove plays added from %1$s?</string>
     <plurals name="sxmic_prompt_history">
         <item quantity="one">Add %1$d Spotify play to %2$s?</item>
         <item quantity="other">Add %1$d Spotify plays to %2$s?</item>

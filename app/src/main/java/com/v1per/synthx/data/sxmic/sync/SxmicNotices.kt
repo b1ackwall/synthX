@@ -24,7 +24,7 @@ internal object SxmicNotices {
     const val ACTION_OPEN_PAGE = "com.v1per.synthx.sxmic.OPEN"
     private const val OPEN_PAGE_REQUEST_CODE = 3
 
-    /** Android's time limit stopped a transfer that goes on by itself when the page next connects. */
+    /** Android's time limit stopped a transfer that goes on by itself when synthX next connects. */
     fun showLimit(context: Context, kind: SxmicRequestKind, computer: String?) =
         show(context, LIMIT_ID, context.getString(kindText(kind)), R.string.sxmic_notice_limit, computer)
 

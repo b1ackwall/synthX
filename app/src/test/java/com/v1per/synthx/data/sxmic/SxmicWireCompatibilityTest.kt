@@ -86,20 +86,18 @@ class SxmicWireCompatibilityTest {
             permission = session.permission,
             deviceName = { "Wire test phone" },
             build = "debug",
-            syncFactory = { scope ->
-                SxmicSyncController(
-                    session = session,
-                    scope = scope,
-                    startService = { false },
-                    startForWork = { false },
-                    stopService = {},
-                    cancelService = {},
-                    clearLimitNotice = {},
-                    metadataRunner = { SxmicMetadataRunner { request -> SxmicMetadataSendState.Closed(request.id) } },
-                    historyRunner = { SxmicHistoryRunner { request -> SxmicHistoryRunState.Closed(request.id) } },
-                    songCount = { null },
-                )
-            },
+            sync = SxmicSyncController(
+                session = session,
+                scope = sessionScope,
+                startService = { false },
+                startForWork = { false },
+                stopService = {},
+                cancelService = {},
+                clearLimitNotice = {},
+                metadataRunner = { SxmicMetadataRunner { request -> SxmicMetadataSendState.Closed(request.id) } },
+                historyRunner = { SxmicHistoryRunner { request -> SxmicHistoryRunState.Closed(request.id) } },
+                songCount = { null },
+            ),
             saved = SavedStateHandle(),
         )
         val visible = CoroutineScope(dispatcher)

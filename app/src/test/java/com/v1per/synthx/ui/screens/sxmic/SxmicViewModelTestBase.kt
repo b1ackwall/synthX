@@ -1,7 +1,11 @@
 package com.v1per.synthx.ui.screens.sxmic
 
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import com.v1per.synthx.R
 import com.v1per.synthx.data.sxmic.SxmicEndpoint
 import com.v1per.synthx.data.sxmic.SxmicErrorCode
@@ -33,6 +37,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -84,6 +89,11 @@ internal abstract class SxmicViewModelTestBase {
     protected val sessionScope = CoroutineScope(dispatcher)
     protected val jobStore by lazy { SxmicJobStore(folder.root) }
     protected var session: SxmicSession? = null
+    private var controller: SxmicSyncController? = null
+
+    /** This phone's clock, for the session and the popup alike. */
+    protected var nowMillis = 1_000L
+    protected val networkChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
     init {
         Dispatchers.setMain(dispatcher)
@@ -96,65 +106,91 @@ internal abstract class SxmicViewModelTestBase {
     }
 
     protected fun viewModel(sdkInt: Int = 36, saved: SavedStateHandle = SavedStateHandle()): SxmicViewModel {
-        val permission = SxmicPermissionCheck(sdkInt) { granted }
-        val session = session ?: SxmicSession(
-            store = store,
-            jobStore = jobStore,
-            service = service,
-            permission = permission,
-            scope = sessionScope,
-            io = dispatcher,
-            apiFactory = { api },
-            clock = { 1_000L },
-        ).also { session = it }
+        val session = session(sdkInt)
         return SxmicViewModel(
             session = session,
             service = service,
-            permission = permission,
+            permission = session.permission,
             deviceName = { "Test phone" },
             build = "debug",
-            syncFactory = { scope ->
-                SxmicSyncController(
-                    session = session,
-                    scope = scope,
-                    // Like the real service, which reports itself running as it starts.
-                    startService = {
-                        serviceStarts++
-                        if (foregroundAllowed) session.setServiceRunning(true)
-                        foregroundAllowed
-                    },
-                    startForWork = {
-                        workStarts++
-                        foregroundAllowed
-                    },
-                    stopService = { serviceStops++ },
-                    cancelService = {
-                        serviceCancels++
-                        session.setServiceRunning(false)
-                    },
-                    clearLimitNotice = { limitNoticesCleared++ },
-                    metadataRunner = {
-                        SxmicMetadataRunner { request ->
-                            metadataSends += request.id
-                            metadataResult(request.id)
-                        }
-                    },
-                    historyRunner = {
-                        SxmicHistoryRunner { request ->
-                            historyRuns += request.id
-                            historyResult(request.id)
-                        }
-                    },
-                    songCount = { ownSongCount },
-                )
-            },
+            sync = controller(),
             saved = saved,
         ).also(viewModels::add)
     }
 
-    /** The page becomes visible; the returned scope stands for its STARTED lifecycle. */
-    protected fun SxmicViewModel.show(): CoroutineScope = CoroutineScope(dispatcher).also {
+    /** What the last process held in memory is gone; what it stored stays. */
+    protected fun newProcess() {
+        session = null
+        controller = null
+    }
+
+    /** The one session of the process. */
+    protected fun session(sdkInt: Int = 36, enabled: Boolean = true): SxmicSession = session ?: SxmicSession(
+        store = store,
+        jobStore = jobStore,
+        service = service,
+        permission = SxmicPermissionCheck(sdkInt) { granted },
+        scope = sessionScope,
+        io = dispatcher,
+        apiFactory = { api },
+        clock = { nowMillis },
+        enabled = enabled,
+    ).also { session = it }
+
+    /** The one sync controller of the process. */
+    protected fun controller(): SxmicSyncController = controller ?: session().let { session ->
+        SxmicSyncController(
+            session = session,
+            scope = sessionScope,
+            // Like the real service, which reports itself running as it starts.
+            startService = {
+                serviceStarts++
+                if (foregroundAllowed) session.setServiceRunning(true)
+                foregroundAllowed
+            },
+            startForWork = {
+                workStarts++
+                foregroundAllowed
+            },
+            stopService = { serviceStops++ },
+            cancelService = {
+                serviceCancels++
+                session.setServiceRunning(false)
+            },
+            clearLimitNotice = { limitNoticesCleared++ },
+            metadataRunner = {
+                SxmicMetadataRunner { request ->
+                    metadataSends += request.id
+                    metadataResult(request.id)
+                }
+            },
+            historyRunner = {
+                SxmicHistoryRunner { request ->
+                    historyRuns += request.id
+                    historyResult(request.id)
+                }
+            },
+            songCount = { ownSongCount },
+        ).also { controller = it }
+    }
+
+    protected fun appViewModel() = SxmicAppViewModel(session(), controller(), networkChanges, now = { nowMillis })
+
+    /** synthX is on screen, on any page; the returned scope stands for its STARTED lifecycle. */
+    protected fun SxmicAppViewModel.show(): CoroutineScope = CoroutineScope(dispatcher).also {
         it.launch { runWhileVisible() }
+    }
+
+    /** The page is on screen, with the app shell around it. */
+    protected fun SxmicViewModel.show(): CoroutineScope = appViewModel().show().also {
+        it.launch { runWhileVisible() }
+    }
+
+    /** The user leaves the page: its view model ends. */
+    protected fun SxmicViewModel.close() {
+        val store = ViewModelStore()
+        ViewModelProvider.create(store, viewModelFactory { initializer { this@close } })[SxmicViewModel::class]
+        store.clear()
     }
 
     protected fun answer(request: SxmicRequest?) {

@@ -1,32 +1,21 @@
 package com.v1per.synthx.data.sxmic.sync
 
 import android.content.Context
-import android.content.pm.PackageManager
-import android.os.Build
-import androidx.core.content.ContextCompat
-import com.v1per.synthx.data.sxmic.FileSxmicComputerStore
 import com.v1per.synthx.data.sxmic.LibraryFingerprintWire
 import com.v1per.synthx.data.sxmic.SxmicBackoff
 import com.v1per.synthx.data.sxmic.SxmicSyncApi
-import com.v1per.synthx.data.sxmic.SxmicSyncClient
-import com.v1per.synthx.data.sxmic.KeystoreSecretWrapper
 import com.v1per.synthx.data.sxmic.SxmicFailure
 import com.v1per.synthx.data.sxmic.SxmicOutcome
 import com.v1per.synthx.data.sxmic.SxmicPairing
-import com.v1per.synthx.data.sxmic.SxmicPairingService
 import com.v1per.synthx.data.sxmic.SxmicComputerStore
 import com.v1per.synthx.data.sxmic.SxmicPauseReason
 import com.v1per.synthx.data.sxmic.SxmicPermissionCheck
-import com.v1per.synthx.data.sxmic.SxmicProtocol
-import com.v1per.synthx.data.sxmic.SxmicRequestKind
+import com.v1per.synthx.data.sxmic.SxmicRequest
 import com.v1per.synthx.data.sxmic.SxmicService
-import com.v1per.synthx.data.sxmic.isUnauthenticated
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,19 +29,19 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.util.concurrent.ConcurrentHashMap
 
 /**
  * The current computer, the one heartbeat of the process (PROTOCOL.md 7.0 and 10.1 to 10.2) and the shared sync state.
  *
- * Several computers may be saved ([computers]); one is current. [enterPage] chooses it, by [SxmicComputerPicker] or as the
- * computer of an open transfer, and [select] is the user's choice. Nothing else changes it: a computer that stops
- * answering stays current. While [lock] is set neither the page nor the user can change it.
+ * Several computers may be saved ([computers]); one is current. It is chosen once per process ([startApp]) and as the
+ * sXmic page is entered while no computer answers ([enterPage]): by [SxmicComputerPicker], or as the computer of an
+ * open transfer. [select] is the user's choice. Nothing else changes it: a computer that stops answering stays
+ * current. While [lock] is set it cannot be changed at all.
  *
- * The ping loop runs
- * only while the sXmic page is visible and holds it ([Holder.PAGE]); the transfer service never pings (its own calls
- * count as contact). Each ping is held by the PC for up to 25 s and the next one goes out as soon as an answer
- * arrives. It publishes the open request, which the page reads. Built once per process by [get] (manual DI, like
+ * The ping loop runs only while synthX is on screen: the app holds it on every page once a computer is saved
+ * ([Holder.APP]), and the sXmic page while it is visible ([Holder.PAGE]). The transfer service never pings (its own
+ * calls count as contact). Each ping is held by the PC for up to 25 s and the next one goes out as soon as an answer
+ * arrives. While [enabled] is false nothing is ever sent. Built once per process by [get] (manual DI, like
  * RestoreCoordinator).
  */
 class SxmicSession internal constructor(
@@ -65,10 +54,18 @@ class SxmicSession internal constructor(
     private val apiFactory: (SxmicPairing) -> SxmicSyncApi,
     private val clock: () -> Long = System::currentTimeMillis,
     /** This phone's library fingerprint, or null when it cannot be read; it must not throw. */
-    private val library: suspend () -> LibraryFingerprintWire? = { null },
+    library: suspend () -> LibraryFingerprintWire? = { null },
+    /** False in release and benchmark builds: they never connect. */
+    val enabled: Boolean = true,
 ) {
-    /** Who may hold the heartbeat: only the visible sXmic page (PROTOCOL.md 10.1). */
-    enum class Holder { PAGE, }
+    /** Who may hold the heartbeat, each only while synthX is on screen (PROTOCOL.md 10.1). */
+    enum class Holder {
+        /** The app, on any page, with a computer saved. */
+        APP,
+
+        /** The visible sXmic page: an unreachable computer is tried again every few seconds. */
+        PAGE,
+    }
 
     val computers = SxmicComputers(store, io, clock)
 
@@ -116,17 +113,30 @@ class SxmicSession internal constructor(
         sxmicLock(job, running, send, run, answer)
     }.distinctUntilChanged()
 
-    private val monitor = Any()
-    private val heartbeat = SxmicPingLoop(scope) {
+    private val rounds = SxmicHeartbeat(
+        state = _state,
+        computers = computers,
+        service = service,
+        permission = permission,
+        libraryCheck = SxmicLibraryCheck(scope, library) { deviceId ->
+            apiOf(deviceId)?.takeIf { _state.value.pairing?.deviceId == deviceId }
+        },
+        clock = clock,
+        isLeaving = { it == leaving },
+        removedThere = { forget(it, removedOnPc = true) },
+    )
+    private val heartbeat = SxmicPingLoop(scope, steady = { holderCount(Holder.PAGE) > 0 }) {
         load()
-        if (_state.value.choosing) chooseOnce() else pingOnce()
+        rounds.beat()
     }
 
     /** The computer being unpaired: the heartbeat's 401 from it is no news. */
     @Volatile private var leaving: String? = null
-    private var checkJob: Job? = null
-    private var lastCheckId: String? = null
     private val loadMutex = Mutex()
+
+    /** Which computer is current was settled in this process; [choiceMutex] keeps two entries in their order. */
+    @Volatile private var decided = false
+    private val choiceMutex = Mutex()
     private val pauseMutex = Mutex()
 
     /** What keeps the current computer now, or null. */
@@ -162,9 +172,31 @@ class SxmicSession internal constructor(
         _state.value.pairing
     }
 
-    /** The page was entered: an open transfer's computer is current, or the automatic choice starts. */
-    suspend fun enterPage() {
+    /** synthX is on screen: the first time in this process the computer is chosen, later nothing changes. */
+    suspend fun startApp(): Unit = choiceMutex.withLock {
+        load()
+        if (!decided) choose()
+    }
+
+    /** The sXmic page was entered: unless a computer is connected, it is chosen again. */
+    suspend fun enterPage(): Unit = choiceMutex.withLock {
         load(again = true)
+        if (!decided || !(isConnected() || _state.value.choosing)) choose()
+    }
+
+    /**
+     * Android recreated the page, which had [id] as its computer (null: none). Not an entry: the computer stays, even
+     * when the process was replaced too.
+     */
+    suspend fun restorePage(id: String?): Unit = choiceMutex.withLock {
+        load()
+        if (decided) return
+        val list = computers.list.value
+        makeCurrent((list.byDevice(storedJob.current.value?.deviceId) ?: list.byId(id))?.pairing)
+    }
+
+    /** An open transfer's computer is current; without one the automatic choice starts. */
+    private fun choose() {
         val owner = computers.list.value.byDevice(storedJob.current.value?.deviceId)
         when {
             owner != null -> if (_state.value.pairing?.computerId != owner.id) makeCurrent(owner.pairing)
@@ -173,15 +205,11 @@ class SxmicSession internal constructor(
         }
     }
 
-    /**
-     * Android recreated the page, which had [id] as its computer (null: none). Not an entry: the computer stays, even
-     * when the process was replaced too.
-     */
-    suspend fun restorePage(id: String?) {
-        load()
-        val list = computers.list.value
-        val computer = list.byDevice(storedJob.current.value?.deviceId) ?: list.byId(id)
-        if (_state.value.pairing?.computerId != computer?.id) makeCurrent(computer?.pairing)
+    /** The current computer answered within the time that a held ping and its successor take. */
+    private fun isConnected(): Boolean {
+        val state = _state.value
+        val last = state.lastContactMillis ?: return false
+        return state.link == SxmicLink.CONNECTED && clock() - last < CONTACT_COUNTS_MS
     }
 
     /** The user tapped a computer: it is current, online or not. False while [lock] is set. */
@@ -197,10 +225,14 @@ class SxmicSession internal constructor(
         return true
     }
 
-    /** Claims the heartbeat; it runs from the first holder to the last one's release. */
-    fun acquire(holder: Holder): SxmicHold = heartbeat.acquire(holder.ordinal)
+    /** Claims the heartbeat; it runs from the first holder to the last one's release, and never unless [enabled]. */
+    fun acquire(holder: Holder): SxmicHold {
+        if (!enabled) return SxmicHold { }
+        if (holder == Holder.PAGE) retrySoon()
+        return heartbeat.acquire(holder.ordinal)
+    }
 
-    /** Holds the heartbeat until the caller is cancelled (the page calls it under repeatOnLifecycle(STARTED)). */
+    /** Holds the heartbeat until the caller is cancelled (callers run it under repeatOnLifecycle(STARTED)). */
     suspend fun holdWhileActive(holder: Holder): Nothing {
         val hold = acquire(holder)
         try {
@@ -216,8 +248,17 @@ class SxmicSession internal constructor(
     /** Sends the next heartbeat now: a held ping is given up and a new one sent (the PC answers the older one). */
     fun pingSoon() = heartbeat.wake()
 
+    /** Tries an unreachable computer again now, and every few seconds at first; a ping in flight is left alone. */
+    fun retrySoon() = heartbeat.retrySoon()
+
+    /** How long [request] stays open if nothing happens, by the computer's clock; null when it does not expire. */
+    fun millisUntilExpiry(request: SxmicRequest): Long? = request.expiresAtSeconds?.let {
+        it * MILLIS_PER_SECOND - (clock() + _state.value.serverAheadMillis)
+    }
+
     /** Makes [pairing] (new, changed or another computer's) the current one and pings it at once. */
     fun makeCurrent(pairing: SxmicPairing?, choosing: Boolean = false) {
+        decided = true
         _state.update {
             SxmicSessionState(
                 loaded = true,
@@ -278,20 +319,6 @@ class SxmicSession internal constructor(
     /** Android refused the foreground service; what was accepted is kept. */
     fun noteServiceRefused() = _serviceRefusals.update { it + 1 }
 
-    /**
-     * Answers a library check (PROTOCOL.md 7.18) beside the heartbeat: silent, nothing of it reaches [state]. The PC
-     * repeats an open check in every answer, so each is looked at once. A failure is not retried or shown.
-     */
-    private fun answerLibraryCheck(requestId: String, deviceId: String): Unit = synchronized(monitor) {
-        if (requestId == lastCheckId) return
-        lastCheckId = requestId
-        checkJob?.cancel()
-        checkJob = scope.launch {
-            val fingerprint = library() ?: return@launch
-            if (_state.value.pairing?.deviceId == deviceId) apiOf(deviceId)?.libraryCheck(requestId, fingerprint)
-        }
-    }
-
     /** Whether the user chose "Always allow for this PC" on a metadata prompt of the current pairing. */
     fun metadataAlwaysAllowed(): Boolean = _state.value.pairing?.metadataAlwaysAllowed == true
 
@@ -336,7 +363,7 @@ class SxmicSession internal constructor(
     /**
      * Sends the pause the stored job still owes the PC (PROTOCOL.md 7.4), if any. True once nothing is owed: the
      * pause was taken, or the PC answered it cannot be paused any more (the request ended or is paused already).
-     * False when the PC could not be reached; the page tries again later.
+     * False when the PC could not be reached; the next answer tries again.
      */
     suspend fun reportOwedPause(): Boolean = pauseMutex.withLock {
         load()
@@ -355,102 +382,11 @@ class SxmicSession internal constructor(
     /** Runs [block] in the process scope (work that must outlive the page, such as reporting a pause). */
     fun launchDetached(block: suspend CoroutineScope.() -> Unit): Job = scope.launch(block = block)
 
-    /**
-     * One round of the automatic choice: the computer that wins is current from then on and is pinged at once. When
-     * none answers the last used one shows why, and the next round follows after the returned seconds.
-     */
-    private suspend fun chooseOnce(): Int {
-        val candidates = computers.list.value.byLastUse
-        if (!permission.granted()) {
-            _state.update { it.copy(link = SxmicLink.PERMISSION_NEEDED, failure = null) }
-            return CHOOSE_EVERY_SECONDS
-        }
-        val failures = ConcurrentHashMap<String, SxmicFailure>()
-        val found = SxmicComputerPicker { computer ->
-            when (val answer = service.identify(computer.pairing.endpoint, computer.pairing.fingerprint)) {
-                is SxmicOutcome.Ok -> true
-
-                is SxmicOutcome.Failed -> {
-                    failures[computer.id] = answer.failure
-                    false
-                }
-            }
-        }.pick(candidates)
-        if (found != null) {
-            _state.update {
-                if (it.choosing) it.copy(pairing = found.pairing, choosing = false, link = SxmicLink.CHECKING) else it
-            }
-            return pingOnce()
-        }
-        _state.update { if (it.choosing) it.failed(it.pairing?.let { p -> failures[p.computerId] }) else it }
-        return CHOOSE_EVERY_SECONDS
-    }
-
-    /** The state after the current computer could not be used because of [failure]. */
-    private fun SxmicSessionState.failed(failure: SxmicFailure?): SxmicSessionState = when {
-        failure == null || failure == SxmicFailure.Unreachable ->
-            copy(link = SxmicLink.NOT_REACHABLE, failure = SxmicFailure.Unreachable)
-
-        // Another saved computer has this address now: the one meant is just not there.
-        failure is SxmicFailure.IdentityChanged && computers.list.value.byId(failure.seenComputerId) != null ->
-            copy(link = SxmicLink.NOT_REACHABLE, failure = SxmicFailure.Unreachable)
-
-        failure is SxmicFailure.IdentityChanged -> copy(link = SxmicLink.IDENTITY_CHANGED, failure = failure)
-
-        else -> copy(link = SxmicLink.FAILED, failure = failure)
-    }
-
-    /** One heartbeat; returns the seconds to wait before the next one: 0 after an answer. */
-    private suspend fun pingOnce(): Int {
-        val pairing = _state.value.pairing ?: return SxmicProtocol.DEFAULT_HEARTBEAT_SECONDS
-        if (!permission.granted()) {
-            _state.update { it.copy(link = SxmicLink.PERMISSION_NEEDED, failure = null) }
-            return pairing.heartbeatSeconds
-        }
-        val outcome = service.ping(pairing)
-        // The pairing may have been replaced or forgotten while the ping was in flight.
-        if (_state.value.pairing !== pairing) return SxmicProtocol.DEFAULT_HEARTBEAT_SECONDS
-        return when (outcome) {
-            is SxmicOutcome.Ok -> {
-                val requests = outcome.value.requests
-                computers.noteConnected(pairing.computerId, outcome.value.computerName)
-                if (_state.value.pairing !== pairing) return SxmicProtocol.DEFAULT_HEARTBEAT_SECONDS
-                requests.firstOrNull { it.kind == SxmicRequestKind.LIBRARY_CHECK }
-                    ?.let { answerLibraryCheck(it.id, pairing.deviceId) }
-                _state.update {
-                    it.copy(
-                        link = SxmicLink.CONNECTED,
-                        failure = null,
-                        lastContactMillis = clock(),
-                        openRequest = requests.firstOrNull { request ->
-                            request.kind != SxmicRequestKind.UNKNOWN && request.kind != SxmicRequestKind.LIBRARY_CHECK
-                        },
-                        answers = it.answers + 1,
-                    )
-                }
-                0
-            }
-
-            is SxmicOutcome.Failed -> {
-                val failure = outcome.failure
-                if (failure.isUnauthenticated()) {
-                    if (leaving == pairing.computerId) return SxmicProtocol.DEFAULT_HEARTBEAT_SECONDS
-                    // Not cut short by a wake: the pairing and its "Always allow" choice go together.
-                    withContext(NonCancellable) { forget(pairing.computerId, removedOnPc = true) }
-                    return SxmicProtocol.DEFAULT_HEARTBEAT_SECONDS
-                }
-                _state.update { if (it.pairing === pairing) it.failed(failure) else it }
-                pairing.heartbeatSeconds
-            }
-        }
-    }
-
     companion object {
         /** The shortest time from one ping to the next, however fast the PC answers. */
         const val MIN_PING_GAP_MS = SxmicPingLoop.MIN_GAP_MS
-
-        /** The pause between two rounds of the automatic choice while no computer answers. */
-        const val CHOOSE_EVERY_SECONDS = 3
+        private const val CONTACT_COUNTS_MS = 40_000L
+        private const val MILLIS_PER_SECOND = 1_000L
 
         @Volatile private var instance: SxmicSession? = null
 
@@ -459,23 +395,9 @@ class SxmicSession internal constructor(
             instance ?: create(context.applicationContext).also { instance = it }
         }
 
-        private fun create(app: Context): SxmicSession = createSession(app).also { session ->
+        private fun create(app: Context): SxmicSession = createSxmicSession(app).also { session ->
             // A delivery's staged chunks that a dead process left behind (PROTOCOL.md 7.16, step 4).
             session.launchDetached { withContext(Dispatchers.IO) { SxmicHistoryStaging.of(app).clear() } }
         }
-
-        private fun createSession(app: Context): SxmicSession = SxmicSession(
-            store = FileSxmicComputerStore(app.noBackupFilesDir, KeystoreSecretWrapper()),
-            jobStore = SxmicJobStore(app.noBackupFilesDir),
-            service = SxmicPairingService(),
-            permission = SxmicPermissionCheck(Build.VERSION.SDK_INT) {
-                ContextCompat.checkSelfPermission(app, SxmicPermissionCheck.PERMISSION) ==
-                    PackageManager.PERMISSION_GRANTED
-            },
-            scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
-            io = Dispatchers.IO,
-            apiFactory = { pairing -> SxmicSyncClient(pairing) },
-            library = { sxmicLibraryReader(app).state()?.fingerprint() },
-        )
     }
 }

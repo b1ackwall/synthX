@@ -11,6 +11,7 @@ import androidx.compose.ui.res.stringResource
 import com.v1per.synthx.R
 import com.v1per.synthx.ui.components.LoadingIndicator
 import com.v1per.synthx.ui.components.SynthXButtonWidth
+import com.v1per.synthx.ui.components.SynthXPrimaryButton
 import com.v1per.synthx.ui.components.SynthXSecondaryButton
 import com.v1per.synthx.ui.theme.Error
 import com.v1per.synthx.ui.theme.Hairline
@@ -24,7 +25,7 @@ internal class SxmicSyncActions(
     val onStop: () -> Unit,
     val onCancel: () -> Unit,
     val onReopenResume: () -> Unit,
-    val onReopenPrompt: () -> Unit,
+    val prompt: SxmicPromptActions,
 )
 
 /**
@@ -95,6 +96,18 @@ internal fun SxmicStatusLine(text: String, tone: SxmicTone) {
         },
         modifier = Modifier.padding(horizontal = Spacing.HorizontalPadding, vertical = Spacing.xs),
     )
+}
+
+@Composable
+internal fun SxmicPrimaryAction(text: String, onClick: () -> Unit, enabled: Boolean = true) {
+    SynthXPrimaryButton(
+        onClick = onClick,
+        width = SynthXButtonWidth.Standard,
+        enabled = enabled,
+        modifier = Modifier.padding(horizontal = Spacing.HorizontalPadding, vertical = Spacing.sm),
+    ) {
+        Text(text)
+    }
 }
 
 @Composable

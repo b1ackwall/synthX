@@ -154,7 +154,7 @@ internal class SxmicViewModelMetadataTest : SxmicViewModelTestBase() {
     @Test fun aDeliveryOfPlaysAndAnUndoRunUnderTheServiceToo() {
         for (kind in listOf(SxmicRequestKind.HISTORY, SxmicRequestKind.HISTORY_UNDO)) {
             store.pairing = PAIRING
-            session = null
+            newProcess()
             answer(SxmicSyncFixtures.request(kind = kind, state = SxmicRequestState.PICKED_UP))
             api.onAccept = {
                 SxmicOutcome.Ok(SxmicSyncFixtures.request(kind = kind, state = SxmicRequestState.ACCEPTED))

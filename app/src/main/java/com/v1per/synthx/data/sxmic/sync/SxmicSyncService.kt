@@ -24,8 +24,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Runs one accepted sXmic job in the foreground (type dataSync, PROTOCOL.md 10.2), and keeps the app in the foreground
- * while [SxmicAcceptedWork] runs a library send, a delivery of plays or an undo. Started only from the visible
- * sXmic page; declared only in the debug manifest. It never pings (its own calls count as contact, PROTOCOL.md
+ * while [SxmicAcceptedWork] runs a library send, a delivery of plays or an undo. Started only as
+ * synthX is on screen or was just left; declared only in the debug manifest. It never pings (its own calls count as contact, PROTOCOL.md
  * 10.1), works for its job's computer whichever one is current, shows counts in a silent notification with a Stop action, and keeps a partial wake lock with a timeout (no
  * Wi-Fi lock). It stops when the job says `done`, when download mode may disconnect with nothing to pull, on Stop
  * (pause `user_stop`), on Android's time limit (pause `fgs_timeout`), after about 10 minutes without the PC (pause
@@ -91,7 +91,7 @@ class SxmicSyncService : Service() {
         )
     }
 
-    /** Nothing is lost: a stored transfer starts again from the page, and accepted work goes on in the process. */
+    /** Nothing is lost: a stored transfer starts again with a later answer, and accepted work goes on in the process. */
     private fun refused() {
         session.noteServiceRefused()
         stopNow()
@@ -248,7 +248,7 @@ class SxmicSyncService : Service() {
         private const val WAKE_LOCK_REFRESH_MS = WAKE_LOCK_TIMEOUT_MS / 2
         private const val NOTIFY_EVERY_MS = 1_000L
 
-        /** Starts the stored job from the visible page. False when Android refuses (the app is not in front). */
+        /** Starts the stored job. False when Android refuses (the app is not in front). */
         fun start(context: Context): Boolean = start(context, Intent(context, SxmicSyncService::class.java))
 
         /** Keeps the app in the foreground while the accepted work runs. False when Android refuses. */

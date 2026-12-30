@@ -1,12 +1,16 @@
 package com.v1per.synthx.ui.screens.sxmic
 
 import android.text.format.Formatter
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
@@ -34,17 +38,7 @@ internal fun SxmicJobSection(state: SxmicSyncUiState, actions: SxmicSyncActions)
     SectionHeader(title = stringResource(R.string.sxmic_section_sync))
     state.error?.let { SxmicStatusLine(stringResource(it), SxmicTone.Failure) }
     if (state.cancelled) SxmicStatusLine(stringResource(R.string.sxmic_transfer_cancelled), SxmicTone.Normal)
-    state.prompt?.let { prompt ->
-        SxmicStatusLine(stringResource(SxmicSyncText.kind(prompt.kind)), SxmicTone.Primary)
-        SxmicStatusLine(stringResource(R.string.sxmic_state_picked_up), SxmicTone.Normal)
-        if (!state.promptDialogVisible) {
-            SxmicSecondaryAction(
-                stringResource(R.string.sxmic_action_review_request),
-                actions.onReopenPrompt,
-                enabled = !state.busy,
-            )
-        }
-    }
+    state.prompt?.let { PromptLines(it, state, actions.prompt) }
     job?.let { JobLines(it) }
     when {
         job?.running == true -> SxmicSecondaryAction(stringResource(R.string.sxmic_action_stop), actions.onStop)
@@ -63,6 +57,28 @@ internal fun SxmicJobSection(state: SxmicSyncUiState, actions: SxmicSyncActions)
     if (state.stored || state.resume != null) {
         SxmicSecondaryAction(stringResource(R.string.sxmic_action_cancel_transfer), actions.onCancel)
     }
+}
+
+/** The request that waits for an answer. The page asks only while the popup does not. */
+@Composable
+private fun PromptLines(prompt: SxmicTransferPrompt, state: SxmicSyncUiState, actions: SxmicPromptActions) {
+    if (state.promptDialogVisible) {
+        SxmicStatusLine(stringResource(SxmicSyncText.kind(prompt.kind)), SxmicTone.Primary)
+        SxmicStatusLine(stringResource(R.string.sxmic_state_picked_up), SxmicTone.Normal)
+        return
+    }
+    SxmicStatusLine(sxmicPromptTitle(prompt), SxmicTone.Primary)
+    Column(Modifier.padding(horizontal = Spacing.HorizontalPadding, vertical = Spacing.xs)) {
+        CompositionLocalProvider(
+            LocalContentColor provides TextSecondary,
+            LocalTextStyle provides MaterialTheme.typography.bodyMedium,
+        ) {
+            SxmicPromptBody(prompt, state.alwaysAllow, enabled = !state.busy, actions.onAlwaysAllowChange)
+        }
+    }
+    state.promptError?.let { SxmicStatusLine(stringResource(it), SxmicTone.Failure) }
+    SxmicPrimaryAction(stringResource(R.string.sxmic_action_accept), actions.onAccept, enabled = !state.busy)
+    SxmicSecondaryAction(stringResource(R.string.sxmic_action_decline), actions.onDecline, enabled = !state.busy)
 }
 
 @Composable

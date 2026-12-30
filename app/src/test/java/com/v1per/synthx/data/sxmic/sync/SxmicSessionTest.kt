@@ -25,7 +25,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 
-/** One heartbeat per process, held only by the visible page and re-sent as each answer arrives; its open request. */
+/** One heartbeat per process, held only while synthX is on screen and re-sent as each answer arrives; its open request. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class SxmicSessionTest {
     @get:Rule(order = TestTimeouts.RULE_ORDER)
@@ -65,8 +65,8 @@ class SxmicSessionTest {
 
     @After fun tearDown() = scope.cancel()
 
-    @Test fun onlyThePageHoldsTheHeartbeat() {
-        assertEquals(listOf(SxmicSession.Holder.PAGE), SxmicSession.Holder.entries)
+    @Test fun onlyTheAppAndThePageHoldTheHeartbeat() {
+        assertEquals(listOf(SxmicSession.Holder.APP, SxmicSession.Holder.PAGE), SxmicSession.Holder.entries)
     }
 
     @Test fun twoHoldsShareOneLoopThatStopsWithTheLast() {
@@ -104,13 +104,15 @@ class SxmicSessionTest {
         hold.release()
     }
 
-    @Test fun afterAFailedPingTheNextWaitsTheHeartbeatInterval() {
+    @Test fun afterAFailedPingTheVisiblePageTriesEveryThreeSeconds() {
         service.pingResult = { SxmicOutcome.Failed(SxmicFailure.Unreachable) }
         val hold = session.acquire(SxmicSession.Holder.PAGE)
-        scheduler.advanceTimeBy(9_999)
+        scheduler.advanceTimeBy(2_999)
         assertEquals(1, service.pings)
         scheduler.advanceTimeBy(2)
         assertEquals(2, service.pings)
+        scheduler.advanceTimeBy(300_000)
+        assertEquals(102, service.pings)
         hold.release()
     }
 

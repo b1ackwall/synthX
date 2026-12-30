@@ -1,7 +1,6 @@
 package com.v1per.synthx.ui.screens.sxmic
 
 import android.content.Context
-import android.content.Intent
 import androidx.annotation.StringRes
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -16,25 +15,9 @@ import com.v1per.synthx.data.sxmic.SxmicPairingService
 import com.v1per.synthx.data.sxmic.SxmicPermissionCheck
 import com.v1per.synthx.data.sxmic.SxmicService
 import com.v1per.synthx.data.sxmic.isUnauthenticated
-import com.v1per.synthx.data.db.SynthXDatabase
-import com.v1per.synthx.data.sxmic.sync.AndroidSxmicHistoryStore
-import com.v1per.synthx.data.sxmic.sync.SxmicHistoryReceiver
-import com.v1per.synthx.data.sxmic.sync.SxmicHistoryStaging
-import com.v1per.synthx.data.sxmic.sync.SxmicMetadataSender
-import com.v1per.synthx.data.sxmic.sync.countOrNull
-import com.v1per.synthx.data.sxmic.sync.sxmicLibraryReader
-import com.v1per.synthx.data.sxmic.sync.sxmicMetadataSource
-import com.v1per.synthx.data.sxmic.sync.sxmicStoredCovers
-import com.v1per.synthx.data.sxmic.sync.RoomSxmicVectorStore
-import com.v1per.synthx.data.sxmic.sync.SxmicNotices
-import com.v1per.synthx.data.sxmic.sync.SxmicSyncService
-import com.v1per.synthx.data.sxmic.sync.SxmicVectorDatabase
 import com.v1per.synthx.data.sxmic.sync.SxmicSession
 import com.v1per.synthx.data.sxmic.sync.SxmicSessionState
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -42,13 +25,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
  * The sXmic page: the saved computers and the one in use (from [SxmicSession], whose heartbeat the page holds while it
- * is visible), adding and unpairing computers, and sync through [sync].
+ * is visible), adding and unpairing computers, and sync through [sync], which the whole app shares.
  *
- * Creating this view model with an empty [saved] is what "entering the page" means: the session then picks a computer.
+ * Creating this view model with an empty [saved] is what "entering the page" means: the session then picks a computer,
+ * unless one is connected.
  * Rotation keeps the view model, and a page that Android recreates finds its computer in [saved]; neither picks again.
  *
  * The device keys stay in the session and the code in [code] until an attempt reaches the computer; none is ever part of
@@ -61,7 +44,7 @@ class SxmicViewModel internal constructor(
     private val permission: SxmicPermissionCheck,
     deviceName: () -> String,
     build: String,
-    syncFactory: (CoroutineScope) -> SxmicSyncController,
+    private val sync: SxmicSyncController,
     private val saved: SavedStateHandle,
 ) : ViewModel() {
 
@@ -80,7 +63,6 @@ class SxmicViewModel internal constructor(
     val address: StateFlow<String> = form.address
     val code: StateFlow<String> = form.code
 
-    internal val sync: SxmicSyncController = syncFactory(viewModelScope)
     val syncState: StateFlow<SxmicSyncUiState> = sync.state
 
     /** What runs once the permission is granted (a step of the form). */
@@ -88,12 +70,14 @@ class SxmicViewModel internal constructor(
     private var deniedAtPrompt = false
 
     private val entry: Job
+    private var visit = 0
 
     init {
         _uiState.update { it.copy(permission = permissionState()) }
         entry = viewModelScope.launch {
             val recreated = saved.get<Boolean>(KEY_CHOSEN) == true
             if (recreated) session.restorePage(saved[KEY_COMPUTER]) else session.enterPage()
+            visit = sync.pageEntered()
         }
         viewModelScope.launch {
             entry.join()
@@ -152,17 +136,16 @@ class SxmicViewModel internal constructor(
     }
 
     /**
-     * Holds the session's heartbeat and runs the page's part of sync; returns only when cancelled. The screen calls
-     * it under `repeatOnLifecycle(STARTED)`, so the page pings only while it is visible.
+     * Holds the session's heartbeat, so that an unreachable computer is tried again every few seconds; returns only
+     * when cancelled. The screen calls it under `repeatOnLifecycle(STARTED)`. The app shell runs [sync].
      */
     suspend fun runWhileVisible() {
         refreshPermission()
         entry.join()
-        coroutineScope {
-            launch { session.holdWhileActive(SxmicSession.Holder.PAGE) }
-            sync.runWhileVisible()
-        }
+        session.holdWhileActive(SxmicSession.Holder.PAGE)
     }
+
+    override fun onCleared() = sync.pageClosed(visit)
 
     fun requestUnpair() {
         if (_uiState.value.changeable) _uiState.update { it.copy(unpairConfirmVisible = true) }
@@ -208,11 +191,7 @@ class SxmicViewModel internal constructor(
 
     fun cancelTransfer() = sync.cancel()
 
-    fun dismissTransferPrompt() = sync.dismissPrompt()
-
     fun setAlwaysAllow(checked: Boolean) = sync.setAlwaysAllow(checked)
-
-    fun reopenTransferPrompt() = sync.reopenPrompt()
 
     fun dismissResume() = sync.dismissResume()
 
@@ -280,50 +259,10 @@ class SxmicViewModel internal constructor(
                 permission = session.permission,
                 deviceName = { SxmicDeviceIdentity.deviceName(appContext) },
                 build = SxmicDeviceIdentity.build,
-                syncFactory = { scope -> syncController(appContext, session, scope) },
+                sync = SxmicSyncController.get(appContext),
                 saved = extras.createSavedStateHandle(),
             ) as T
         }
-
-        private fun Context.tellService(intent: Intent) {
-            try {
-                startService(intent)
-            } catch (_: IllegalStateException) {
-                // The page is in front whenever its buttons are pressed; Android refuses only from the background.
-            }
-        }
-
-        private fun syncController(app: Context, session: SxmicSession, scope: CoroutineScope) = SxmicSyncController(
-            session = session,
-            scope = scope,
-            startService = { SxmicSyncService.start(app) },
-            startForWork = { SxmicSyncService.startForWork(app) },
-            stopService = { app.tellService(SxmicSyncService.stopIntent(app)) },
-            cancelService = { app.tellService(SxmicSyncService.cancelIntent(app)) },
-            clearLimitNotice = { SxmicNotices.clearLimit(app) },
-            metadataRunner = { api ->
-                SxmicMetadataSender(
-                    api = api,
-                    source = sxmicMetadataSource(app),
-                    vectors = RoomSxmicVectorStore(SxmicVectorDatabase.getInstance(app).vectorDao()),
-                    covers = sxmicStoredCovers(app),
-                    art = sxmicStoredCovers(app),
-                    io = Dispatchers.IO,
-                )
-            },
-            historyRunner = { api ->
-                SxmicHistoryReceiver(
-                    api = api,
-                    store = AndroidSxmicHistoryStore(
-                        database = { SynthXDatabase.getInstance(app) },
-                        rest = sxmicLibraryReader(app)::rest,
-                    ),
-                    staging = SxmicHistoryStaging.of(app),
-                    io = Dispatchers.IO,
-                )
-            },
-            songCount = { limits -> withContext(Dispatchers.IO) { sxmicMetadataSource(app).countOrNull(limits) } },
-        )
     }
 
     private companion object {
