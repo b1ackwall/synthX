@@ -3,6 +3,7 @@ package com.v1per.synthx.data.sxmic
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.serializer
 
 /** A pairing the PC confirmed. Nothing is stored yet when this is returned. */
@@ -12,13 +13,16 @@ data class SxmicPairingResult(
     val fingerprint: ByteArray,
     val endpoint: SxmicEndpoint,
     val heartbeatSeconds: Int,
+    /** The computer's name (PROTOCOL.md 5.5), or null from an older one. */
+    val computerName: String? = null,
 ) {
     override fun equals(other: Any?): Boolean = other is SxmicPairingResult &&
         deviceId == other.deviceId &&
         deviceKey == other.deviceKey &&
         fingerprint.contentEquals(other.fingerprint) &&
         endpoint == other.endpoint &&
-        heartbeatSeconds == other.heartbeatSeconds
+        heartbeatSeconds == other.heartbeatSeconds &&
+        computerName == other.computerName
 
     override fun hashCode(): Int = deviceId.hashCode()
 
@@ -29,10 +33,30 @@ data class SxmicPairingResult(
  * One heartbeat answer. [requests] is the device's open request as the PC listed it (at most one; section 7.0),
  * unknown kinds included: the caller skips those.
  */
-data class SxmicPing(val heartbeatSeconds: Int, val requests: List<SxmicRequest> = emptyList())
+data class SxmicPing(
+    val heartbeatSeconds: Int,
+    val requests: List<SxmicRequest> = emptyList(),
+    /** The computer's name (PROTOCOL.md 5.5), or null from an older one. */
+    val computerName: String? = null,
+)
 
-/** The phone's pairing calls: typed-code pairing and the heartbeat. The sync routes are [SxmicSyncApi]. */
+/**
+ * The phone's calls outside a sync: which computer answers, typed-code pairing, the heartbeat and unpairing. The sync
+ * routes are [SxmicSyncApi].
+ */
 interface SxmicService {
+    /**
+     * Asks [endpoint] who it is, with no key and no secret: any HTTP answer is the fingerprint of its certificate
+     * (PROTOCOL.md 5.4). With [pinned], only that certificate counts.
+     */
+    suspend fun identify(endpoint: SxmicEndpoint, pinned: ByteArray?): SxmicOutcome<ByteArray>
+
+    /** Whether the computer still knows this phone's key. Answered at once, unlike a ping it may hold. */
+    suspend fun checkKey(pairing: SxmicPairing): SxmicOutcome<Unit>
+
+    /** Removes this phone on the computer (PROTOCOL.md 7.14), giving up after a few seconds. */
+    suspend fun unpair(pairing: SxmicPairing): SxmicOutcome<Unit>
+
     /** [code] is already normalised ([SxmicProtocol.normaliseCode]). */
     suspend fun pair(
         endpoint: SxmicEndpoint,
@@ -45,7 +69,7 @@ interface SxmicService {
 }
 
 /**
- * The typed-code route (PROTOCOL.md 5.2 and 5.3) and the heartbeat (7.0) over [SxmicHttpClient]. Network calls
+ * [SxmicService] (PROTOCOL.md 5.2 to 5.4, 7.0 and 7.14) over [SxmicHttpClient]. Network calls
  * run on [io] and are interruptible; the PBKDF2 stretch runs on [cpu].
  */
 class SxmicPairingService internal constructor(
@@ -58,6 +82,29 @@ class SxmicPairingService internal constructor(
 ) : SxmicService {
 
     constructor() : this(SxmicHttpClient())
+
+    override suspend fun identify(endpoint: SxmicEndpoint, pinned: ByteArray?): SxmicOutcome<ByteArray> =
+        when (val outcome = call(endpoint, "GET", PAIR_PATH, pinned)) {
+            is SxmicOutcome.Failed -> outcome
+            is SxmicOutcome.Ok -> SxmicOutcome.Ok(outcome.value.fingerprint)
+        }
+
+    override suspend fun checkKey(pairing: SxmicPairing): SxmicOutcome<Unit> {
+        val outcome = call(pairing.endpoint, "GET", NO_REQUEST_PATH, pairing.fingerprint, bearer = pairing.deviceKey)
+        if (outcome is SxmicOutcome.Failed) return outcome
+        val failure = serverFailure((outcome as SxmicOutcome.Ok).value)
+        // The key is checked before the request is looked up, so "no such request" means the key is known.
+        return if (failure.code == SxmicErrorCode.NOT_FOUND) SxmicOutcome.Ok(Unit) else SxmicOutcome.Failed(failure)
+    }
+
+    override suspend fun unpair(pairing: SxmicPairing): SxmicOutcome<Unit> = withTimeoutOrNull(UNPAIR_TIMEOUT_MS) {
+        val outcome = call(pairing.endpoint, "DELETE", CLIENT_PATH, pairing.fingerprint, bearer = pairing.deviceKey)
+        when {
+            outcome is SxmicOutcome.Failed -> outcome
+            (outcome as SxmicOutcome.Ok).value.status == HTTP_NO_CONTENT -> SxmicOutcome.Ok(Unit)
+            else -> SxmicOutcome.Failed(serverFailure(outcome.value))
+        }
+    } ?: SxmicOutcome.Failed(SxmicFailure.Unreachable)
 
     override suspend fun pair(
         endpoint: SxmicEndpoint,
@@ -90,7 +137,7 @@ class SxmicPairingService internal constructor(
             val body = SxmicJson.encodeToString(PairRequest.serializer(), request).toByteArray(Charsets.UTF_8)
             val answer = when (val outcome = call(endpoint, "POST", PAIR_PATH, fingerprint, body)) {
                 is SxmicOutcome.Failed -> return SxmicOutcome.Failed(
-                    if (outcome.failure == SxmicFailure.IdentityChanged) {
+                    if (outcome.failure is SxmicFailure.IdentityChanged) {
                         SxmicFailure.IdentityChangedDuringPairing
                     } else {
                         outcome.failure
@@ -123,6 +170,7 @@ class SxmicPairingService internal constructor(
                     fingerprint = fingerprint,
                     endpoint = endpoint,
                     heartbeatSeconds = sanitiseHeartbeat(paired.heartbeatSeconds),
+                    computerName = sxmicComputerName(paired.computerName),
                 ),
             )
         } finally {
@@ -148,7 +196,13 @@ class SxmicPairingService internal constructor(
         if (answer.status != HTTP_OK) return SxmicOutcome.Failed(serverFailure(answer))
         val ping = decode<PingResponse>(answer.body)?.takeIf { it.deviceId == pairing.deviceId }
             ?: return SxmicOutcome.Failed(SxmicFailure.MalformedResponse)
-        return SxmicOutcome.Ok(SxmicPing(sanitiseHeartbeat(ping.heartbeatSeconds), ping.requests.map { it.toDomain() }))
+        return SxmicOutcome.Ok(
+            SxmicPing(
+                heartbeatSeconds = sanitiseHeartbeat(ping.heartbeatSeconds),
+                requests = ping.requests.map { it.toDomain() },
+                computerName = sxmicComputerName(ping.computerName),
+            ),
+        )
     }
 
     private suspend fun call(
@@ -196,7 +250,13 @@ class SxmicPairingService internal constructor(
     internal companion object {
         const val PAIR_PATH = "/sync/v1/pair"
         const val PING_PATH = "/sync/v1/ping"
+        const val CLIENT_PATH = "/sync/v1/client"
+
+        /** A well-formed ID that no request has. */
+        const val NO_REQUEST_PATH = "/sync/v1/requests/r_AAAAAAAAAAAA"
+        const val UNPAIR_TIMEOUT_MS = 5_000L
         const val HTTP_OK = 200
+        const val HTTP_NO_CONTENT = 204
         const val HTTP_CREATED = 201
         const val SESSION_ID_CHARS = 12
         const val DEVICE_ID_PREFIX = "d_"

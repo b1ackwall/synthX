@@ -1,5 +1,6 @@
 package com.v1per.synthx.data.sxmic.sync
 
+import com.v1per.synthx.data.sxmic.SxmicComputer
 import com.v1per.synthx.data.sxmic.SxmicErrorCode
 import com.v1per.synthx.data.sxmic.SxmicFailure
 import com.v1per.synthx.data.sxmic.SxmicOutcome
@@ -13,6 +14,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.After
@@ -22,7 +24,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 /** One heartbeat per process, held only by the visible page and re-sent as each answer arrives; its open request. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -37,7 +38,7 @@ class SxmicSessionTest {
     private val dispatcher = UnconfinedTestDispatcher(scheduler)
     private val scope = CoroutineScope(dispatcher)
     private val service = FakePairingService()
-    private val store = FakePairingStore(SxmicSyncFixtures.PAIRING)
+    private val store = FakeComputerStore(SxmicComputer(SxmicSyncFixtures.PAIRING))
     private var granted = true
     private val session by lazy {
         SxmicSession(
@@ -55,7 +56,7 @@ class SxmicSessionTest {
                 computing()
                 fingerprint
             },
-        )
+        ).also { runBlocking { it.restorePage(SxmicSyncFixtures.PAIRING.computerId) } }
     }
     private val api = FakeSyncApi()
     private var fingerprints = 0
@@ -189,8 +190,8 @@ class SxmicSessionTest {
         service.pingResult = { SxmicOutcome.Failed(SxmicFailure.Server(SxmicErrorCode.UNAUTHENTICATED, 401, false)) }
         val hold = session.acquire(SxmicSession.Holder.PAGE)
         assertNull(store.pairing)
-        assertNull(jobs.load(SxmicSyncFixtures.DEVICE_ID))
-        assertTrue(session.state.value.removedOnPc)
+        assertNull(jobs.load())
+        assertEquals(SxmicSyncFixtures.PAIRING.computerId, session.state.value.removedOnPc?.id)
         scheduler.advanceTimeBy(60_000)
         assertEquals(1, service.pings, "no pairing, no heartbeat")
         hold.release()
@@ -218,7 +219,7 @@ class SxmicSessionTest {
                 dispatcher,
                 { api },
             )
-        owing.saveJob(
+        owing.storedJob.save(
             SxmicJobState(
                 SxmicSyncFixtures.DEVICE_ID,
                 SxmicSyncFixtures.REQUEST_ID,

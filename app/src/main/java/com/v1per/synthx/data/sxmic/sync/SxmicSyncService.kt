@@ -22,7 +22,7 @@ import kotlinx.coroutines.withContext
 /**
  * Runs one accepted sXmic job in the foreground (type dataSync, PROTOCOL.md 10.2). Started only from the visible
  * sXmic page; declared only in the debug manifest. It never pings (its own calls count as contact, PROTOCOL.md
- * 10.1), shows counts in a silent notification with a Stop action, and keeps a partial wake lock with a timeout (no
+ * 10.1), works for its job's computer whichever one is current, shows counts in a silent notification with a Stop action, and keeps a partial wake lock with a timeout (no
  * Wi-Fi lock). It stops when the job says `done`, when download mode may disconnect with nothing to pull, on Stop
  * (pause `user_stop`), on Android's time limit (pause `fgs_timeout`), after about 10 minutes without the PC (pause
  * `pc_unreachable`), and when the local network permission is missing. START_NOT_STICKY: after a crash or a reboot the page offers to
@@ -48,6 +48,7 @@ class SxmicSyncService : Service() {
         )
         when {
             intent?.action == ACTION_STOP -> pauseAndStop(SxmicPauseReason.USER_STOP)
+            intent?.action == ACTION_CANCEL -> cancelAndStop()
             runner?.isActive == true -> Unit
             !session.permission.granted() -> finish { it.copy(serviceRunning = false) }
             else -> begin()
@@ -70,8 +71,12 @@ class SxmicSyncService : Service() {
         session.setServiceRunning(true)
         acquireWakeLock()
         runner = scope.launch {
-            val job = session.updateJob { it.copy(serviceRunning = true, stoppedOnError = false) }
-            val api = session.api()
+            session.load()
+            val job = session.storedJob.update {
+                it.copy(serviceRunning = true, stoppedOnError = false, lastPause = null, pauseReported = true)
+            }
+            // The job's own computer, whichever one is current.
+            val api = job?.let { session.apiOf(it.deviceId) }
             if (job == null || api == null) {
                 stopNow()
                 return@launch
@@ -87,9 +92,14 @@ class SxmicSyncService : Service() {
                 onProgress = ::onProgress,
             ).run(job.jobId)
             when (outcome) {
-                SxmicRunOutcome.PairingLost -> session.forgetPairing(removedOnPc = true)
-                SxmicRunOutcome.JobGone -> session.clearJob()
-                else -> session.updateJob { sxmicJobAfter(it, outcome) }
+                SxmicRunOutcome.PairingLost ->
+                    session.computers.list.value.byDevice(job.deviceId)?.let {
+                        session.forget(it.id, removedOnPc = true)
+                    }
+
+                SxmicRunOutcome.JobGone -> session.storedJob.clear()
+
+                else -> session.storedJob.update { sxmicJobAfter(it, outcome) }
             }
             if (outcome == SxmicRunOutcome.PcUnreachable) session.reportOwedPause()
             session.pingSoon()
@@ -113,14 +123,24 @@ class SxmicSyncService : Service() {
         runner?.cancel()
         runner = null
         session.launchDetached {
-            session.updateJob { it.copy(serviceRunning = false, lastPause = reason.wire, pauseReported = false) }
+            session.storedJob.update { it.copy(serviceRunning = false, lastPause = reason.wire, pauseReported = false) }
             withContext(Dispatchers.Main) { stopNow() }
             session.reportOwedPause()
         }
     }
 
+    /** Cancel: forgets the job at once, whether or not its computer answers. */
+    private fun cancelAndStop() {
+        runner?.cancel()
+        runner = null
+        session.launchDetached {
+            session.cancelJob()
+            withContext(Dispatchers.Main) { stopNow() }
+        }
+    }
+
     private fun finish(change: (SxmicJobState) -> SxmicJobState) {
-        session.launchDetached { session.updateJob(change) }
+        session.launchDetached { session.storedJob.update(change) }
         stopNow()
     }
 
@@ -149,6 +169,7 @@ class SxmicSyncService : Service() {
 
     companion object {
         private const val ACTION_STOP = "com.v1per.synthx.sxmic.STOP"
+        private const val ACTION_CANCEL = "com.v1per.synthx.sxmic.CANCEL"
         private const val WAKE_LOCK_TAG = "synthX:sxmicTransfer"
         private const val WAKE_LOCK_TIMEOUT_MS = 10 * 60 * 1_000L
         private const val NOTIFY_EVERY_MS = 1_000L
@@ -165,6 +186,9 @@ class SxmicSyncService : Service() {
 
         internal fun stopIntent(context: Context): Intent =
             Intent(context, SxmicSyncService::class.java).setAction(ACTION_STOP)
+
+        internal fun cancelIntent(context: Context): Intent =
+            Intent(context, SxmicSyncService::class.java).setAction(ACTION_CANCEL)
     }
 }
 
@@ -179,6 +203,12 @@ internal fun sxmicJobAfter(state: SxmicJobState, outcome: SxmicRunOutcome): Sxmi
         serviceRunning = false,
         lastPause = SxmicPauseReason.PC_UNREACHABLE.wire,
         pauseReported = false,
+    )
+
+    is SxmicRunOutcome.Paused -> state.copy(
+        serviceRunning = false,
+        lastPause = outcome.job.reason,
+        pauseReported = true,
     )
 
     is SxmicRunOutcome.Stopped -> state.copy(serviceRunning = false, stoppedOnError = true)

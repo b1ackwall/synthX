@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
     <exclude domain="sharedpref" path="synthx_prefs.xml" />
-    <!-- The sXmic pairing (FileSxmicPairingStore): noBackupFilesDir is never backed up; named here as well. -->
+    <!-- The computers paired with sXmic (FileSxmicComputerStore), one file each, and the one pairing of earlier
+         versions: noBackupFilesDir is never backed up; named here as well. -->
+    <exclude domain="root" path="no_backup/sxmic_computers/" />
     <exclude domain="root" path="no_backup/sxmic_pairing.json" />
     <!-- The sXmic transfer job (SxmicJobStore), also in noBackupFilesDir. -->
     <exclude domain="root" path="no_backup/sxmic_job.json" />

@@ -384,7 +384,7 @@ internal class SxmicJobRunner(
     private fun terminal(failure: SxmicFailure): SxmicRunOutcome? = when {
         failure.isUnauthenticated() -> SxmicRunOutcome.PairingLost
         failure == SxmicFailure.Unreachable && unreachableTooLong() -> SxmicRunOutcome.PcUnreachable
-        failure == SxmicFailure.IdentityChanged || failure == SxmicFailure.TlsFailed -> SxmicRunOutcome.Stopped(failure)
+        failure is SxmicFailure.IdentityChanged || failure == SxmicFailure.TlsFailed -> SxmicRunOutcome.Stopped(failure)
         else -> null
     }
 

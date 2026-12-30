@@ -32,9 +32,9 @@ class SxmicJobStoreTest {
         serviceRunning = true,
     )
 
-    @Test fun aSavedJobLoadsBackForItsPairing() {
+    @Test fun aSavedJobLoadsBack() {
         store.save(state)
-        assertEquals(state, store.load(SxmicSyncFixtures.DEVICE_ID))
+        assertEquals(state, store.load())
         assertFalse(File(folder.root, "${SxmicJobStore.FILE_NAME}.tmp").exists(), "written through a temporary file")
     }
 
@@ -46,24 +46,12 @@ class SxmicJobStoreTest {
         assertFalse("content://" in text || "/storage/" in text, "no path")
     }
 
-    @Test fun anotherPairingsJobIsDeleted() {
-        store.save(state)
-        assertNull(store.load("d_SomeOtherOne1"))
-        assertFalse(file.exists())
-    }
-
-    @Test fun noPairingDeletesTheJob() {
-        store.save(state)
-        assertNull(store.load(null))
-        assertFalse(file.exists())
-    }
-
     @Test fun aDamagedOrForeignFileIsDeleted() {
         file.writeText("{not json")
-        assertNull(store.load(SxmicSyncFixtures.DEVICE_ID))
+        assertNull(store.load())
         assertFalse(file.exists())
         file.writeText("""{"version":99,"job":{"device_id":"x","request_id":"r","job_id":"j","kind":"transfer"}}""")
-        assertNull(store.load("x"))
+        assertNull(store.load())
         assertFalse(file.exists())
     }
 
@@ -77,10 +65,11 @@ class SxmicJobStoreTest {
     @Test fun anOwedPauseIsKeptUntilReported() {
         store.save(state.copy(lastPause = SxmicPauseReason.PC_UNREACHABLE.wire, pauseReported = false))
         assertEquals(SxmicPauseReason.PC_UNREACHABLE, assertNotNullState().owedPause)
-        store.update(SxmicSyncFixtures.DEVICE_ID) { it.copy(pauseReported = true) }
+        store.update { it.copy(pauseReported = true) }
         assertNull(assertNotNullState().owedPause)
-        assertNull(store.update("d_SomeOtherOne1") { it.copy(pauseReported = false) })
+        store.clear()
+        assertNull(store.update { it.copy(pauseReported = false) }, "there is no job to change")
     }
 
-    private fun assertNotNullState() = checkNotNull(store.load(SxmicSyncFixtures.DEVICE_ID))
+    private fun assertNotNullState() = checkNotNull(store.load())
 }

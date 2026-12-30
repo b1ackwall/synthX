@@ -9,13 +9,19 @@ import com.v1per.synthx.R
 import com.v1per.synthx.data.sxmic.SxmicPauseReason
 import com.v1per.synthx.data.sxmic.SxmicRequestKind
 import com.v1per.synthx.data.sxmic.SxmicRequestState
+import com.v1per.synthx.data.sxmic.sync.SxmicLock
 import com.v1per.synthx.ui.theme.Background
 import com.v1per.synthx.ui.theme.SynthXTheme
 
-private val PreviewPaired = SxmicPairedInfo(
-    address = "192.168.1.20:8713",
-    fingerprintHex = "3E35 AE7F 8202 1D6B",
-    deviceName = "Pixel 9a",
+private val PreviewComputers = listOf(
+    SxmicComputerRow(id = "a", label = "Example PC", selected = true, lastConnectedMillis = 0L),
+    SxmicComputerRow(id = "b", label = "Example laptop", lastConnectedMillis = 0L),
+)
+
+private val PreviewConnected = SxmicUiState(
+    loading = false,
+    computers = PreviewComputers,
+    connection = SxmicConnection.Connected,
 )
 
 @Composable
@@ -29,70 +35,50 @@ private fun PreviewFrame(
         Surface(modifier = Modifier.fillMaxSize(), color = Background) {
             SxmicContent(
                 state = state,
-                address = address,
-                code = code,
-                onAddressChange = {},
-                onCodeChange = {},
-                onPair = {},
-                onPairAgain = {},
-                onCancelPairAgain = {},
-                onUnpair = {},
-                onOpenAppSettings = {},
-                addressEdit = SxmicAddressEdit(
-                    open = state.addressEditOpen,
-                    value = PreviewPaired.address,
-                    verifying = state.addressVerifying,
-                    error = state.addressError,
-                    onOpen = {},
-                    onChange = {},
-                    onSave = {},
+                computerActions = SxmicComputerActions(onSelect = {}, onAdd = {}, onPairAgain = {}, onUnpair = {}),
+                form = SxmicFormFields(
+                    address = address,
+                    code = code,
+                    onAddressChange = {},
+                    onCodeChange = {},
+                    onSubmit = {},
                     onCancel = {},
                 ),
+                onOpenAppSettings = {},
                 sync = sync,
-                syncActions = SxmicSyncActions(onStop = {}, onReopenResume = {}, onReopenPrompt = {}),
+                syncActions = SxmicSyncActions(onStop = {}, onCancel = {}, onReopenResume = {}, onReopenPrompt = {}),
             )
         }
     }
 }
 
-@Preview(name = "sXmic: not paired", showBackground = true)
+@Preview(name = "sXmic: no computer", showBackground = true)
 @Composable
-private fun SxmicNotPairedPreview() {
+private fun SxmicNoComputerPreview() {
     PreviewFrame(SxmicUiState(loading = false))
 }
 
-@Preview(name = "sXmic: pairing error", showBackground = true)
+@Preview(name = "sXmic: code step with an error", showBackground = true)
 @Composable
 private fun SxmicPairingErrorPreview() {
     PreviewFrame(
-        SxmicUiState(loading = false, formError = R.string.sxmic_error_code_used),
-        address = "192.168.1.20",
+        PreviewConnected.copy(
+            form = SxmicFormState(open = true, codeStep = true, error = R.string.sxmic_error_code_used),
+        ),
+        address = "192.168.1.21",
     )
-}
-
-@Preview(name = "sXmic: pairing", showBackground = true)
-@Composable
-private fun SxmicPairingPreview() {
-    PreviewFrame(SxmicUiState(loading = false, isPairing = true), address = "192.168.1.20", code = "7KQM-4ZPX")
 }
 
 @Preview(name = "sXmic: connected", showBackground = true)
 @Composable
 private fun SxmicConnectedPreview() {
-    PreviewFrame(
-        SxmicUiState(
-            loading = false,
-            paired = PreviewPaired,
-            connection = SxmicConnection.Connected,
-            lastContactMillis = 0L,
-        ),
-    )
+    PreviewFrame(PreviewConnected)
 }
 
 @Preview(name = "sXmic: identity changed", showBackground = true)
 @Composable
 private fun SxmicIdentityChangedPreview() {
-    PreviewFrame(SxmicUiState(loading = false, paired = PreviewPaired, connection = SxmicConnection.IdentityChanged))
+    PreviewFrame(PreviewConnected.copy(connection = SxmicConnection.IdentityChanged))
 }
 
 @Preview(name = "sXmic: permission denied", showBackground = true)
@@ -101,24 +87,13 @@ private fun SxmicPermissionDeniedPreview() {
     PreviewFrame(SxmicUiState(loading = false, permission = SxmicPermissionState.Denied))
 }
 
-private val PreviewConnected = SxmicUiState(
-    loading = false,
-    paired = PreviewPaired,
-    connection = SxmicConnection.Connected,
-)
-
-@Preview(name = "sXmic: change address", showBackground = true)
-@Composable
-private fun SxmicChangeAddressPreview() {
-    PreviewFrame(PreviewConnected.copy(addressEditOpen = true, addressError = R.string.sxmic_error_unreachable))
-}
-
 @Preview(name = "sXmic: transfer running", showBackground = true)
 @Composable
 private fun SxmicTransferRunningPreview() {
     PreviewFrame(
-        PreviewConnected,
+        PreviewConnected.copy(lock = SxmicLock.TRANSFER, lockedTo = "Example PC"),
         sync = SxmicSyncUiState(
+            stored = true,
             job = SxmicJobView(
                 requestId = "r_preview00000",
                 kind = SxmicRequestKind.TRANSFER,

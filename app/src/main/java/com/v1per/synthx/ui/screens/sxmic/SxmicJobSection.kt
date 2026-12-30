@@ -21,26 +21,33 @@ import com.v1per.synthx.ui.theme.TextSecondary
 
 /**
  * The sync section: the open request or the last one's final state, the phase, songs and bytes done, results
- * received, the pause or failure text, and the buttons that apply (Stop, Resume transfer, Answer request). Text
- * only, counts only.
+ * received, the pause or failure text, and the buttons that apply. Text only, counts only.
+ *
+ * Stop pauses a running transfer so it can go on later. Cancel transfer forgets it on this phone, running or paused,
+ * whether or not the computer answers.
  */
 @Composable
-internal fun SxmicJobSection(state: SxmicSyncUiState, onStop: () -> Unit, onResume: () -> Unit, onAnswer: () -> Unit) {
+internal fun SxmicJobSection(state: SxmicSyncUiState, actions: SxmicSyncActions) {
     val job = state.job
-    if (job == null && state.prompt == null && state.error == null) return
+    if (job == null && state.prompt == null && state.error == null && !state.stored && !state.cancelled) return
     HorizontalDivider(thickness = Strokes.Hairline, color = Hairline)
     SectionHeader(title = stringResource(R.string.sxmic_section_sync))
     state.error?.let { SxmicStatusLine(stringResource(it), SxmicTone.Failure) }
+    if (state.cancelled) SxmicStatusLine(stringResource(R.string.sxmic_transfer_cancelled), SxmicTone.Normal)
     state.prompt?.let { prompt ->
         SxmicStatusLine(stringResource(SxmicSyncText.kind(prompt.kind)), SxmicTone.Primary)
         SxmicStatusLine(stringResource(R.string.sxmic_state_picked_up), SxmicTone.Normal)
         if (!state.promptDialogVisible) {
-            SxmicSecondaryAction(stringResource(R.string.sxmic_action_review_request), onAnswer, enabled = !state.busy)
+            SxmicSecondaryAction(
+                stringResource(R.string.sxmic_action_review_request),
+                actions.onReopenPrompt,
+                enabled = !state.busy,
+            )
         }
     }
     job?.let { JobLines(it) }
     when {
-        job?.running == true -> SxmicSecondaryAction(stringResource(R.string.sxmic_action_stop), onStop)
+        job?.running == true -> SxmicSecondaryAction(stringResource(R.string.sxmic_action_stop), actions.onStop)
 
         state.resume != null && !state.resumeDialogVisible -> {
             if (state.resume.reason == null) {
@@ -48,10 +55,13 @@ internal fun SxmicJobSection(state: SxmicSyncUiState, onStop: () -> Unit, onResu
             }
             SxmicSecondaryAction(
                 stringResource(R.string.sxmic_action_resume_transfer),
-                onResume,
+                actions.onReopenResume,
                 enabled = !state.busy,
             )
         }
+    }
+    if (state.stored || state.resume != null) {
+        SxmicSecondaryAction(stringResource(R.string.sxmic_action_cancel_transfer), actions.onCancel)
     }
 }
 

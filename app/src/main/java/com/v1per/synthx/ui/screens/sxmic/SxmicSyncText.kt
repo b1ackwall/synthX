@@ -69,6 +69,8 @@ internal object SxmicSyncText {
     fun pause(reason: String?): Int = when {
         reason == SxmicPauseReason.BACKEND_RESTARTED -> R.string.sxmic_pause_backend_restarted
 
+        reason == STOPPED_ON_ERROR -> R.string.sxmic_stopped_on_error
+
         else -> when (SxmicPauseReason.fromWire(reason)) {
             SxmicPauseReason.FGS_TIMEOUT -> R.string.sxmic_pause_fgs_timeout
             SxmicPauseReason.PC_UNREACHABLE -> R.string.sxmic_pause_pc_unreachable
@@ -112,5 +114,7 @@ internal object SxmicSyncText {
     fun isFailure(state: SxmicRequestState): Boolean =
         state == SxmicRequestState.FAILED || state == SxmicRequestState.UNKNOWN
 
+    /** This phone's own reason for a stored job whose service gave up; never sent or received. */
+    const val STOPPED_ON_ERROR = "stopped_on_error"
     private const val REASON_STORED = "stored"
 }

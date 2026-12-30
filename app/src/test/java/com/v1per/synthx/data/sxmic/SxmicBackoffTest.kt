@@ -58,7 +58,7 @@ class SxmicBackoffTest {
         assertTrue(SxmicBackoff.isTransient(SxmicFailure.Server(SxmicErrorCode.JOB_QUEUED, 409, true)))
         assertTrue(SxmicBackoff.isTransient(SxmicFailure.Server(SxmicErrorCode.UNKNOWN, 503, false)))
         assertTrue(SxmicBackoff.isTransient(SxmicFailure.Server(SxmicErrorCode.REQUEST_TIMEOUT, 408, false)))
-        assertTrue(!SxmicBackoff.isTransient(SxmicFailure.IdentityChanged))
+        assertTrue(!SxmicBackoff.isTransient(SxmicFailure.IdentityChanged()))
         assertTrue(!SxmicBackoff.isTransient(SxmicFailure.Server(SxmicErrorCode.NOT_REQUESTED, 409, false)))
         assertTrue(!SxmicBackoff.isNetworkOrServer(SxmicFailure.Server(SxmicErrorCode.JOB_QUEUED, 409, true)))
         assertTrue(SxmicBackoff.isNetworkOrServer(SxmicFailure.Server(SxmicErrorCode.INTERNAL_ERROR, 500, true)))

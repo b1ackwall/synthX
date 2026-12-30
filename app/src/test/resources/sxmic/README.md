@@ -1,10 +1,11 @@
 # sXmic protocol test vectors
 
 `test-vectors.json` is an unmodified copy of `webapp/protocol/test-vectors.json` from the sXmic repo's `webapp`
-branch: the uncommitted working tree after commit `5d953bb`, with the `metadata` request kind, the held ping, the
+branch: the uncommitted working tree after commit `33f6491`, with the `metadata` request kind, the held ping, the
 covers sent as stored, `cover_id` and `spotify_plays` in the fields, the `fields` subset example, the delivered
-plays (`history`, `history_undo`) and the library check (`library_check`, the library fingerprints) (SHA-256 of the file
-`2a59abd4276ad37ab9eef97f8fc2df81dfb7069164f4b9059913d316710b434e`).
+plays (`history`, `history_undo`), the library check (`library_check`, the library fingerprints), the computer's name
+(`computer_name`) and `DELETE /sync/v1/client` (SHA-256 of the file
+`9ea189c409cb3bd73d1b1e202b2a9f997e187b9c1859df10a757fbab01672b6c`).
 Replace this note with the sXmic commit once it is committed. The values are invented examples from sXmic's
 `PROTOCOL.md`; they are not secrets.
 

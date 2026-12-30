@@ -99,7 +99,7 @@ class SxmicTransportInstrumentedTest {
             SxmicPairing(it.deviceId, it.deviceName, ByteArray(32), it.endpoint, 10, it.deviceKey)
         }
         val outcome = runBlocking { SxmicPairingService().ping(wrong) }
-        assertEquals(SxmicFailure.IdentityChanged, (outcome as SxmicOutcome.Failed).failure)
+        assertTrue((outcome as SxmicOutcome.Failed).failure is SxmicFailure.IdentityChanged)
         assertEquals(0, requests.get())
     }
 

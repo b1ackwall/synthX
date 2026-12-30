@@ -4,33 +4,58 @@
     <string name="settings_sxmic">sXmic</string>
     <string name="screen_sxmic">sXmic</string>
 
-    <!-- Pairing form -->
-    <string name="sxmic_section_pair">Pair with your PC</string>
-    <string name="sxmic_hint">On your PC open sXmic, Embed, Start service, then Pair a new device.</string>
-    <string name="sxmic_address_label">PC address</string>
+    <!-- Saved computers. %1$s is a computer’s name, or its address when it sent none. -->
+    <string name="sxmic_section_computers">Computers</string>
+    <string name="sxmic_action_add_computer">Add computer</string>
+    <string name="sxmic_no_computers">No computer is paired with this phone.</string>
+    <string name="sxmic_none_selected">No computer is selected. Tap one to connect.</string>
+    <string name="sxmic_computers_full">No more computers can be saved (limit: %1$d). Unpair one to add another.</string>
+    <plurals name="sxmic_computers_damaged">
+        <item quantity="one">%1$d saved computer couldn’t be read. Add it again to pair with it.</item>
+        <item quantity="other">%1$d saved computers couldn’t be read. Add them again to pair with them.</item>
+    </plurals>
+    <plurals name="sxmic_computers_locked">
+        <item quantity="one">%1$d saved computer can’t be opened right now. Open this page again later.</item>
+        <item quantity="other">%1$d saved computers can’t be opened right now. Open this page again later.</item>
+    </plurals>
+    <string name="sxmic_the_computer">the computer</string>
+    <string name="sxmic_status_checking">Checking…</string>
+    <string name="sxmic_status_connected">Connected</string>
+    <string name="sxmic_status_offline">Offline</string>
+    <string name="sxmic_status_not_connected">Not connected</string>
+    <string name="sxmic_status_permission">Local network permission needed.</string>
+    <string name="sxmic_last_connected">Last connected %1$s</string>
+    <string name="sxmic_never_connected">Not connected yet</string>
+    <string name="sxmic_lock_transfer">Cancel the transfer with %1$s to switch.</string>
+    <string name="sxmic_lock_work">Wait until the work with %1$s finishes to switch.</string>
+
+    <!-- Add computer: the address, then a code if that computer needs one -->
+    <string name="sxmic_section_add">Add computer</string>
+    <string name="sxmic_address_hint">On the computer, open sXmic’s Phone page and press Pair a new phone. Enter the address shown there.</string>
+    <string name="sxmic_code_hint">Enter the code from sXmic’s Phone page. Press Pair a new phone there for a new one.</string>
+    <string name="sxmic_address_label">Computer’s address</string>
     <string name="sxmic_address_placeholder">192.168.1.20:8713</string>
+    <string name="sxmic_address_checking">Looking for sXmic…</string>
+    <string name="sxmic_address_updated">%1$s is at a new address. No code was needed.</string>
+    <string name="sxmic_key_rejected">%1$s no longer knows this phone, so it needs a new code.</string>
     <string name="sxmic_code_label">Pairing code</string>
     <string name="sxmic_code_placeholder">XXXX-XXXX</string>
     <string name="sxmic_action_pair">Pair</string>
     <string name="sxmic_pairing">Pairing…</string>
-    <string name="sxmic_paired_message">Paired with sXmic.</string>
-
-    <!-- Paired state -->
-    <string name="sxmic_section_paired">Paired PC</string>
-    <string name="sxmic_paired_address">PC: %1$s</string>
-    <string name="sxmic_paired_fingerprint">Certificate: %1$s</string>
-    <string name="sxmic_paired_fingerprint_hint">These characters should match the certificate shown on the PC’s Embed page.</string>
-    <string name="sxmic_paired_device_name">This phone: %1$s</string>
-    <string name="sxmic_status_checking">Checking…</string>
-    <string name="sxmic_status_connected">Connected</string>
-    <string name="sxmic_status_not_reachable">Not reachable</string>
-    <string name="sxmic_status_permission">Local network permission needed.</string>
-    <string name="sxmic_last_contact">Last contact: %1$s</string>
+    <string name="sxmic_paired_message">Paired with %1$s.</string>
     <string name="sxmic_action_pair_again">Pair again</string>
+
+    <!-- Unpairing, from either side -->
     <string name="sxmic_action_unpair">Unpair</string>
-    <string name="sxmic_unpair_title">Unpair this PC?</string>
-    <string name="sxmic_unpair_message">synthX forgets this PC and its key. The PC keeps listing this phone until you remove it there.</string>
-    <string name="sxmic_unpaired_message">Unpaired. Remove this phone on the PC too.</string>
+    <string name="sxmic_action_unpair_named">Unpair %1$s</string>
+    <string name="sxmic_unpairing">Unpairing…</string>
+    <string name="sxmic_unpair_title">Unpair %1$s?</string>
+    <string name="sxmic_unpair_message">synthX forgets %1$s and its key, and removes this phone in sXmic there. If %1$s can’t be reached, you also have to remove this phone in sXmic on it.</string>
+    <string name="sxmic_unpaired">Unpaired from %1$s.</string>
+    <string name="sxmic_unpaired_already_removed">Unpaired from %1$s. This phone was already removed there.</string>
+    <string name="sxmic_unpaired_remove_there">synthX forgot %1$s but couldn’t remove this phone there. Remove it in sXmic on %1$s too.</string>
+    <string name="sxmic_removed_there">This phone was removed in sXmic on %1$s, so synthX forgot %1$s. Your other computers stay paired.</string>
+    <string name="sxmic_identity_changed">%1$s’s identity has changed. If you reset sync there, pair again. Otherwise someone else may be answering on this network.</string>
     <string name="sxmic_unpaired_on_pc">This phone was unpaired on the PC.</string>
 
     <!-- Local network permission (Android 17 and later) -->
@@ -44,7 +69,7 @@
     <string name="sxmic_error_address">Enter the PC’s address as sXmic shows it, for example 192.168.1.20:8713.</string>
     <string name="sxmic_error_code">Enter the 8-character code sXmic shows next to the address.</string>
     <string name="sxmic_error_code_used">This code has expired or was used. Show a new code on the PC.</string>
-    <string name="sxmic_error_unreachable">Can’t reach sXmic. Check the address, start the phone sync service on the PC, and allow its port through the PC’s firewall.</string>
+    <string name="sxmic_error_unreachable">Can’t reach sXmic. Check that it is running on the computer, that both are on the same network, and that the computer’s firewall allows sXmic’s port.</string>
     <string name="sxmic_error_identity_changed">This PC’s identity has changed. If you reset sync on the PC, pair again. Otherwise someone else may be answering on this network.</string>
     <string name="sxmic_error_identity_changed_during_pairing">The PC’s identity changed during pairing, so nothing was sent. Show a new code on the PC and try again.</string>
     <string name="sxmic_error_confirmation">The PC could not be confirmed, so nothing was saved. Show a new code on the PC and try again.</string>
@@ -88,12 +113,6 @@
     <string name="sxmic_notification_computing">All songs received. The PC is working on them.</string>
     <string name="sxmic_notification_waiting">Waiting for the PC</string>
     <string name="sxmic_action_stop">Stop</string>
-    <!-- Paired section: changing the PC address. -->
-    <string name="sxmic_action_change_address">Change address</string>
-    <string name="sxmic_action_save_address">Save address</string>
-    <string name="sxmic_address_new_label">New PC address</string>
-    <string name="sxmic_address_verifying">Checking the new address…</string>
-    <string name="sxmic_address_saved">PC address saved.</string>
     <string name="sxmic_error_address_save">The PC answered, but the new address couldn’t be saved on this phone. Try again.</string>
 
     <!-- Sync: requests and jobs. Counts only, never a song title or path. -->
@@ -159,6 +178,8 @@
     </plurals>
     <string name="sxmic_stopped_on_error">The transfer stopped after repeated errors.</string>
     <string name="sxmic_action_resume_transfer">Resume transfer</string>
+    <string name="sxmic_action_cancel_transfer">Cancel transfer</string>
+    <string name="sxmic_transfer_cancelled">You cancelled the transfer on this phone. sXmic may list it until you cancel it there too.</string>
     <string name="sxmic_resume_title">Resume transfer?</string>
     <string name="sxmic_resume_restart_message">synthX starts the transfer again where the PC left off.</string>
     <string name="sxmic_action_resume">Resume</string>

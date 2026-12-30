@@ -6,6 +6,7 @@ import androidx.core.content.ContextCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.v1per.synthx.ui.testing.TestTimeouts
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -29,7 +30,11 @@ class SxmicSyncServiceInstrumentedTest {
     private val jobFile get() = File(context.noBackupFilesDir, SxmicJobStore.FILE_NAME)
 
     private fun assumeUnpaired() {
-        assumeTrue("this app holds an sXmic pairing; the test leaves it alone", session.pairingStore.load() == null)
+        val saved = runBlocking { session.computers.load() }
+        assumeTrue(
+            "this app holds an sXmic pairing; the test leaves it alone",
+            saved.computers.isEmpty() && saved.damaged == 0 && saved.locked == 0,
+        )
         assumeTrue("a job file exists; the test leaves it alone", !jobFile.exists())
     }
 

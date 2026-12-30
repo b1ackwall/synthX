@@ -40,18 +40,15 @@ data class SxmicJobState(
 /**
  * [SxmicJobState] as one small JSON file in [directory] (noBackupFilesDir in the app, also named in
  * backup_rules.xml and data_extraction_rules.xml, like the pairing file). Writes go through a temporary file and a
- * rename. A record of another pairing (another `device_id`), or any record once the pairing is gone, is deleted.
+ * rename. There is one job at most, of the computer whose `device_id` it holds; a record that cannot be read is deleted.
  * Thread-safe: the page and the service both use it.
  */
 class SxmicJobStore(private val directory: File) {
     private val file: File get() = File(directory, FILE_NAME)
     private val lock = Any()
 
-    /**
-     * The job of the pairing whose device ID is [deviceId]. Null (and the file deleted) when [deviceId] is null
-     * (no pairing), the record belongs to another device, or it cannot be read.
-     */
-    fun load(deviceId: String?): SxmicJobState? = synchronized(lock) {
+    /** The stored job, or null (and the file deleted) when it cannot be read. */
+    fun load(): SxmicJobState? = synchronized(lock) {
         val file = file
         if (!file.isFile) return null
         val record = try {
@@ -64,10 +61,7 @@ class SxmicJobStore(private val directory: File) {
             null
         }
         val state = record?.takeIf { it.version == FORMAT_VERSION }?.job
-        if (deviceId == null || state == null || state.deviceId != deviceId) {
-            clearLocked()
-            return null
-        }
+        if (state == null) clearLocked()
         state
     }
 
@@ -85,9 +79,9 @@ class SxmicJobStore(private val directory: File) {
         }
     }
 
-    /** Applies [change] to the stored job of [deviceId], if there is one; returns the new state. */
-    fun update(deviceId: String?, change: (SxmicJobState) -> SxmicJobState): SxmicJobState? = synchronized(lock) {
-        val current = load(deviceId) ?: return null
+    /** Applies [change] to the stored job, if there is one; returns the new state. */
+    fun update(change: (SxmicJobState) -> SxmicJobState): SxmicJobState? = synchronized(lock) {
+        val current = load() ?: return null
         change(current).also(::save)
     }
 

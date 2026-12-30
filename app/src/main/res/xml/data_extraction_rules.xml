@@ -1,13 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <data-extraction-rules>
-    <!-- The sXmic pairing (FileSxmicPairingStore) and transfer job (SxmicJobStore) live in noBackupFilesDir and are named here as well. -->
+    <!-- The computers paired with sXmic (FileSxmicComputerStore, sxmic_pairing.json in earlier versions) and the
+         transfer job (SxmicJobStore) live in noBackupFilesDir and are named here as well. -->
     <cloud-backup>
         <exclude domain="sharedpref" path="synthx_prefs.xml" />
+        <exclude domain="root" path="no_backup/sxmic_computers/" />
         <exclude domain="root" path="no_backup/sxmic_pairing.json" />
         <exclude domain="root" path="no_backup/sxmic_job.json" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="synthx_prefs.xml" />
+        <exclude domain="root" path="no_backup/sxmic_computers/" />
         <exclude domain="root" path="no_backup/sxmic_pairing.json" />
         <exclude domain="root" path="no_backup/sxmic_job.json" />
     </device-transfer>

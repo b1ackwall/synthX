@@ -28,7 +28,7 @@ internal object SxmicErrorText {
 
         SxmicFailure.Unreachable -> R.string.sxmic_error_unreachable
 
-        SxmicFailure.IdentityChanged -> R.string.sxmic_error_identity_changed
+        is SxmicFailure.IdentityChanged -> R.string.sxmic_error_identity_changed
 
         SxmicFailure.IdentityChangedDuringPairing -> R.string.sxmic_error_identity_changed_during_pairing
 

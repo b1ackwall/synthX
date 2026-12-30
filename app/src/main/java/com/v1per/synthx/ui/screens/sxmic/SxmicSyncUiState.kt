@@ -10,6 +10,7 @@ import com.v1per.synthx.data.sxmic.SxmicRequestState
 import com.v1per.synthx.data.sxmic.SxmicTransferMode
 import com.v1per.synthx.data.sxmic.SxmicUndoParams
 import com.v1per.synthx.data.sxmic.sync.SxmicJobProgress
+import com.v1per.synthx.data.sxmic.sync.SxmicJobState
 
 /** A transfer, deliver, metadata, history or history_undo request waiting for Accept or Decline. Counts only. */
 data class SxmicTransferPrompt(
@@ -59,6 +60,10 @@ data class SxmicSyncUiState(
     val job: SxmicJobView? = null,
     val resume: SxmicResumeOffer? = null,
     val resumeDialogVisible: Boolean = false,
+    /** This phone holds a transfer: the section offers Cancel transfer, whether or not the computer answers. */
+    val stored: Boolean = false,
+    /** The user cancelled a transfer; its computer may still list it. */
+    val cancelled: Boolean = false,
     /** An answer (accept, decline, resume) is on its way to the PC. */
     val busy: Boolean = false,
     @param:StringRes val error: Int? = null,
@@ -80,6 +85,30 @@ internal fun SxmicRequest.toJobView(running: Boolean = false) = SxmicJobView(
     mayDisconnect = job?.mayDisconnect ?: false,
     running = running,
 )
+
+/** The stored job while its computer has not answered: what this phone knows by itself. */
+internal fun SxmicJobState.toJobView(serviceRunning: Boolean): SxmicJobView {
+    val pause = when {
+        serviceRunning -> null
+
+        // The service ran when the process ended.
+        this.serviceRunning -> SxmicPauseReason.REBOOT.wire
+
+        stoppedOnError -> SxmicSyncText.STOPPED_ON_ERROR
+
+        else -> lastPause
+    }
+    return SxmicJobView(
+        requestId = requestId,
+        kind = SxmicRequestKind.fromWire(kind),
+        state = if (pause == null) SxmicRequestState.IN_PROGRESS else SxmicRequestState.PAUSED,
+        reason = pause,
+        songsTotal = songs,
+        bytesTotal = bytes,
+        vectorsTotal = vectors,
+        running = serviceRunning,
+    )
+}
 
 internal fun SxmicJob.toJobView(kind: SxmicRequestKind) = SxmicJobView(
     requestId = requestId,

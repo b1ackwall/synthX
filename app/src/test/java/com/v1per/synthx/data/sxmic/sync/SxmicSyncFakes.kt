@@ -12,6 +12,8 @@ import com.v1per.synthx.data.sxmic.SxmicMetadataLimits
 import com.v1per.synthx.data.sxmic.SxmicMetadataSummary
 import com.v1per.synthx.data.sxmic.ReconcileCompleteAnswer
 import com.v1per.synthx.data.sxmic.SxmicCallControl
+import com.v1per.synthx.data.sxmic.SxmicComputer
+import com.v1per.synthx.data.sxmic.SxmicComputerStore
 import com.v1per.synthx.data.sxmic.SxmicEndpoint
 import com.v1per.synthx.data.sxmic.SxmicFailure
 import com.v1per.synthx.data.sxmic.SxmicHistoryReceipt
@@ -20,7 +22,8 @@ import com.v1per.synthx.data.sxmic.SxmicNextAction
 import com.v1per.synthx.data.sxmic.SxmicOutcome
 import com.v1per.synthx.data.sxmic.SxmicPairing
 import com.v1per.synthx.data.sxmic.SxmicPairingResult
-import com.v1per.synthx.data.sxmic.SxmicPairingStore
+import com.v1per.synthx.data.sxmic.SxmicSavedComputers
+import com.v1per.synthx.data.sxmic.sxmicComputerId
 import com.v1per.synthx.data.sxmic.SxmicPauseReason
 import com.v1per.synthx.data.sxmic.SxmicPing
 import com.v1per.synthx.data.sxmic.SxmicProblem
@@ -38,6 +41,7 @@ import com.v1per.synthx.data.sxmic.SxmicUploadState
 import com.v1per.synthx.data.sxmic.SxmicVectorBatch
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.io.InputStream
 
 /** Test doubles shared by the sync tests: a scripted PC, in-memory stores and files. */
@@ -54,6 +58,16 @@ internal object SxmicSyncFixtures {
         "Test phone",
         FINGERPRINT,
         SxmicEndpoint("192.168.50.20", 8713),
+        10,
+        "FH80gxmOjqV-XKYIOMt3DefZUd_ZveZzRFcxfZhEhNk",
+    )
+
+    /** A second computer: another certificate, address and device ID. */
+    val LAPTOP = SxmicPairing(
+        "d_LaptopLapt0",
+        "Test phone",
+        ByteArray(32) { (it + 100).toByte() },
+        SxmicEndpoint("192.168.50.21", 8713),
         10,
         "FH80gxmOjqV-XKYIOMt3DefZUd_ZveZzRFcxfZhEhNk",
     )
@@ -365,32 +379,47 @@ internal class FakeMetadataSource(
     }
 }
 
-/** The pairing store in memory. */
-internal class FakePairingStore(var pairing: SxmicPairing? = null) : SxmicPairingStore {
-    var clears = 0
-    var updates = 0
+/** The saved computers in memory. [pairing] stands for a store with one computer. */
+internal class FakeComputerStore(vararg computers: SxmicComputer) : SxmicComputerStore {
+    val saved = linkedMapOf<String, SxmicComputer>().apply { computers.forEach { put(it.id, it) } }
+    val removed = mutableListOf<String>()
+    var moves = 0
+    var notes = 0
+    var damaged = 0
+    var locked = 0
+    var failing = false
+    var pairing: SxmicPairing?
+        get() = saved.values.firstOrNull()?.pairing
+        set(value) {
+            saved.clear()
+            value?.let { saved[it.computerId] = SxmicComputer(it) }
+        }
 
-    override fun load(): SxmicPairing? = pairing
+    override fun load() = SxmicSavedComputers(saved.values.toList(), damaged, locked)
 
-    override fun save(pairing: SxmicPairing) {
-        this.pairing = pairing
+    override fun save(computer: SxmicComputer) {
+        if (failing) throw IOException("full")
+        saved[computer.id] = computer
+        damaged = 0
     }
 
-    override fun clear() {
-        clears++
-        pairing = null
+    override fun updateEndpoint(id: String, endpoint: SxmicEndpoint) =
+        change(id) { it.with(pairing = it.pairing.withEndpoint(endpoint)) }.also { if (it) moves++ }
+
+    override fun allowMetadataAlways(id: String) = change(id) {
+        it.with(pairing = it.pairing.withMetadataAlwaysAllowed())
     }
 
-    override fun updateEndpoint(deviceId: String, endpoint: SxmicEndpoint): Boolean {
-        val current = pairing?.takeIf { it.deviceId == deviceId } ?: return false
-        updates++
-        pairing = current.withEndpoint(endpoint)
-        return true
+    override fun noteConnected(id: String, name: String?, millis: Long) =
+        change(id) { it.with(name = name, lastUsedMillis = millis) }.also { if (it) notes++ }
+
+    override fun remove(id: String) {
+        removed += id
+        saved.remove(id)
     }
 
-    override fun allowMetadataAlways(deviceId: String): Boolean {
-        val current = pairing?.takeIf { it.deviceId == deviceId } ?: return false
-        pairing = current.withMetadataAlwaysAllowed()
+    private fun change(id: String, edit: (SxmicComputer) -> SxmicComputer): Boolean {
+        saved[id] = edit(saved[id] ?: return false)
         return true
     }
 }
@@ -407,6 +436,31 @@ internal class FakePairingService : SxmicService {
 
     /** Runs inside every ping before it answers: a held ping on the PC. */
     var hold: suspend () -> Unit = {}
+
+    /** Every endpoint asked who it is, with its pin; by default the asked-for computer answers. */
+    val identified = mutableListOf<Pair<SxmicEndpoint, String?>>()
+    var identifyResult: suspend (SxmicEndpoint, ByteArray?) -> SxmicOutcome<ByteArray> = { _, pinned ->
+        SxmicOutcome.Ok(pinned ?: SxmicSyncFixtures.FINGERPRINT)
+    }
+    val keyChecks = mutableListOf<SxmicEndpoint>()
+    var keyResult: () -> SxmicOutcome<Unit> = { SxmicOutcome.Ok(Unit) }
+    val unpaired = mutableListOf<String>()
+    var unpairResult: suspend () -> SxmicOutcome<Unit> = { SxmicOutcome.Ok(Unit) }
+
+    override suspend fun identify(endpoint: SxmicEndpoint, pinned: ByteArray?): SxmicOutcome<ByteArray> {
+        identified += endpoint to pinned?.let(::sxmicComputerId)
+        return identifyResult(endpoint, pinned)
+    }
+
+    override suspend fun checkKey(pairing: SxmicPairing): SxmicOutcome<Unit> {
+        keyChecks += pairing.endpoint
+        return keyResult()
+    }
+
+    override suspend fun unpair(pairing: SxmicPairing): SxmicOutcome<Unit> {
+        unpaired += pairing.computerId
+        return unpairResult()
+    }
 
     override suspend fun pair(
         endpoint: SxmicEndpoint,

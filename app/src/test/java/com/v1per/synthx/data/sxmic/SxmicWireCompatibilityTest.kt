@@ -1,5 +1,6 @@
 package com.v1per.synthx.data.sxmic
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.v1per.synthx.R
 import com.v1per.synthx.data.sxmic.sync.SxmicHistoryRunState
@@ -31,7 +32,6 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
-import java.io.File
 import java.net.HttpURLConnection
 import java.net.URI
 import kotlin.test.Test
@@ -73,11 +73,11 @@ class SxmicWireCompatibilityTest {
         override fun destroy() = Unit
     }
 
-    @Test fun typedPairingHeartbeatAndRemovalAgainstTheRealPc() {
+    @Test fun typedPairingHeartbeatAndUnpairingAgainstTheRealPc() {
         assumeConfigured()
         val dispatcher = UnconfinedTestDispatcher()
         Dispatchers.setMain(dispatcher)
-        val store = FileSxmicPairingStore(folder.root, XorWrapper())
+        val store = FileSxmicComputerStore(folder.root, XorWrapper())
         val sessionScope = CoroutineScope(dispatcher)
         val session = wireSession(store, sessionScope)
         val vm = SxmicViewModel(
@@ -92,12 +92,13 @@ class SxmicWireCompatibilityTest {
                     scope = scope,
                     startService = { false },
                     stopService = {},
+                    cancelService = {},
                     metadataRunner = { SxmicMetadataRunner { request -> SxmicMetadataSendState.Closed(request.id) } },
                     historyRunner = { SxmicHistoryRunner { request -> SxmicHistoryRunState.Closed(request.id) } },
                     songCount = { null },
                 )
             },
-            io = Dispatchers.IO,
+            saved = SavedStateHandle(),
         )
         val visible = CoroutineScope(dispatcher)
         try {
@@ -109,23 +110,23 @@ class SxmicWireCompatibilityTest {
                 )}",
             )
 
+            waitFor("the page to load") { !vm.uiState.value.loading }
             vm.onAddressChange("127.0.0.1:$syncPort")
+            vm.submitForm()
+            waitFor("the address step") { vm.uiState.value.form.codeStep && !vm.uiState.value.form.busy }
             vm.onCodeChange(code.lowercase().replace('-', '–'))
             val started = System.nanoTime()
-            vm.pair()
-            waitFor("pairing to finish") { !vm.uiState.value.isPairing }
+            vm.submitForm()
+            waitFor("pairing to finish") { !vm.uiState.value.form.busy }
             println("typed pairing incl. PBKDF2 took ${(System.nanoTime() - started) / 1_000_000} ms on this JVM")
-            assertNull(vm.uiState.value.formError?.let { "form error $it" })
-            val paired = assertNotNull(vm.uiState.value.paired)
+            assertNull(vm.uiState.value.form.error?.let { "form error $it" })
             val snapshot = control("GET", "/api/sync")
-            println("PC fingerprint (short) ${snapshot.str("fingerprint")}; phone shows ${paired.fingerprintHex}")
-            assertTrue(
-                snapshot.str("fingerprint").replace(" ", "").startsWith(paired.fingerprintHex.replace(" ", "")) ||
-                    paired.fingerprintHex.replace(" ", "").startsWith(snapshot.str("fingerprint").replace(" ", "")),
-                "the phone's fingerprint must match the PC page",
-            )
             assertEquals("paired", snapshot.obj("pairing").str("state"))
-            assertTrue(File(folder.root, FileSxmicPairingStore.FILE_NAME).isFile)
+            // An sXmic from before the names sends none: the address stands in.
+            val name = snapshot["computer_name"]?.jsonPrimitive?.content
+            println("sXmic ${if (name == null) "sends no name" else "sends its name"}")
+            assertEquals(name ?: endpoint.display, assertNotNull(vm.uiState.value.selected).label)
+            assertEquals(1, store.load().computers.size)
 
             visible.launch { vm.runWhileVisible() }
             waitFor("the first heartbeat") { vm.uiState.value.connection == SxmicConnection.Connected }
@@ -134,14 +135,19 @@ class SxmicWireCompatibilityTest {
             assertEquals("debug", device.str("build"))
             assertTrue(device.bool("online"))
 
-            control("DELETE", "/api/sync/devices/${device.str("id")}")
-            assertTrue(devices().none { it.str("id") == device.str("id") })
-            dispatcher.scheduler.advanceTimeBy(10_001)
-            waitFor("the 401 to clear the pairing") { vm.uiState.value.paired == null }
-            assertEquals(R.string.sxmic_unpaired_on_pc, vm.uiState.value.notice)
-            assertFalse(File(folder.root, FileSxmicPairingStore.FILE_NAME).exists())
-            assertNull(store.load())
-            println("after removal on the PC the next heartbeat got 401 and the phone cleared its pairing")
+            vm.requestUnpair()
+            vm.confirmUnpair()
+            waitFor("the computer to be forgotten") {
+                vm.uiState.value.computers.isEmpty() &&
+                    !vm.uiState.value.unpairing
+            }
+            val listed = devices().any { it.str("id") == device.str("id") }
+            println("unpaired on the phone; sXmic ${if (listed) "still lists" else "removed"} the phone")
+            val expected = if (name == null) R.string.sxmic_unpaired_remove_there else R.string.sxmic_unpaired
+            assertEquals(expected, vm.uiState.value.message?.text)
+            assertEquals(name == null, listed)
+            assertEquals(0, store.load().computers.size)
+            if (listed) control("DELETE", "/api/sync/devices/${device.str("id")}")
         } finally {
             visible.cancel()
             vm.viewModelScope.cancel()
@@ -177,8 +183,8 @@ class SxmicWireCompatibilityTest {
         assertTrue(failure.code in setOf(SxmicErrorCode.PAIRING_EXPIRED, SxmicErrorCode.PAIRING_INVALID))
     }
 
-    private fun wireSession(store: SxmicPairingStore, scope: CoroutineScope) = SxmicSession(
-        pairingStore = store,
+    private fun wireSession(store: SxmicComputerStore, scope: CoroutineScope) = SxmicSession(
+        store = store,
         jobStore = SxmicJobStore(folder.root),
         service = service,
         permission = SxmicPermissionCheck(sdkInt = 36) { false },

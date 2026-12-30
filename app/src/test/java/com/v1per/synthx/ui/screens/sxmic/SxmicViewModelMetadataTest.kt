@@ -52,7 +52,7 @@ internal class SxmicViewModelMetadataTest : SxmicViewModelTestBase() {
         assertNull(vm.syncState.value.prompt)
         assertNull(vm.syncState.value.job, "no progress on the phone: the PC shows it")
         assertEquals(0, serviceStarts, "no foreground service")
-        assertNull(jobStore.load(SxmicSyncFixtures.DEVICE_ID), "no job")
+        assertNull(jobStore.load(), "no job")
         assertFalse(assertNotNull(store.pairing).metadataAlwaysAllowed, "unticked: nothing stored")
 
         // Later heartbeats with the request still open start nothing again.

@@ -53,7 +53,10 @@ class SxmicTlsTest {
             "{}".toByteArray(),
             "key",
         )
-        assertEquals(SxmicFailure.IdentityChanged, assertIs<SxmicOutcome.Failed>(outcome).failure)
+        assertEquals(
+            SxmicFailure.IdentityChanged(sxmicComputerId(certA.fingerprint)),
+            assertIs<SxmicOutcome.Failed>(outcome).failure,
+        )
         assertTrue(server.requests.isEmpty(), "no request may reach a server with the wrong certificate")
     }
 
@@ -134,6 +137,73 @@ class SxmicTlsTest {
         val failure =
             assertIs<SxmicFailure.Server>(assertIs<SxmicOutcome.Failed>(runBlocking { service.ping(pairing) }).failure)
         assertEquals(SxmicErrorCode.UNAUTHENTICATED, failure.code)
+    }
+
+    private fun saved(server: SxmicTestServer, certificate: SxmicTestCertificate = certA) =
+        SxmicPairing(DEVICE_ID, "Test phone", certificate.fingerprint, server.endpoint, 10, DEVICE_KEY)
+
+    private fun refusal(status: Int, code: String) =
+        SxmicTestServer.Response(status, """{"error":{"code":"$code","message":"x","retryable":false}}""")
+
+    /** Any HTTP answer names the computer (PROTOCOL.md 5.4), here "no code is shown", and no key is sent for it. */
+    @Test fun whoAnswersIsAskedWithoutAKeyAndAnyAnswerCounts() =
+        withServer(listOf(certA), handler = { _, _ -> refusal(404, "pairing_expired") }) { server ->
+            val anyone = runBlocking { service.identify(server.endpoint, pinned = null) }
+            assertContentEquals(certA.fingerprint, assertIs<SxmicOutcome.Ok<ByteArray>>(anyone).value)
+            val pinned = runBlocking { service.identify(server.endpoint, certA.fingerprint) }
+            assertIs<SxmicOutcome.Ok<ByteArray>>(pinned)
+            val other = runBlocking { service.identify(server.endpoint, certB.fingerprint) }
+            assertEquals(
+                SxmicFailure.IdentityChanged(sxmicComputerId(certA.fingerprint)),
+                assertIs<SxmicOutcome.Failed>(other).failure,
+            )
+            assertEquals(listOf("/sync/v1/pair", "/sync/v1/pair"), server.requests.map { it.path })
+            assertTrue(server.requests.none { "authorization" in it.headers })
+        }
+
+    @Test fun aKnownKeyIsToldFromARejectedOneWithoutAPing() {
+        withServer(listOf(certA), handler = { _, _ -> refusal(404, "not_found") }) { server ->
+            assertIs<SxmicOutcome.Ok<Unit>>(runBlocking { service.checkKey(saved(server)) })
+            val asked = server.requests.single()
+            assertEquals("GET", asked.method)
+            assertFalse(asked.path.endsWith("/ping"), "a ping may be held for 25 s")
+            assertEquals("Bearer $DEVICE_KEY", asked.headers["authorization"])
+        }
+        withServer(listOf(certA), handler = { _, _ -> refusal(401, "unauthenticated") }) { server ->
+            val answer = runBlocking { service.checkKey(saved(server)) }
+            assertTrue(assertIs<SxmicOutcome.Failed>(answer).failure.isUnauthenticated())
+        }
+    }
+
+    @Test fun unpairingAsksTheComputerToRemoveThisPhone() {
+        withServer(listOf(certA), handler = { _, _ -> SxmicTestServer.Response(204) }) { server ->
+            assertIs<SxmicOutcome.Ok<Unit>>(runBlocking { service.unpair(saved(server)) })
+            val asked = server.requests.single()
+            assertEquals("DELETE /sync/v1/client", "${asked.method} ${asked.path}")
+            assertEquals("Bearer $DEVICE_KEY", asked.headers["authorization"])
+            assertIs<SxmicOutcome.Failed>(runBlocking { service.unpair(saved(server, certB)) })
+            assertEquals(1, server.requests.size, "another certificate never gets the key")
+        }
+        withServer(listOf(certA), handler = { _, _ -> refusal(404, "not_found") }) { server ->
+            assertIs<SxmicOutcome.Failed>(runBlocking { service.unpair(saved(server)) }, "an older sXmic")
+        }
+    }
+
+    @Test fun theComputersNameComesWithThePairingAndEveryPing() = withServer(listOf(certA), handler = { _, _ ->
+        SxmicTestServer.Response(
+            200,
+            """{"device_id":"$DEVICE_ID","server_time":1,"heartbeat_s":10,"computer_name":" Example\u0007 PC ","later":1}""",
+        )
+    }) { server ->
+        val answer = assertIs<SxmicOutcome.Ok<SxmicPing>>(runBlocking { service.ping(saved(server)) }).value
+        assertEquals("Example PC", answer.computerName)
+    }
+
+    @Test fun aNameThatCannotBeShownIsNone() {
+        assertEquals(null, sxmicComputerName(null))
+        assertEquals(null, sxmicComputerName(" \u200B\n "))
+        assertEquals("Example", sxmicComputerName("\u202EExa\u0000mple"))
+        assertEquals(40, sxmicComputerName("x".repeat(90))?.length)
     }
 
     @Test fun theTrustManagerAcceptsOnlyThePinnedLeaf() {

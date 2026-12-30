@@ -14,9 +14,11 @@ import com.v1per.synthx.data.sxmic.SxmicRequest
 import com.v1per.synthx.data.sxmic.SxmicRequestKind
 import com.v1per.synthx.data.sxmic.SxmicRequestState
 import com.v1per.synthx.data.sxmic.sync.FakePairingService
-import com.v1per.synthx.data.sxmic.sync.FakePairingStore
 import com.v1per.synthx.data.sxmic.sync.FakeSyncApi
+import com.v1per.synthx.data.sxmic.SxmicNextAction
 import com.v1per.synthx.data.sxmic.sync.SxmicJobState
+import com.v1per.synthx.data.sxmic.sync.SxmicRunOutcome
+import com.v1per.synthx.data.sxmic.sync.sxmicJobAfter
 import com.v1per.synthx.data.sxmic.sync.SxmicJobStore
 import com.v1per.synthx.data.sxmic.sync.SxmicSession
 import com.v1per.synthx.data.sxmic.sync.SxmicSyncFixtures
@@ -60,7 +62,7 @@ internal class SxmicViewModelSyncTest : SxmicViewModelTestBase() {
         answer(SxmicSyncFixtures.request(state = SxmicRequestState.IN_PROGRESS, action = "upload"))
         vm.acceptTransfer()
         assertTrue("accept ${SxmicSyncFixtures.REQUEST_ID}" in api.calls)
-        val stored = assertNotNull(jobStore.load(SxmicSyncFixtures.DEVICE_ID))
+        val stored = assertNotNull(jobStore.load())
         assertEquals(SxmicSyncFixtures.JOB_ID, stored.jobId)
         assertEquals("transfer", stored.kind)
         assertEquals("download", stored.mode)
@@ -79,7 +81,7 @@ internal class SxmicViewModelSyncTest : SxmicViewModelTestBase() {
         vm.declineTransfer()
         assertTrue("decline ${SxmicSyncFixtures.REQUEST_ID}" in api.calls)
         assertEquals(0, serviceStarts)
-        assertNull(jobStore.load(SxmicSyncFixtures.DEVICE_ID))
+        assertNull(jobStore.load())
         visible.cancel()
     }
 
@@ -88,6 +90,7 @@ internal class SxmicViewModelSyncTest : SxmicViewModelTestBase() {
         jobStore.save(storedJob(serviceRunning = true))
         var current = SxmicSyncFixtures.request(state = SxmicRequestState.IN_PROGRESS, action = "upload")
         service.pingResult = { SxmicOutcome.Ok(SxmicPing(10, listOf(current))) }
+        api.onRequest = { SxmicOutcome.Ok(current) }
         api.onPause = { reason ->
             current = SxmicSyncFixtures.request(state = SxmicRequestState.PAUSED, reason = reason.wire, action = "wait")
             SxmicOutcome.Ok(current)
@@ -101,7 +104,7 @@ internal class SxmicViewModelSyncTest : SxmicViewModelTestBase() {
             },
         )
         assertEquals(0, serviceStarts, "the job is not started again without the user")
-        val stored = assertNotNull(jobStore.load(SxmicSyncFixtures.DEVICE_ID))
+        val stored = assertNotNull(jobStore.load())
         assertFalse(stored.serviceRunning)
         assertTrue(stored.pauseReported)
         val offer = assertNotNull(vm.syncState.value.resume)
@@ -153,6 +156,31 @@ internal class SxmicViewModelSyncTest : SxmicViewModelTestBase() {
         visible.cancel()
     }
 
+    /** The heartbeat's answer was on its way when the user pressed Stop: it still says the job runs. */
+    @Test fun anAnswerFromBeforeStopStartsNothingAndResumeIsOfferedAtOnce() {
+        store.pairing = PAIRING
+        jobStore.save(storedJob(serviceRunning = false).copy(lastPause = "user_stop", pauseReported = true))
+        answer(SxmicSyncFixtures.request(state = SxmicRequestState.IN_PROGRESS, action = "upload"))
+        api.onRequest = {
+            SxmicOutcome.Ok(SxmicSyncFixtures.request(state = SxmicRequestState.PAUSED, reason = "user_stop"))
+        }
+        val vm = viewModel()
+        val visible = vm.show()
+        assertEquals(0, serviceStarts)
+        assertEquals(SxmicPauseReason.USER_STOP, assertNotNull(vm.syncState.value.resume).reason)
+        vm.resumeTransfer()
+        assertEquals(1, serviceStarts)
+        visible.cancel()
+    }
+
+    @Test fun aJobThatEndedAsPausedIsStoredAsPaused() {
+        val job = SxmicSyncFixtures.job(SxmicNextAction.Wait(5), SxmicRequestState.PAUSED).copy(reason = "user_stop")
+        val after = sxmicJobAfter(storedJob(serviceRunning = true), SxmicRunOutcome.Paused(job))
+        assertEquals("user_stop", after.lastPause)
+        assertNull(after.owedPause)
+        assertEquals(SxmicRequestState.PAUSED, after.toJobView(serviceRunning = false).state)
+    }
+
     @Test fun aComputingJobOnlyShowsItsPhase() {
         store.pairing = PAIRING
         jobStore.save(storedJob(serviceRunning = false))
@@ -174,7 +202,7 @@ internal class SxmicViewModelSyncTest : SxmicViewModelTestBase() {
             "pause ${SxmicSyncFixtures.REQUEST_ID} pc_unreachable",
             api.calls.first { it.startsWith("pause") },
         )
-        assertTrue(assertNotNull(jobStore.load(SxmicSyncFixtures.DEVICE_ID)).pauseReported)
+        assertTrue(assertNotNull(jobStore.load()).pauseReported)
         visible.cancel()
     }
 
@@ -187,7 +215,7 @@ internal class SxmicViewModelSyncTest : SxmicViewModelTestBase() {
         val vm = viewModel()
         val visible = vm.show()
         assertTrue("request ${SxmicSyncFixtures.REQUEST_ID}" in api.calls)
-        assertNull(jobStore.load(SxmicSyncFixtures.DEVICE_ID))
+        assertNull(jobStore.load())
         val job = assertNotNull(vm.syncState.value.job)
         assertEquals(SxmicRequestState.DONE, job.state)
         assertEquals(R.string.sxmic_done_stored, SxmicSyncText.reason(job.state, job.reason))
@@ -199,7 +227,7 @@ internal class SxmicViewModelSyncTest : SxmicViewModelTestBase() {
         answer(SxmicSyncFixtures.request(state = SxmicRequestState.ACCEPTED, action = "wait"))
         val vm = viewModel()
         val visible = vm.show()
-        assertEquals(SxmicSyncFixtures.JOB_ID, jobStore.load(SxmicSyncFixtures.DEVICE_ID)?.jobId)
+        assertEquals(SxmicSyncFixtures.JOB_ID, jobStore.load()?.jobId)
         assertTrue("pause ${SxmicSyncFixtures.REQUEST_ID} reboot" in api.calls)
         visible.cancel()
     }

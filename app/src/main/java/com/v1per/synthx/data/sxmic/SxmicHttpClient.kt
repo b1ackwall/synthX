@@ -232,8 +232,11 @@ internal class SxmicHttpClient(
     }
 
     private fun classify(error: IOException, trustManager: FingerprintTrustManager): SxmicFailure = when {
-        trustManager.sawDifferentCertificate() -> SxmicFailure.IdentityChanged
+        trustManager.sawDifferentCertificate() ->
+            SxmicFailure.IdentityChanged(trustManager.seen?.let(::sxmicComputerId))
+
         error is SSLException -> SxmicFailure.TlsFailed
+
         else -> SxmicFailure.Unreachable
     }
 

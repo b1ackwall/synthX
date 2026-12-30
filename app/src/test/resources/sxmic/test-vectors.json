@@ -1344,7 +1344,8 @@
           "device_id": "d_6yuQMIee0j9E",
           "device_key": "FH80gxmOjqV-XKYIOMt3DefZUd_ZveZzRFcxfZhEhNk",
           "confirm": "8SacIOXO1Yl_ipy_UGjP5T6hQx6jAmyJCB_l54S_ErI",
-          "heartbeat_s": 10
+          "heartbeat_s": 10,
+          "computer_name": "Example PC"
         }
       }
     },
@@ -1386,6 +1387,7 @@
           "device_id": "d_6yuQMIee0j9E",
           "server_time": 1767225600,
           "heartbeat_s": 10,
+          "computer_name": "Example PC",
           "requests": []
         }
       },
@@ -1409,6 +1411,23 @@
       }
     },
     {
+      "name": "unpair",
+      "request": {
+        "method": "DELETE",
+        "target": "/sync/v1/client",
+        "headers": {
+          "Authorization": "Bearer FH80gxmOjqV-XKYIOMt3DefZUd_ZveZzRFcxfZhEhNk"
+        }
+      },
+      "response": {
+        "status": 204,
+        "headers": {
+          "Cache-Control": "no-store"
+        }
+      },
+      "note": "the phone unpairs itself; its key then gives 401"
+    },
+    {
       "name": "ping_with_request",
       "request": {
         "method": "POST",
@@ -1429,6 +1448,7 @@
           "device_id": "d_6yuQMIee0j9E",
           "server_time": 1767226800,
           "heartbeat_s": 10,
+          "computer_name": "Example PC",
           "requests": [
             {
               "id": "r_Sg4nB8vXq1Lc",
@@ -1584,6 +1604,7 @@
           "device_id": "d_6yuQMIee0j9E",
           "server_time": 1767225661,
           "heartbeat_s": 10,
+          "computer_name": "Example PC",
           "requests": [
             {
               "id": "r_Tz5bK0wq9EfA",
@@ -2419,6 +2440,7 @@
           "device_id": "d_6yuQMIee0j9E",
           "server_time": 1767229200,
           "heartbeat_s": 10,
+          "computer_name": "Example PC",
           "requests": [
             {
               "id": "r_Hs7mQ2pLw9Xe",
@@ -2687,6 +2709,7 @@
           "device_id": "d_6yuQMIee0j9E",
           "server_time": 1767229200,
           "heartbeat_s": 10,
+          "computer_name": "Example PC",
           "requests": [
             {
               "id": "r_Un4dK8rTq3Zb",
@@ -2838,6 +2861,7 @@
           "device_id": "d_6yuQMIee0j9E",
           "server_time": 1767229200,
           "heartbeat_s": 10,
+          "computer_name": "Example PC",
           "requests": [
             {
               "id": "r_Lc5tV9nHb2Ys",
@@ -3045,20 +3069,6 @@
           "missing": 0
         }
       }
-    },
-    {
-      "name": "unpair",
-      "request": {
-        "method": "DELETE",
-        "target": "/sync/v1/client",
-        "headers": {
-          "Authorization": "Bearer FH80gxmOjqV-XKYIOMt3DefZUd_ZveZzRFcxfZhEhNk"
-        }
-      },
-      "response": {
-        "status": 204
-      },
-      "note": "planned: not served yet"
     },
     {
       "name": "error_bad_request",

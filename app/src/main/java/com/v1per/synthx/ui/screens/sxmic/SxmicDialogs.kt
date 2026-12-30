@@ -34,14 +34,14 @@ internal fun SxmicPermissionRationaleDialog(visible: Boolean, onContinue: () -> 
     )
 }
 
-/** Confirms Unpair, in the shape of the app's delete confirmations (Destructive confirm, Secondary cancel). */
+/** Confirms unpairing [computer] (null: nothing asked), in the shape of the app's delete confirmations (Destructive confirm, Secondary cancel). */
 @Composable
-internal fun SxmicUnpairDialog(visible: Boolean, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    if (!visible) return
+internal fun SxmicUnpairDialog(computer: String?, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    if (computer == null) return
     SynthXAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.sxmic_unpair_title)) },
-        text = { Text(stringResource(R.string.sxmic_unpair_message)) },
+        title = { Text(stringResource(R.string.sxmic_unpair_title, computer)) },
+        text = { Text(stringResource(R.string.sxmic_unpair_message, computer)) },
         confirmButton = {
             SynthXDestructiveButton(onClick = onConfirm, width = SynthXButtonWidth.Dialog) {
                 Text(stringResource(R.string.sxmic_action_unpair))

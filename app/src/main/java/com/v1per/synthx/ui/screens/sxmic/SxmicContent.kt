@@ -20,25 +20,23 @@ import com.v1per.synthx.ui.theme.TextPrimary
 import com.v1per.synthx.ui.theme.TextSecondary
 
 /** The sync section's callbacks (the dialogs' own are passed to them by the screen). */
-internal class SxmicSyncActions(val onStop: () -> Unit, val onReopenResume: () -> Unit, val onReopenPrompt: () -> Unit)
+internal class SxmicSyncActions(
+    val onStop: () -> Unit,
+    val onCancel: () -> Unit,
+    val onReopenResume: () -> Unit,
+    val onReopenPrompt: () -> Unit,
+)
 
 /**
- * The whole page from plain values: the paired PC (if any) with its sync section, then the pairing form when it is
- * open.
+ * The whole page from plain values: the computers, the Add computer form while it is open, the sync section, and Unpair
+ * for the selected computer.
  */
 @Composable
 internal fun SxmicContent(
     state: SxmicUiState,
-    address: String,
-    code: String,
-    onAddressChange: (String) -> Unit,
-    onCodeChange: (String) -> Unit,
-    onPair: () -> Unit,
-    onPairAgain: () -> Unit,
-    onCancelPairAgain: () -> Unit,
-    onUnpair: () -> Unit,
+    computerActions: SxmicComputerActions,
+    form: SxmicFormFields,
     onOpenAppSettings: () -> Unit,
-    addressEdit: SxmicAddressEdit,
     sync: SxmicSyncUiState,
     syncActions: SxmicSyncActions,
 ) {
@@ -47,40 +45,23 @@ internal fun SxmicContent(
             LoadingIndicator()
             return@Column
         }
-        state.transientMessage?.let { SxmicStatusLine(text = stringResource(it), tone = SxmicTone.Normal) }
-        state.paired?.let { paired ->
-            SxmicPairedSection(
-                paired = paired,
-                connection = state.connection,
-                connectionError = state.connectionError,
-                lastContactMillis = state.lastContactMillis,
-                pairAgainOpen = state.pairAgainOpen,
-                address = addressEdit,
-                onPairAgain = onPairAgain,
-                onUnpair = onUnpair,
-            )
-            SxmicJobSection(
-                state = sync,
-                onStop = syncActions.onStop,
-                onResume = syncActions.onReopenResume,
-                onAnswer = syncActions.onReopenPrompt,
-            )
-        }
+        HorizontalDivider(thickness = Strokes.Hairline, color = Hairline)
+        state.message?.let { SxmicStatusLine(stringResource(it.text, it.computer), SxmicTone.Primary) }
+        SxmicComputersSection(state, computerActions)
         val permissionBlocked = state.permission == SxmicPermissionState.Denied ||
-            (state.paired != null && state.connection == SxmicConnection.PermissionNeeded)
+            (state.selected != null && state.connection == SxmicConnection.PermissionNeeded)
         if (permissionBlocked) SxmicPermissionDenied(onOpenAppSettings = onOpenAppSettings)
         if (state.formVisible) {
-            SxmicPairForm(
-                address = address,
-                code = code,
-                isPairing = state.isPairing,
-                formError = state.formError,
-                notice = state.notice,
-                showCancel = state.paired != null,
-                onAddressChange = onAddressChange,
-                onCodeChange = onCodeChange,
-                onPair = onPair,
-                onCancel = onCancelPairAgain,
+            SxmicPairForm(state = state.form, fields = form, showCancel = state.form.open, enabled = state.lock == null)
+        }
+        SxmicJobSection(state = sync, actions = syncActions)
+        val selected = state.selected
+        if (selected != null && state.connection != SxmicConnection.IdentityChanged) {
+            HorizontalDivider(thickness = Strokes.Hairline, color = Hairline)
+            SxmicSecondaryAction(
+                text = stringResource(R.string.sxmic_action_unpair_named, selected.label),
+                onClick = computerActions.onUnpair,
+                enabled = state.changeable,
             )
         }
     }

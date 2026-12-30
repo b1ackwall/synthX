@@ -4,6 +4,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import java.security.GeneralSecurityException
 import java.security.KeyStore
+import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -12,7 +13,7 @@ import javax.crypto.spec.GCMParameterSpec
 /**
  * [SecretWrapper] over a non-exportable AES-256 key in the Android Keystore (no user authentication), with
  * AES-GCM. Keystore keys never leave the device, so a copied or transferred pairing file cannot be decrypted;
- * [FileSxmicPairingStore] then reads it as "not paired".
+ * [FileSxmicComputerStore] then reads it as damaged.
  *
  * Wrapped layout: one format byte, the 12-byte IV, then the GCM ciphertext and tag. The associated data names the
  * purpose, so this ciphertext cannot be swapped for another.
@@ -30,13 +31,17 @@ class KeystoreSecretWrapper(private val alias: String = DEFAULT_ALIAS) : SecretW
 
     override fun unwrap(wrapped: ByteArray): ByteArray {
         if (wrapped.size <= 1 + IV_BYTES || wrapped[0] != FORMAT) {
-            throw GeneralSecurityException("The wrapped device key has an unknown layout")
+            throw SxmicKeyLostException("The wrapped device key has an unknown layout")
         }
-        val key = existingKey() ?: throw GeneralSecurityException("The device-key wrapping key does not exist")
+        val key = existingKey() ?: throw SxmicKeyLostException("The device-key wrapping key does not exist")
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BITS, wrapped, 1, IV_BYTES))
         cipher.updateAAD(ASSOCIATED_DATA)
-        return cipher.doFinal(wrapped, 1 + IV_BYTES, wrapped.size - 1 - IV_BYTES)
+        return try {
+            cipher.doFinal(wrapped, 1 + IV_BYTES, wrapped.size - 1 - IV_BYTES)
+        } catch (e: AEADBadTagException) {
+            throw SxmicKeyLostException("The wrapped device key was not made with this wrapping key", e)
+        }
     }
 
     override fun destroy() {

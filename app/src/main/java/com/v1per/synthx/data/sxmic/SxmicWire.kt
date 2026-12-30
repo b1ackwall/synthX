@@ -32,6 +32,8 @@ internal data class PairResponse(
     @SerialName("device_key") val deviceKey: String,
     val confirm: String,
     @SerialName("heartbeat_s") val heartbeatSeconds: Int = SxmicProtocol.DEFAULT_HEARTBEAT_SECONDS,
+    /** Section 5.5; an older PC sends none. */
+    @SerialName("computer_name") val computerName: String? = null,
 )
 
 /** `POST /sync/v1/ping` answer (section 7.0). [requests] holds the device's open request, at most one. */
@@ -44,6 +46,7 @@ internal data class PingResponse(
     @SerialName("device_id") val deviceId: String,
     @SerialName("server_time") val serverTime: Long = 0,
     @SerialName("heartbeat_s") val heartbeatSeconds: Int = SxmicProtocol.DEFAULT_HEARTBEAT_SECONDS,
+    @SerialName("computer_name") val computerName: String? = null,
     val requests: List<RequestWire> = emptyList(),
 )
 
@@ -143,8 +146,13 @@ sealed interface SxmicFailure {
     /** No answer: refused, timed out or no route. Also what a denied local-network permission looks like. */
     data object Unreachable : SxmicFailure
 
-    /** The server's certificate is not the pinned one; nothing was sent. */
-    data object IdentityChanged : SxmicFailure
+    /**
+     * The server's certificate is not the pinned one; nothing was sent. [seenComputerId] is the certificate that
+     * answered ([sxmicComputerId]), which may be another saved computer's.
+     */
+    data class IdentityChanged(val seenComputerId: String? = null) : SxmicFailure {
+        override fun toString(): String = "IdentityChanged"
+    }
 
     /** The certificate changed between the two pairing requests; the second was not sent. */
     data object IdentityChangedDuringPairing : SxmicFailure

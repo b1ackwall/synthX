@@ -74,7 +74,7 @@ class SxmicErrorTextTest {
 
     @Test fun everyClientSideFailureHasItsMessage() {
         assertEquals(R.string.sxmic_error_unreachable, SxmicErrorText.forFailure(SxmicFailure.Unreachable))
-        assertEquals(R.string.sxmic_error_identity_changed, SxmicErrorText.forFailure(SxmicFailure.IdentityChanged))
+        assertEquals(R.string.sxmic_error_identity_changed, SxmicErrorText.forFailure(SxmicFailure.IdentityChanged()))
         assertEquals(
             R.string.sxmic_error_identity_changed_during_pairing,
             SxmicErrorText.forFailure(SxmicFailure.IdentityChangedDuringPairing),

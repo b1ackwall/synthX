@@ -1,6 +1,5 @@
 package com.v1per.synthx.ui.screens.sxmic
 
-import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,71 +32,86 @@ import com.v1per.synthx.ui.theme.TextPrimary
 import com.v1per.synthx.ui.theme.TextSecondary
 import com.v1per.synthx.ui.theme.TextTertiary
 
-/** The typed-code pairing form: the PC's address, the code, and Pair (with Cancel when pairing again). */
+/** The form's texts and callbacks, passed down as one value. */
+internal class SxmicFormFields(
+    val address: String,
+    val code: String,
+    val onAddressChange: (String) -> Unit,
+    val onCodeChange: (String) -> Unit,
+    val onSubmit: () -> Unit,
+    val onCancel: () -> Unit,
+)
+
+/**
+ * Add computer: the address first, and the code only once the computer there turned out to need one. The address stays
+ * editable until then.
+ */
 @Composable
-internal fun SxmicPairForm(
-    address: String,
-    code: String,
-    isPairing: Boolean,
-    @StringRes formError: Int?,
-    @StringRes notice: Int?,
-    showCancel: Boolean,
-    onAddressChange: (String) -> Unit,
-    onCodeChange: (String) -> Unit,
-    onPair: () -> Unit,
-    onCancel: () -> Unit,
-) {
+internal fun SxmicPairForm(state: SxmicFormState, fields: SxmicFormFields, showCancel: Boolean, enabled: Boolean) {
     HorizontalDivider(thickness = Strokes.Hairline, color = Hairline)
-    SectionHeader(title = stringResource(R.string.sxmic_section_pair))
-    notice?.let { SxmicStatusLine(text = stringResource(it), tone = SxmicTone.Normal) }
-    SxmicStatusLine(text = stringResource(R.string.sxmic_hint), tone = SxmicTone.Normal)
+    SectionHeader(title = stringResource(R.string.sxmic_section_add))
+    state.rejectedBy?.let { SxmicStatusLine(stringResource(R.string.sxmic_key_rejected, it), SxmicTone.Normal) }
+    val hint = if (state.codeStep) R.string.sxmic_code_hint else R.string.sxmic_address_hint
+    SxmicStatusLine(text = stringResource(hint), tone = SxmicTone.Normal)
     Column(
         modifier = Modifier.padding(horizontal = Spacing.HorizontalPadding, vertical = Spacing.sm),
         verticalArrangement = Arrangement.spacedBy(Spacing.ItemSpacing),
     ) {
         SxmicTextField(
-            value = address,
-            onValueChange = onAddressChange,
+            value = fields.address,
+            onValueChange = fields.onAddressChange,
             label = stringResource(R.string.sxmic_address_label),
             placeholder = stringResource(R.string.sxmic_address_placeholder),
-            enabled = !isPairing,
+            enabled = !state.busy && !state.codeStep,
             keyboardOptions = KeyboardOptions(
                 capitalization = KeyboardCapitalization.None,
                 autoCorrectEnabled = false,
                 keyboardType = KeyboardType.Uri,
-                imeAction = ImeAction.Next,
-            ),
-        )
-        SxmicTextField(
-            value = code,
-            onValueChange = onCodeChange,
-            label = stringResource(R.string.sxmic_code_label),
-            placeholder = stringResource(R.string.sxmic_code_placeholder),
-            enabled = !isPairing,
-            keyboardOptions = KeyboardOptions(
-                capitalization = KeyboardCapitalization.Characters,
-                autoCorrectEnabled = false,
-                keyboardType = KeyboardType.Ascii,
                 imeAction = ImeAction.Done,
             ),
-            keyboardActions = KeyboardActions(onDone = { onPair() }),
+            keyboardActions = KeyboardActions(onDone = { fields.onSubmit() }),
         )
+        if (state.codeStep) {
+            SxmicTextField(
+                value = fields.code,
+                onValueChange = fields.onCodeChange,
+                label = stringResource(R.string.sxmic_code_label),
+                placeholder = stringResource(R.string.sxmic_code_placeholder),
+                enabled = !state.busy,
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Characters,
+                    autoCorrectEnabled = false,
+                    keyboardType = KeyboardType.Ascii,
+                    imeAction = ImeAction.Done,
+                ),
+                keyboardActions = KeyboardActions(onDone = { fields.onSubmit() }),
+            )
+        }
     }
-    formError?.let { LoadErrorText(message = stringResource(it), modifier = Modifier.fillMaxWidth()) }
-    if (isPairing) {
+    state.error?.let { LoadErrorText(message = stringResource(it), modifier = Modifier.fillMaxWidth()) }
+    if (state.busy) {
         LoadingIndicator(modifier = Modifier.padding(vertical = Spacing.sm))
-        SxmicStatusLine(text = stringResource(R.string.sxmic_pairing), tone = SxmicTone.Normal)
+        val text = if (state.codeStep) R.string.sxmic_pairing else R.string.sxmic_address_checking
+        SxmicStatusLine(text = stringResource(text), tone = SxmicTone.Normal)
     }
-    val pairButton: @Composable () -> Unit = {
-        SynthXPrimaryButton(onClick = onPair, width = SynthXButtonWidth.Standard, enabled = !isPairing) {
-            Text(stringResource(R.string.sxmic_action_pair))
+    val submitButton: @Composable () -> Unit = {
+        SynthXPrimaryButton(
+            onClick = fields.onSubmit,
+            width = SynthXButtonWidth.Standard,
+            enabled = enabled && !state.busy,
+        ) {
+            Text(stringResource(if (state.codeStep) R.string.sxmic_action_pair else R.string.action_continue))
         }
     }
     if (showCancel) {
         SynthXButtonPair(
-            primary = pairButton,
+            primary = submitButton,
             secondary = {
-                SynthXSecondaryButton(onClick = onCancel, width = SynthXButtonWidth.Standard, enabled = !isPairing) {
+                SynthXSecondaryButton(
+                    onClick = fields.onCancel,
+                    width = SynthXButtonWidth.Standard,
+                    enabled = !state.busy,
+                ) {
                     Text(stringResource(R.string.action_cancel))
                 }
             },
@@ -105,7 +119,7 @@ internal fun SxmicPairForm(
         )
     } else {
         Column(modifier = Modifier.padding(horizontal = Spacing.HorizontalPadding, vertical = Spacing.sm)) {
-            pairButton()
+            submitButton()
         }
     }
 }

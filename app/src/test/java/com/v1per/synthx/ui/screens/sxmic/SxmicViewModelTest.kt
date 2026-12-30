@@ -14,7 +14,6 @@ import com.v1per.synthx.data.sxmic.SxmicRequest
 import com.v1per.synthx.data.sxmic.SxmicRequestKind
 import com.v1per.synthx.data.sxmic.SxmicRequestState
 import com.v1per.synthx.data.sxmic.sync.FakePairingService
-import com.v1per.synthx.data.sxmic.sync.FakePairingStore
 import com.v1per.synthx.data.sxmic.sync.FakeSyncApi
 import com.v1per.synthx.data.sxmic.sync.SxmicJobState
 import com.v1per.synthx.data.sxmic.sync.SxmicJobStore
@@ -42,16 +41,14 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** The pairing part of the page: the form, the permission, the heartbeat, unpairing and the address change. */
+/** The page with one computer: the form, the permission, the heartbeat and unpairing. */
 @OptIn(ExperimentalCoroutinesApi::class)
 internal class SxmicViewModelTest : SxmicViewModelTestBase() {
-    @Test fun aStoredPairingShowsAsPaired() {
+    @Test fun aSavedComputerIsListedAndSelected() {
         store.pairing = PAIRING
         val vm = viewModel()
-        val paired = assertNotNull(vm.uiState.value.paired)
-        assertEquals("192.168.50.20:8713", paired.address)
-        assertEquals("0001 0203 0405 0607", paired.fingerprintHex)
-        assertEquals("192.168.50.20:8713", vm.address.value)
+        val row = assertNotNull(vm.uiState.value.selected)
+        assertEquals("192.168.50.20:8713", row.label, "its address while it has sent no name")
         assertFalse(vm.uiState.value.formVisible)
     }
 
@@ -64,28 +61,28 @@ internal class SxmicViewModelTest : SxmicViewModelTestBase() {
     @Test fun aBadAddressOrCodeIsRefusedWithoutConnecting() {
         val vm = viewModel()
         vm.fill(address = "pc.local")
-        vm.pair()
-        assertEquals(R.string.sxmic_error_address, vm.uiState.value.formError)
+        vm.submitForm()
+        assertEquals(R.string.sxmic_error_address, vm.uiState.value.form.error)
         vm.fill(code = "7KQM-4ZP0")
-        vm.pair()
-        assertEquals(R.string.sxmic_error_code, vm.uiState.value.formError)
+        vm.submitForm()
+        assertEquals(R.string.sxmic_error_code, vm.uiState.value.form.error)
         assertEquals(0, service.pairCalls)
     }
 
     @Test fun aSuccessfulPairingIsStoredAndShown() {
         val vm = viewModel()
         vm.fill()
-        vm.pair()
+        vm.submitForm()
         assertEquals(listOf("7KQM4ZPX"), service.codes)
         assertEquals(SxmicEndpoint("192.168.50.20", 8713), service.endpoints.single())
         assertEquals("d_6yuQMIee0j9E", store.pairing?.deviceId)
         assertEquals("d_6yuQMIee0j9E", session?.state?.value?.pairing?.deviceId, "the session uses the new pairing")
         assertEquals("Test phone", store.pairing?.deviceName)
-        assertNotNull(vm.uiState.value.paired)
+        assertNotNull(vm.uiState.value.selected)
         assertEquals("", vm.code.value, "the code is never kept after it was used")
-        assertEquals(R.string.sxmic_paired_message, vm.uiState.value.transientMessage)
+        assertEquals(R.string.sxmic_paired_message, vm.uiState.value.message?.text)
         scheduler.advanceTimeBy(4_001)
-        assertNull(vm.uiState.value.transientMessage)
+        assertNull(vm.uiState.value.message)
     }
 
     @Test fun aSecondTapWhilePairingIsIgnored() {
@@ -93,18 +90,18 @@ internal class SxmicViewModelTest : SxmicViewModelTestBase() {
         service.pairResult = { gate.await() }
         val vm = viewModel()
         vm.fill()
-        vm.pair()
-        vm.pair()
-        assertTrue(vm.uiState.value.isPairing)
+        vm.submitForm()
+        vm.submitForm()
+        assertTrue(vm.uiState.value.form.busy)
         assertEquals(1, service.pairCalls)
         gate.complete(SxmicOutcome.Ok(SxmicSyncFixtures.RESULT))
-        assertFalse(vm.uiState.value.isPairing)
+        assertFalse(vm.uiState.value.form.busy)
     }
 
     @Test fun everyPairingFailureShowsItsFixedMessageAndStoresNothing() {
         val failures = listOf(
             SxmicFailure.Unreachable,
-            SxmicFailure.IdentityChanged,
+            SxmicFailure.IdentityChanged(),
             SxmicFailure.IdentityChangedDuringPairing,
             SxmicFailure.ConfirmationFailed,
             SxmicFailure.TlsFailed,
@@ -114,10 +111,10 @@ internal class SxmicViewModelTest : SxmicViewModelTestBase() {
             service.pairResult = { SxmicOutcome.Failed(failure) }
             val vm = viewModel()
             vm.fill()
-            vm.pair()
-            assertEquals(SxmicErrorText.forFailure(failure), vm.uiState.value.formError, "$failure")
+            vm.submitForm()
+            assertEquals(SxmicErrorText.forFailure(failure), vm.uiState.value.form.error, "$failure")
             assertNull(store.pairing, "$failure must store nothing")
-            assertNull(vm.uiState.value.paired)
+            assertNull(vm.uiState.value.selected)
             val codeKept = failure == SxmicFailure.Unreachable || failure == SxmicFailure.TlsFailed
             assertEquals(if (codeKept) "7kqm–4zpx" else "", vm.code.value, "$failure")
         }
@@ -128,7 +125,7 @@ internal class SxmicViewModelTest : SxmicViewModelTestBase() {
         val vm = viewModel(sdkInt = 36)
         assertEquals(SxmicPermissionState.NotRequired, vm.uiState.value.permission)
         vm.fill()
-        vm.pair()
+        vm.submitForm()
         assertFalse(vm.uiState.value.rationaleVisible)
         assertEquals(1, service.pairCalls)
     }
@@ -137,10 +134,10 @@ internal class SxmicViewModelTest : SxmicViewModelTestBase() {
         granted = false
         val vm = viewModel(sdkInt = 37)
         assertEquals(SxmicPermissionState.NotGranted, vm.uiState.value.permission)
-        vm.fill()
-        vm.pair()
+        vm.onAddressChange("192.168.50.20")
+        vm.submitForm()
         assertTrue(vm.uiState.value.rationaleVisible)
-        assertEquals(0, service.pairCalls, "nothing may connect before the permission is held")
+        assertEquals(0, service.identified.size, "nothing may connect before the permission is held")
         vm.onRationaleContinue()
         assertTrue(vm.uiState.value.permissionRequestPending)
         vm.onPermissionRequestLaunched()
@@ -148,18 +145,19 @@ internal class SxmicViewModelTest : SxmicViewModelTestBase() {
         granted = true
         vm.onPermissionResult(true)
         assertEquals(SxmicPermissionState.Granted, vm.uiState.value.permission)
-        assertEquals(1, service.pairCalls)
+        assertEquals(1, service.identified.size, "the step the user pressed goes on")
+        assertTrue(vm.uiState.value.form.codeStep)
     }
 
     @Test fun aDeniedPermissionShowsTheDeniedStateAndDoesNotConnect() {
         granted = false
         val vm = viewModel(sdkInt = 37)
         vm.fill()
-        vm.pair()
+        vm.submitForm()
         vm.onRationaleContinue()
         vm.onPermissionResult(false)
         assertEquals(SxmicPermissionState.Denied, vm.uiState.value.permission)
-        assertEquals(0, service.pairCalls)
+        assertEquals(0, service.identified.size + service.pairCalls)
         granted = true
         vm.refreshPermission()
         assertEquals(SxmicPermissionState.Granted, vm.uiState.value.permission)
@@ -169,11 +167,11 @@ internal class SxmicViewModelTest : SxmicViewModelTestBase() {
         granted = false
         val vm = viewModel(sdkInt = 37)
         vm.fill()
-        vm.pair()
+        vm.submitForm()
         vm.onRationaleDismiss()
         granted = true
         vm.onPermissionResult(true)
-        assertEquals(0, service.pairCalls)
+        assertEquals(0, service.identified.size + service.pairCalls)
     }
 
     /** The next ping follows each answer (no sooner than 1 s, the PC holds it), and none runs after the page stops. */
@@ -183,7 +181,7 @@ internal class SxmicViewModelTest : SxmicViewModelTestBase() {
         val visible = vm.show()
         assertEquals(1, service.pings)
         assertEquals(SxmicConnection.Connected, vm.uiState.value.connection)
-        assertEquals(1_000L, vm.uiState.value.lastContactMillis)
+        assertEquals(1_000L, vm.uiState.value.selected?.lastConnectedMillis)
         scheduler.advanceTimeBy(1_001)
         assertEquals(2, service.pings)
         visible.cancel()
@@ -205,9 +203,9 @@ internal class SxmicViewModelTest : SxmicViewModelTestBase() {
         val vm = viewModel()
         val visible = vm.show()
         assertNull(store.pairing)
-        assertEquals(1, store.clears)
-        assertNull(vm.uiState.value.paired)
-        assertEquals(R.string.sxmic_unpaired_on_pc, vm.uiState.value.notice)
+        assertEquals(listOf(PAIRING.computerId), store.removed)
+        assertNull(vm.uiState.value.selected)
+        assertEquals(R.string.sxmic_removed_there, vm.uiState.value.message?.text)
         scheduler.advanceTimeBy(60_000)
         assertEquals(1, service.pings)
         visible.cancel()
@@ -215,14 +213,16 @@ internal class SxmicViewModelTest : SxmicViewModelTestBase() {
 
     @Test fun aChangedCertificateKeepsThePairingAndOffersPairAgain() {
         store.pairing = PAIRING
-        service.pingResult = { SxmicOutcome.Failed(SxmicFailure.IdentityChanged) }
+        service.pingResult = { SxmicOutcome.Failed(SxmicFailure.IdentityChanged()) }
         val vm = viewModel()
         val visible = vm.show()
         assertEquals(SxmicConnection.IdentityChanged, vm.uiState.value.connection)
         assertNotNull(store.pairing)
-        assertEquals(0, store.clears)
+        assertEquals(emptyList(), store.removed)
         vm.openPairAgain()
         assertTrue(vm.uiState.value.formVisible)
+        assertTrue(vm.uiState.value.form.codeStep, "a new code is needed")
+        assertEquals("192.168.50.20:8713", vm.address.value)
         visible.cancel()
     }
 
@@ -231,7 +231,7 @@ internal class SxmicViewModelTest : SxmicViewModelTestBase() {
         service.pingResult = { SxmicOutcome.Failed(SxmicFailure.Unreachable) }
         val vm = viewModel()
         val visible = vm.show()
-        assertEquals(SxmicConnection.NotReachable, vm.uiState.value.connection)
+        assertEquals(SxmicConnection.Offline, vm.uiState.value.connection)
         service.pingResult = { SxmicOutcome.Failed(SxmicFailure.Server(SxmicErrorCode.UNKNOWN, 503, true)) }
         scheduler.advanceTimeBy(10_001)
         assertEquals(SxmicConnection.Failed, vm.uiState.value.connection)
@@ -249,47 +249,19 @@ internal class SxmicViewModelTest : SxmicViewModelTestBase() {
         visible.cancel()
     }
 
-    @Test fun unpairAsksFirstThenForgetsThePc() {
+    @Test fun unpairAsksFirstThenForgetsTheComputer() {
         store.pairing = PAIRING
         val vm = viewModel()
         vm.requestUnpair()
         assertTrue(vm.uiState.value.unpairConfirmVisible)
         vm.dismissUnpair()
         assertNotNull(store.pairing)
+        assertEquals(emptyList(), service.unpaired)
         vm.requestUnpair()
         vm.confirmUnpair()
         assertNull(store.pairing)
-        assertNull(vm.uiState.value.paired)
+        assertNull(vm.uiState.value.selected)
         assertFalse(vm.uiState.value.unpairConfirmVisible)
-        assertEquals(R.string.sxmic_unpaired_message, vm.uiState.value.transientMessage)
-    }
-
-    @Test fun aNewAddressIsVerifiedWithAPingBeforeItIsSaved() {
-        store.pairing = PAIRING
-        val vm = viewModel()
-        vm.openAddressEdit()
-        assertTrue(vm.uiState.value.addressEditOpen)
-        assertEquals("192.168.50.20:8713", vm.newAddress.value)
-        vm.onNewAddressChange("pc.local")
-        vm.saveAddress()
-        assertEquals(R.string.sxmic_error_address, vm.uiState.value.addressError)
-        assertEquals(0, service.pings)
-
-        service.pingResult = { SxmicOutcome.Failed(SxmicFailure.Unreachable) }
-        vm.onNewAddressChange("192.168.50.30:8713")
-        vm.saveAddress()
-        assertEquals(R.string.sxmic_error_unreachable, vm.uiState.value.addressError)
-        assertEquals(SxmicEndpoint("192.168.50.30", 8713), service.pinged.single())
-        assertEquals(0, store.updates, "an address the PC did not answer on is never saved")
-
-        service.pingResult = { SxmicOutcome.Ok(SxmicPing(10)) }
-        vm.saveAddress()
-        assertEquals(1, store.updates)
-        assertEquals(SxmicEndpoint("192.168.50.30", 8713), store.pairing?.endpoint)
-        assertEquals("FH80gxmOjqV-XKYIOMt3DefZUd_ZveZzRFcxfZhEhNk", store.pairing?.deviceKey, "the key is kept")
-        assertEquals(SxmicEndpoint("192.168.50.30", 8713), session?.state?.value?.pairing?.endpoint)
-        assertFalse(vm.uiState.value.addressEditOpen)
-        assertEquals("192.168.50.30:8713", vm.uiState.value.paired?.address)
-        assertEquals(R.string.sxmic_address_saved, vm.uiState.value.transientMessage)
+        assertEquals(listOf(PAIRING.computerId), service.unpaired)
     }
 }

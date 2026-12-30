@@ -1,5 +1,6 @@
 package com.v1per.synthx.ui.screens.sxmic
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.v1per.synthx.R
 import com.v1per.synthx.data.sxmic.SxmicEndpoint
@@ -14,7 +15,7 @@ import com.v1per.synthx.data.sxmic.SxmicRequest
 import com.v1per.synthx.data.sxmic.SxmicRequestKind
 import com.v1per.synthx.data.sxmic.SxmicRequestState
 import com.v1per.synthx.data.sxmic.sync.FakePairingService
-import com.v1per.synthx.data.sxmic.sync.FakePairingStore
+import com.v1per.synthx.data.sxmic.sync.FakeComputerStore
 import com.v1per.synthx.data.sxmic.sync.FakeSyncApi
 import com.v1per.synthx.data.sxmic.sync.SxmicJobState
 import com.v1per.synthx.data.sxmic.sync.SxmicJobStore
@@ -59,11 +60,12 @@ internal abstract class SxmicViewModelTestBase {
     protected val scheduler = TestCoroutineScheduler()
     protected val dispatcher = UnconfinedTestDispatcher(scheduler)
     protected val service = FakePairingService()
-    protected val store = FakePairingStore()
+    protected val store = FakeComputerStore()
     protected val api = FakeSyncApi()
     protected var granted = true
     protected var serviceStarts = 0
     protected var serviceStops = 0
+    protected var serviceCancels = 0
 
     /** The `metadata` requests whose send the page started, and what each send ends in. */
     protected val historyRuns = mutableListOf<String>()
@@ -88,10 +90,10 @@ internal abstract class SxmicViewModelTestBase {
         Dispatchers.resetMain()
     }
 
-    protected fun viewModel(sdkInt: Int = 36): SxmicViewModel {
+    protected fun viewModel(sdkInt: Int = 36, saved: SavedStateHandle = SavedStateHandle()): SxmicViewModel {
         val permission = SxmicPermissionCheck(sdkInt) { granted }
         val session = session ?: SxmicSession(
-            pairingStore = store,
+            store = store,
             jobStore = jobStore,
             service = service,
             permission = permission,
@@ -117,6 +119,10 @@ internal abstract class SxmicViewModelTestBase {
                         true
                     },
                     stopService = { serviceStops++ },
+                    cancelService = {
+                        serviceCancels++
+                        session.setServiceRunning(false)
+                    },
                     metadataRunner = {
                         SxmicMetadataRunner { request ->
                             metadataSends += request.id
@@ -132,7 +138,7 @@ internal abstract class SxmicViewModelTestBase {
                     songCount = { ownSongCount },
                 )
             },
-            io = dispatcher,
+            saved = saved,
         ).also(viewModels::add)
     }
 
@@ -145,8 +151,10 @@ internal abstract class SxmicViewModelTestBase {
         service.pingResult = { SxmicOutcome.Ok(SxmicPing(10, listOfNotNull(request))) }
     }
 
+    /** Through the address step to the code step of a computer that is not saved yet. */
     protected fun SxmicViewModel.fill(address: String = "192.168.50.20", code: String = "7kqm–4zpx") {
         onAddressChange(address)
+        if (!uiState.value.form.codeStep) submitForm()
         onCodeChange(code)
     }
 }

@@ -25,7 +25,7 @@ import com.v1per.synthx.ui.components.rememberNotificationPermissionGate
 /**
  * The sXmic page (debug builds only for now; see SettingsScreen). The page's hold on the heartbeat, its sync steps
  * and the permission re-check run under `repeatOnLifecycle(STARTED)`, so the page sends nothing while the app is in
- * the background (a running transfer service holds the heartbeat on its own).
+ * the background (a running transfer goes on in its own service, without the heartbeat).
  */
 @Composable
 fun SxmicScreen(
@@ -36,7 +36,6 @@ fun SxmicScreen(
     val state by viewModel.uiState.collectAsState()
     val address by viewModel.address.collectAsState()
     val code by viewModel.code.collectAsState()
-    val newAddress by viewModel.newAddress.collectAsState()
     val sync by viewModel.syncState.collectAsState()
     // Accept and Resume start the transfer service, whose notification shows the progress.
     val notificationGate = rememberNotificationPermissionGate()
@@ -61,28 +60,25 @@ fun SxmicScreen(
     SettingsDetailScaffold(topBar = topBar, modifier = Modifier.imePadding()) {
         SxmicContent(
             state = state,
-            address = address,
-            code = code,
-            onAddressChange = viewModel::onAddressChange,
-            onCodeChange = viewModel::onCodeChange,
-            onPair = viewModel::pair,
-            onPairAgain = viewModel::openPairAgain,
-            onCancelPairAgain = viewModel::cancelPairAgain,
-            onUnpair = viewModel::requestUnpair,
-            onOpenAppSettings = { context.openAppSettings() },
-            addressEdit = SxmicAddressEdit(
-                open = state.addressEditOpen,
-                value = newAddress,
-                verifying = state.addressVerifying,
-                error = state.addressError,
-                onOpen = viewModel::openAddressEdit,
-                onChange = viewModel::onNewAddressChange,
-                onSave = viewModel::saveAddress,
-                onCancel = viewModel::cancelAddressEdit,
+            computerActions = SxmicComputerActions(
+                onSelect = viewModel::selectComputer,
+                onAdd = viewModel::openAddComputer,
+                onPairAgain = viewModel::openPairAgain,
+                onUnpair = viewModel::requestUnpair,
             ),
+            form = SxmicFormFields(
+                address = address,
+                code = code,
+                onAddressChange = viewModel::onAddressChange,
+                onCodeChange = viewModel::onCodeChange,
+                onSubmit = viewModel::submitForm,
+                onCancel = viewModel::cancelForm,
+            ),
+            onOpenAppSettings = { context.openAppSettings() },
             sync = sync,
             syncActions = SxmicSyncActions(
                 onStop = viewModel::stopTransfer,
+                onCancel = viewModel::cancelTransfer,
                 onReopenResume = viewModel::reopenResume,
                 onReopenPrompt = viewModel::reopenTransferPrompt,
             ),
@@ -120,7 +116,7 @@ fun SxmicScreen(
         onDismiss = viewModel::onRationaleDismiss,
     )
     SxmicUnpairDialog(
-        visible = state.unpairConfirmVisible,
+        computer = state.selected?.label?.takeIf { state.unpairConfirmVisible },
         onConfirm = viewModel::confirmUnpair,
         onDismiss = viewModel::dismissUnpair,
     )

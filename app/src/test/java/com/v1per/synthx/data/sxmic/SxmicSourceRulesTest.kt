@@ -1,6 +1,7 @@
 package com.v1per.synthx.data.sxmic
 
 import com.v1per.synthx.testing.ProductionSource
+import com.v1per.synthx.data.sxmic.sync.SxmicJobStore
 import com.v1per.synthx.ui.testing.TestTimeouts
 import org.junit.Rule
 import java.io.File
@@ -76,6 +77,10 @@ class SxmicSourceRulesTest {
             "SxmicHistoryPrompt.kt",
             "SxmicSession.kt",
             "SxmicViewModel.kt",
+            "SxmicUiState.kt",
+            "SxmicComputerForm.kt",
+            "SxmicComputersSection.kt",
+            "SxmicStoredJob.kt",
         )
         val shown = sxmicCode.filterKeys { path -> counted.any { path.endsWith(it) } }
         assertEquals(counted.size, shown.size)
@@ -166,17 +171,21 @@ class SxmicSourceRulesTest {
         }
     }
 
-    /** The job file holds no per-song data and is kept out of backups and device transfers. */
-    @Test fun theJobFileIsExcludedFromBackups() {
+    /** The job, every saved computer and the one pairing of earlier versions stay out of backups and transfers. */
+    @Test fun theSxmicFilesAreExcludedFromBackups() {
         val src = listOf(File("src"), File("app/src")).first(File::isDirectory)
         val backup = File(src, "main/res/xml/backup_rules.xml").readText()
         val extraction = File(src, "main/res/xml/data_extraction_rules.xml").readText()
-        assertTrue("""<exclude domain="root" path="no_backup/sxmic_job.json" />""" in backup, backup)
-        assertEquals(
-            2,
-            Regex("""no_backup/sxmic_job\.json""").findAll(extraction).count(),
-            "cloud backup and device transfer",
+        val kept = listOf(
+            SxmicJobStore.FILE_NAME,
+            "${FileSxmicComputerStore.DIRECTORY}/",
+            FileSxmicComputerStore.LEGACY_FILE_NAME,
         )
+        for (path in kept) {
+            val rule = """<exclude domain="root" path="no_backup/$path" />"""
+            assertTrue(rule in backup, "$path in $backup")
+            assertEquals(2, extraction.split(rule).size - 1, "$path: cloud backup and device transfer")
+        }
     }
 
     /**
