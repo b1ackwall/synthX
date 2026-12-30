@@ -70,8 +70,6 @@ data class SxmicUiState(
     val formVisible: Boolean get() = !loading && (form.open || (computers.isEmpty() && locked == 0))
 }
 
-internal val SxmicComputer.label: String get() = name ?: pairing.endpoint.display
-
 /** The rows by label, so they do not move as computers connect. */
 internal fun SxmicComputerList.toRows(selectedId: String?): List<SxmicComputerRow> {
     val labels = computers.groupingBy { it.label.lowercase() }.eachCount()

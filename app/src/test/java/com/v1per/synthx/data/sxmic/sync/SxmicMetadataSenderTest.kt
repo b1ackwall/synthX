@@ -259,4 +259,24 @@ class SxmicMetadataSenderTest {
         assertIs<SxmicMetadataSendState.Done>(runBlocking { sender(source(details(2))).run(request()) })
         assertEquals(listOf(emptyList()), api.completedDeliveries)
     }
+
+    /** PROTOCOL.md 7.5, `needed_covers`: every entry still names its cover, and only the listed ones are sent. */
+    @Test fun onlyTheCoversThePcNeedsAreSent() {
+        (0 until 4).forEach { art[id(it)] = jpeg(it) }
+        val ids = (0 until 4).map { SxmicStoredCovers.sha256Hex(jpeg(it)) }
+        val answer = api.onMetadataChunk
+        api.onMetadataChunk = { index, chunk ->
+            answer(index, chunk)
+            SxmicOutcome.Ok(MetadataChunkAnswer(neededCovers = ids.filter { it == ids[2] }))
+        }
+        assertIs<SxmicMetadataSendState.Done>(runBlocking { sender(source(details(4))).run(request()) })
+        assertEquals(listOf("cover ${ids[2].take(8)}"), log.filter { it.startsWith("cover") })
+        assertEquals(ids, chunks.toSortedMap().values.flatMap { it.entries }.map { entry(it).coverId })
+    }
+
+    @Test fun anSxmicThatDoesNotSayWhatItNeedsGetsEveryCover() {
+        (0 until 3).forEach { art[id(it)] = jpeg(it) }
+        assertIs<SxmicMetadataSendState.Done>(runBlocking { sender(source(details(3))).run(request()) })
+        assertEquals(3, log.count { it.startsWith("cover") })
+    }
 }

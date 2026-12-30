@@ -177,6 +177,12 @@ internal class FakeSyncApi : SxmicSyncApi {
     val jobs = ArrayDeque<SxmicOutcome<SxmicJob>>()
     var onUpload: (SxmicUploadSong) -> SxmicOutcome<SxmicUploadState> = { SxmicOutcome.Ok(SxmicUploadState.RECEIVED) }
 
+    /** Runs inside every upload before it answers: a song that takes long to send. */
+    var whileUploading: suspend () -> Unit = {}
+
+    /** Runs inside every pause report before it answers. */
+    var whilePausing: suspend () -> Unit = {}
+
     /** True: the body is written in full before [onUpload] answers (a PC that reads the whole song). */
     var readBody = true
     var onCompleteSong: (String, String) -> SxmicOutcome<Unit> = { _, _ -> SxmicOutcome.Ok(Unit) }
@@ -199,7 +205,10 @@ internal class FakeSyncApi : SxmicSyncApi {
     }
 
     override suspend fun pause(requestId: String, reason: SxmicPauseReason) =
-        record("pause $requestId ${reason.wire}") { onPause(reason) }
+        record("pause $requestId ${reason.wire}") {
+            whilePausing()
+            onPause(reason)
+        }
 
     override suspend fun resume(requestId: String) = record("resume $requestId") { onResume() }
 
@@ -275,6 +284,7 @@ internal class FakeSyncApi : SxmicSyncApi {
             body.writeTo(out, SxmicCallControl())
             uploaded[song.id] = out.toByteArray()
         }
+        whileUploading()
         return onUpload(song)
     }
 

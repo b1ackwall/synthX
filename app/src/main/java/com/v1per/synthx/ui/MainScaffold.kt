@@ -56,6 +56,7 @@ import com.v1per.synthx.ui.screens.restore.RestoreAppStatus
 import com.v1per.synthx.ui.screens.restore.RestoreStatusViewModel
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import com.v1per.synthx.ui.components.SynthXSnackbarHost
 import com.v1per.synthx.ui.components.showSynthXSnackbar
@@ -76,6 +77,8 @@ fun MainScaffold(
     // SynthXNavHost's startDestination parameter for where this ends up.
     startDestination: String = Screen.Home.route,
     restoreStatusViewModel: RestoreStatusViewModel? = null,
+    // Set by MainActivity when an sXmic notification was tapped; the shell opens the page and resets it.
+    sxmicPageRequested: MutableStateFlow<Boolean>? = null,
 ) {
     val restoreMode by RestoreCoordinator.mode.collectAsState()
     val restoreTerminal by RestoreCoordinator.terminal.collectAsState()
@@ -90,6 +93,7 @@ fun MainScaffold(
             navController,
             startDestination,
             restoreStatusViewModel,
+            sxmicPageRequested,
         )
     }
 }
@@ -123,6 +127,7 @@ private fun NormalShell(
     navController: NavHostController,
     startDestination: String,
     restoreStatusViewModel: RestoreStatusViewModel?,
+    sxmicPageRequested: MutableStateFlow<Boolean>?,
 ) {
     Trace.beginSection(PerfTraceSections.MainShell)
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -233,6 +238,10 @@ private fun NormalShell(
     // own and never touches the repository, same contract as SortSheetTarget.
     var groupPickerTarget by remember { mutableStateOf<GroupPickerTarget?>(null) }
     val groupPickerSheetState = rememberRefinedBottomSheetState()
+
+    sxmicPageRequested?.let { requested ->
+        OpenSxmicPageEffect(navController, requested, onOpen = { collapsePlayerSignal++ })
+    }
 
     fun dismissGroupPicker(after: () -> Unit = {}) {
         scope.launch { groupPickerSheetState.hide() }.invokeOnCompletion {

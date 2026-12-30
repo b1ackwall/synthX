@@ -39,6 +39,9 @@ sealed interface SxmicHistoryRunState {
 
     /** The PC ended the request first (it timed out, or was cancelled there). */
     data class Closed(override val requestId: String) : SxmicHistoryRunState
+
+    /** Android's time limit stopped it; the user starts it again on the PC. */
+    data class TimeLimit(override val requestId: String) : SxmicHistoryRunState
 }
 
 /** Runs one accepted `history` or `history_undo` request (faked in the page tests). */

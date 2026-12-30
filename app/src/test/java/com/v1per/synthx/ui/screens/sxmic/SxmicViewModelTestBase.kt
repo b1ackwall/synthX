@@ -67,11 +67,16 @@ internal abstract class SxmicViewModelTestBase {
     protected var serviceStops = 0
     protected var serviceCancels = 0
 
+    /** Whether Android allows the foreground, the starts for accepted work, and the removed time limit notices. */
+    protected var foregroundAllowed = true
+    protected var workStarts = 0
+    protected var limitNoticesCleared = 0
+
     /** The `metadata` requests whose send the page started, and what each send ends in. */
     protected val historyRuns = mutableListOf<String>()
     protected var historyResult: (String) -> SxmicHistoryRunState = { SxmicHistoryRunState.Added(it, 1, 0) }
     protected val metadataSends = mutableListOf<String>()
-    protected var metadataResult: (String) -> SxmicMetadataSendState = {
+    protected var metadataResult: suspend (String) -> SxmicMetadataSendState = {
         SxmicMetadataSendState.Done(it, SxmicMetadataSummary(3, 1, 1, 2))
     }
     protected var ownSongCount: Int? = 7
@@ -115,14 +120,19 @@ internal abstract class SxmicViewModelTestBase {
                     // Like the real service, which reports itself running as it starts.
                     startService = {
                         serviceStarts++
-                        session.setServiceRunning(true)
-                        true
+                        if (foregroundAllowed) session.setServiceRunning(true)
+                        foregroundAllowed
+                    },
+                    startForWork = {
+                        workStarts++
+                        foregroundAllowed
                     },
                     stopService = { serviceStops++ },
                     cancelService = {
                         serviceCancels++
                         session.setServiceRunning(false)
                     },
+                    clearLimitNotice = { limitNoticesCleared++ },
                     metadataRunner = {
                         SxmicMetadataRunner { request ->
                             metadataSends += request.id

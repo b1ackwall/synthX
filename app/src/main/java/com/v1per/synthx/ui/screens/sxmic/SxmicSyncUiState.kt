@@ -2,6 +2,7 @@ package com.v1per.synthx.ui.screens.sxmic
 
 import androidx.annotation.StringRes
 import com.v1per.synthx.data.sxmic.SxmicJob
+import com.v1per.synthx.data.sxmic.SxmicNextAction
 import com.v1per.synthx.data.sxmic.SxmicPauseReason
 import com.v1per.synthx.data.sxmic.SxmicHistoryParams
 import com.v1per.synthx.data.sxmic.SxmicRequest
@@ -47,6 +48,9 @@ data class SxmicJobView(
     /** The transfer service runs: the section offers Stop. */
     val running: Boolean = false,
     val reconnecting: Boolean = false,
+    /** The user paused computing on the PC; [sendingSongs] is false while this phone only waits. */
+    val computePaused: Boolean = false,
+    val sendingSongs: Boolean = false,
 )
 
 /** "Resume transfer?": [reason] null means the service stopped after errors and is started again. */
@@ -84,6 +88,19 @@ internal fun SxmicRequest.toJobView(running: Boolean = false) = SxmicJobView(
     vectorsTotal = vectors,
     mayDisconnect = job?.mayDisconnect ?: false,
     running = running,
+)
+
+/** The accepted request as this phone keeps it, with the computer that knows this phone as [deviceId]. */
+internal fun SxmicRequest.toStoredJob(deviceId: String, jobId: String, serviceRunning: Boolean) = SxmicJobState(
+    deviceId = deviceId,
+    requestId = id,
+    jobId = jobId,
+    kind = kind.wire,
+    mode = mode?.wire,
+    songs = songs,
+    bytes = bytes,
+    vectors = vectors,
+    serviceRunning = serviceRunning,
 )
 
 /** The stored job while its computer has not answered: what this phone knows by itself. */
@@ -124,12 +141,15 @@ internal fun SxmicJob.toJobView(kind: SxmicRequestKind) = SxmicJobView(
     vectorsAcked = deliverAcked,
     vectorsTotal = deliverVectors,
     mayDisconnect = mayDisconnect,
+    computePaused = computePaused,
+    sendingSongs = next is SxmicNextAction.Upload,
 )
 
 internal fun SxmicJobProgress.toJobView(kind: SxmicRequestKind) = SxmicJobView(
     requestId = requestId,
     kind = kind,
     state = state,
+    reason = reason,
     phase = phase,
     queuePosition = queuePosition,
     songsDone = songsDone,
@@ -141,4 +161,6 @@ internal fun SxmicJobProgress.toJobView(kind: SxmicRequestKind) = SxmicJobView(
     mayDisconnect = mayDisconnect,
     running = true,
     reconnecting = reconnecting,
+    computePaused = computePaused,
+    sendingSongs = sendingSongs,
 )

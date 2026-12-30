@@ -23,6 +23,7 @@ import com.v1per.synthx.data.sxmic.sync.SxmicJobStore
 import com.v1per.synthx.data.sxmic.sync.SxmicSession
 import com.v1per.synthx.data.sxmic.sync.SxmicSyncFixtures
 import com.v1per.synthx.data.sxmic.sync.SxmicSyncFixtures.PAIRING
+import com.v1per.synthx.data.sxmic.sync.SxmicJobProgress
 import com.v1per.synthx.ui.testing.TestTimeouts
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -243,4 +244,160 @@ internal class SxmicViewModelSyncTest : SxmicViewModelTestBase() {
         vectors = 3,
         serviceRunning = serviceRunning,
     )
+
+    private fun paused(reason: String) =
+        SxmicSyncFixtures.request(state = SxmicRequestState.PAUSED, reason = reason, action = "wait")
+
+    @Test fun afterTheTimeLimitTheTransferGoesOnWithoutAsking() {
+        store.pairing = PAIRING
+        jobStore.save(storedJob(serviceRunning = false).copy(lastPause = "fgs_timeout", pauseReported = true))
+        answer(paused("fgs_timeout"))
+        val vm = viewModel()
+        val visible = vm.show()
+        assertEquals(listOf("resume ${SxmicSyncFixtures.REQUEST_ID}"), api.calls.filter { it.startsWith("resume") })
+        assertEquals(1, serviceStarts)
+        assertNull(vm.syncState.value.resume)
+        assertFalse(vm.syncState.value.resumeDialogVisible)
+        assertTrue(limitNoticesCleared > 0)
+        assertNull(jobStore.load()?.lastPause)
+        visible.cancel()
+    }
+
+    /** The limit could not be reported when it happened: the PC hears of it first, then the transfer goes on. */
+    @Test fun anUnsentTimeLimitIsReportedThenTheTransferGoesOn() {
+        store.pairing = PAIRING
+        jobStore.save(storedJob(serviceRunning = false).copy(lastPause = "fgs_timeout", pauseReported = false))
+        answer(SxmicSyncFixtures.request(state = SxmicRequestState.IN_PROGRESS, action = "upload"))
+        api.onRequest = { SxmicOutcome.Ok(paused("fgs_timeout")) }
+        val vm = viewModel()
+        val visible = vm.show()
+        val id = SxmicSyncFixtures.REQUEST_ID
+        assertEquals(
+            listOf("pause $id fgs_timeout", "resume $id"),
+            api.calls.filter { it.startsWith("pause") || it.startsWith("resume") },
+        )
+        assertEquals(1, serviceStarts)
+        assertNull(vm.syncState.value.resume)
+        visible.cancel()
+    }
+
+    @Test fun afterStopNothingGoesOnWithoutAsking() {
+        store.pairing = PAIRING
+        jobStore.save(storedJob(serviceRunning = false).copy(lastPause = "user_stop", pauseReported = true))
+        answer(paused("user_stop"))
+        val vm = viewModel()
+        val visible = vm.show()
+        assertEquals(0, serviceStarts)
+        assertTrue(api.calls.none { it.startsWith("resume") })
+        assertTrue(vm.syncState.value.resumeDialogVisible)
+        visible.cancel()
+    }
+
+    @Test fun aRefusedContinuationOffersTheResumeButton() {
+        store.pairing = PAIRING
+        jobStore.save(storedJob(serviceRunning = false).copy(lastPause = "fgs_timeout", pauseReported = true))
+        answer(paused("fgs_timeout"))
+        api.onResume = { SxmicOutcome.Failed(SxmicFailure.Server(SxmicErrorCode.INTERNAL_ERROR, 500, true)) }
+        val vm = viewModel()
+        val visible = vm.show()
+        assertEquals(0, serviceStarts)
+        assertNotNull(vm.syncState.value.resume)
+        assertNotNull(jobStore.load())
+        visible.cancel()
+    }
+
+    /** Android refuses the service: the transfer is kept and starts with a later answer. */
+    @Test fun aRefusedServiceKeepsTheTransferAndTriesAgain() {
+        store.pairing = PAIRING
+        jobStore.save(storedJob(serviceRunning = false))
+        foregroundAllowed = false
+        answer(SxmicSyncFixtures.request(state = SxmicRequestState.IN_PROGRESS, action = "upload"))
+        val vm = viewModel()
+        val visible = vm.show()
+        assertEquals(1, serviceStarts)
+        assertEquals(R.string.sxmic_sync_error_service, vm.syncState.value.error)
+        assertNotNull(jobStore.load())
+        foregroundAllowed = true
+        session!!.pingSoon()
+        assertEquals(2, serviceStarts)
+        session!!.pingSoon()
+        assertNull(vm.syncState.value.error, "it runs now")
+        visible.cancel()
+    }
+
+    /** The service itself was refused the foreground after it started. */
+    @Test fun aRefusalInsideTheServiceIsShown() {
+        store.pairing = PAIRING
+        answer(null)
+        val vm = viewModel()
+        val visible = vm.show()
+        session!!.noteServiceRefused()
+        assertEquals(R.string.sxmic_sync_error_service, vm.syncState.value.error)
+        visible.cancel()
+    }
+
+    /** Cancelled on the PC while nobody listened: the last visit's answer still lists it, and nothing is offered. */
+    @Test fun aCancelOnThePcIsFoundBeforeAnythingIsOffered() {
+        store.pairing = PAIRING
+        jobStore.save(storedJob(serviceRunning = false).copy(lastPause = "user_stop", pauseReported = true))
+        answer(paused("user_stop"))
+        val vm = viewModel()
+        vm.show().cancel()
+        vm.dismissResume()
+        api.onRequest = {
+            SxmicOutcome.Ok(SxmicSyncFixtures.request(state = SxmicRequestState.CANCELLED, reason = "pc_cancelled"))
+        }
+        service.hold = { kotlinx.coroutines.awaitCancellation() }
+        val visible = vm.show()
+        assertNull(vm.syncState.value.resume)
+        assertNull(jobStore.load())
+        assertEquals("pc_cancelled", vm.syncState.value.job?.reason)
+        assertTrue(vm.uiState.value.changeable)
+        visible.cancel()
+    }
+
+    /** Cancelled on the PC while the page was away: the last visit's card must not say that songs are still sent. */
+    @Test fun aTransferThatEndedWhileThePageWasAwayShowsItsEnd() {
+        store.pairing = PAIRING
+        jobStore.save(storedJob(serviceRunning = true))
+        answer(SxmicSyncFixtures.request(state = SxmicRequestState.IN_PROGRESS))
+        val vm = viewModel()
+        val session = checkNotNull(session)
+        session.setServiceRunning(true)
+        val first = vm.show()
+        session.publishProgress(
+            SxmicJobProgress(
+                requestId = SxmicSyncFixtures.request().id, jobId = "j_test", mode = "download",
+                phase = "uploading", state = SxmicRequestState.IN_PROGRESS, queuePosition = null,
+                songsDone = 1, songsTotal = 3, bytesDone = 1, bytesTotal = 3, vectorsAcked = 0, vectorsTotal = 3,
+                mayDisconnect = false, reconnecting = false,
+            ),
+        )
+        assertTrue(checkNotNull(vm.syncState.value.job).running)
+        first.cancel()
+        session.setServiceRunning(false)
+        kotlinx.coroutines.runBlocking { session.storedJob.clear() }
+        api.onRequest = {
+            SxmicOutcome.Ok(SxmicSyncFixtures.request(state = SxmicRequestState.CANCELLED, reason = "pc_cancelled"))
+        }
+        answer(null)
+        val visible = vm.show()
+        val job = vm.syncState.value.job
+        assertEquals(SxmicRequestState.CANCELLED, job?.state)
+        assertEquals("pc_cancelled", job?.reason)
+        assertEquals(false, job?.running)
+        visible.cancel()
+    }
+
+    /** An answer that no longer names the request may be older than the request itself. */
+    @Test fun aRequestThatIsStillOpenIsNotForgotten() {
+        store.pairing = PAIRING
+        jobStore.save(storedJob(serviceRunning = false))
+        api.onRequest = { SxmicOutcome.Ok(SxmicSyncFixtures.request(state = SxmicRequestState.IN_PROGRESS)) }
+        answer(null)
+        val vm = viewModel()
+        val visible = vm.show()
+        assertNotNull(jobStore.load())
+        visible.cancel()
+    }
 }

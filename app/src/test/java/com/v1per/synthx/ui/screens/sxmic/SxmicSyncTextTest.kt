@@ -1,5 +1,8 @@
 package com.v1per.synthx.ui.screens.sxmic
 
+import com.v1per.synthx.data.sxmic.sync.SxmicMetadataSendState
+import com.v1per.synthx.data.sxmic.sync.SxmicHistoryRunState
+import com.v1per.synthx.data.sxmic.SxmicRequestKind
 import com.v1per.synthx.R
 import com.v1per.synthx.data.sxmic.SxmicProblem
 import com.v1per.synthx.data.sxmic.SxmicRequestState
@@ -61,5 +64,19 @@ class SxmicSyncTextTest {
         val phases = listOf("queued", "uploading", "streaming", "computing", "delivering", "reconciling", "finished")
         assertEquals(phases.size, phases.mapNotNull(SxmicSyncText::phase).toSet().size)
         assertNull(SxmicSyncText.phase("teleporting"))
+    }
+
+    @Test fun aPauseOfComputingSaysWhetherSongsAreStillSent() {
+        val job = SxmicJobView("r_1", SxmicRequestKind.TRANSFER, SxmicRequestState.IN_PROGRESS, computePaused = true)
+        assertEquals(R.string.sxmic_paused_sending, SxmicSyncText.computePause(job.copy(sendingSongs = true)))
+        assertEquals(R.string.sxmic_paused_waiting, SxmicSyncText.computePause(job))
+        assertNull(SxmicSyncText.computePause(job.copy(computePaused = false, sendingSongs = true)))
+        assertNull(SxmicSyncText.computePause(job.copy(state = SxmicRequestState.DONE)))
+    }
+
+    @Test fun workThatTheTimeLimitStoppedSaysToStartItAgain() {
+        assertEquals(R.string.sxmic_work_time_limit, SxmicSyncText.failure(SxmicMetadataSendState.TimeLimit("r_1")))
+        assertEquals(R.string.sxmic_work_time_limit, SxmicSyncText.failure(SxmicHistoryRunState.TimeLimit("r_1")))
+        assertNull(SxmicSyncText.failure(SxmicMetadataSendState.Closed("r_1")))
     }
 }

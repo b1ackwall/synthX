@@ -81,7 +81,12 @@ private fun JobLines(job: SxmicJobView) {
             SxmicTone.Normal,
         )
     } else {
-        SxmicSyncText.phase(job.phase)?.let { SxmicStatusLine(stringResource(it), SxmicTone.Normal) }
+        val pause = SxmicSyncText.computePause(job)
+        // The pause takes the place of the phase, except for "All songs received. You can disconnect."
+        if (pause == null || job.phase == PHASE_COMPUTING) {
+            SxmicSyncText.phase(job.phase)?.let { SxmicStatusLine(stringResource(it), SxmicTone.Normal) }
+        }
+        pause?.let { SxmicStatusLine(stringResource(it), SxmicTone.Normal) }
     }
     if (job.songsTotal > 0) {
         SxmicStatusLine(
@@ -131,5 +136,7 @@ private fun SxmicProgressBar(fraction: Float) {
         drawStopIndicator = {},
     )
 }
+
+private const val PHASE_COMPUTING = "computing"
 
 private fun Long.toQuantity(): Int = coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()

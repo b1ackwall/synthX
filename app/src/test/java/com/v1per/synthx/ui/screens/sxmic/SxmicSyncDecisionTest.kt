@@ -1,5 +1,7 @@
 package com.v1per.synthx.ui.screens.sxmic
 
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import com.v1per.synthx.data.sxmic.SxmicPauseReason
 import com.v1per.synthx.data.sxmic.SxmicRequestKind
 import com.v1per.synthx.data.sxmic.SxmicRequestState
@@ -154,5 +156,31 @@ class SxmicSyncDecisionTest {
             val picked = SxmicSyncFixtures.request(kind, SxmicRequestState.PICKED_UP)
             assertIs<SxmicSyncStep.Prompt>(SxmicSyncDecision.afterPickup(picked, alwaysAllowed = true))
         }
+    }
+
+    /** Android's time limit alone goes on without asking, and only when this phone recorded it. */
+    @Test fun theTimeLimitContinuesAndEveryOtherPauseAsks() {
+        val limited = stored.copy(lastPause = "fgs_timeout", pauseReported = true)
+        val step = assertIs<SxmicSyncStep.Continue>(
+            decide(SxmicRequestState.PAUSED, reason = "fgs_timeout", job = limited),
+        )
+        assertTrue(step.paused)
+        val owed = assertIs<SxmicSyncStep.Continue>(
+            decide(SxmicRequestState.IN_PROGRESS, action = "upload", job = limited.copy(pauseReported = false)),
+        )
+        assertFalse(owed.paused, "the PC never heard of the pause")
+        assertIs<SxmicSyncStep.OfferResume>(decide(SxmicRequestState.PAUSED, reason = "fgs_timeout"))
+        assertIs<SxmicSyncStep.OfferResume>(
+            decide(SxmicRequestState.PAUSED, reason = "user_stop", job = limited),
+            "paused for another reason since",
+        )
+        for (reason in listOf("user_stop", "pc_unreachable", "reboot")) {
+            assertIs<SxmicSyncStep.OfferResume>(
+                decide(SxmicRequestState.PAUSED, reason = reason, job = stored.copy(lastPause = reason)),
+            )
+        }
+        assertIs<SxmicSyncStep.PausedOnPc>(
+            decide(SxmicRequestState.PAUSED, reason = "backend_restarted", job = limited),
+        )
     }
 }

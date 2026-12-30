@@ -143,7 +143,7 @@ class SxmicSessionTest {
         service.pingResult = { SxmicOutcome.Ok(SxmicPing(10, listOf(check("r_AAAAAAAAAAAA")))) }
         val hold = session.acquire(SxmicSession.Holder.PAGE)
         assertNull(session.state.value.openRequest)
-        assertNull(session.metadataSend.value)
+        assertNull(session.work.metadataSend.value)
         session.pingSoon()
         assertEquals(listOf("library check r_AAAAAAAAAAAA"), api.calls)
         assertEquals(1, fingerprints)

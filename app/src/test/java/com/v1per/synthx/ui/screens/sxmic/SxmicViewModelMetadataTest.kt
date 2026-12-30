@@ -1,5 +1,7 @@
 package com.v1per.synthx.ui.screens.sxmic
 
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.CompletableDeferred
 import com.v1per.synthx.R
 import com.v1per.synthx.data.sxmic.SxmicErrorCode
 import com.v1per.synthx.data.sxmic.SxmicFailure
@@ -48,10 +50,11 @@ internal class SxmicViewModelMetadataTest : SxmicViewModelTestBase() {
         vm.acceptTransfer()
         assertTrue("accept $REQUEST_ID" in api.calls)
         assertEquals(listOf(REQUEST_ID), metadataSends)
-        assertIs<SxmicMetadataSendState.Done>(session!!.metadataSend.value)
+        assertIs<SxmicMetadataSendState.Done>(session!!.work.metadataSend.value)
         assertNull(vm.syncState.value.prompt)
         assertNull(vm.syncState.value.job, "no progress on the phone: the PC shows it")
-        assertEquals(0, serviceStarts, "no foreground service")
+        assertEquals(0, serviceStarts, "no transfer")
+        assertEquals(1, workStarts, "the service keeps the app in the foreground meanwhile")
         assertNull(jobStore.load(), "no job")
         assertFalse(assertNotNull(store.pairing).metadataAlwaysAllowed, "unticked: nothing stored")
 
@@ -87,6 +90,7 @@ internal class SxmicViewModelMetadataTest : SxmicViewModelTestBase() {
         assertNull(vm.syncState.value.prompt, "no prompt")
         assertFalse(vm.syncState.value.promptDialogVisible)
         assertEquals(listOf(REQUEST_ID, next), metadataSends)
+        assertEquals(2, workStarts, "the same path without a prompt")
         visible.cancel()
     }
 
@@ -144,6 +148,59 @@ internal class SxmicViewModelMetadataTest : SxmicViewModelTestBase() {
         assertNull(assertNotNull(vm.syncState.value.prompt).ownSongs)
         vm.acceptTransfer()
         assertEquals(R.string.sxmic_metadata_failed, vm.syncState.value.error)
+        visible.cancel()
+    }
+
+    @Test fun aDeliveryOfPlaysAndAnUndoRunUnderTheServiceToo() {
+        for (kind in listOf(SxmicRequestKind.HISTORY, SxmicRequestKind.HISTORY_UNDO)) {
+            store.pairing = PAIRING
+            session = null
+            answer(SxmicSyncFixtures.request(kind = kind, state = SxmicRequestState.PICKED_UP))
+            api.onAccept = {
+                SxmicOutcome.Ok(SxmicSyncFixtures.request(kind = kind, state = SxmicRequestState.ACCEPTED))
+            }
+            workStarts = 0
+            historyRuns.clear()
+            val vm = viewModel()
+            val visible = vm.show()
+            vm.acceptTransfer()
+            assertEquals(listOf(REQUEST_ID), historyRuns)
+            assertEquals(1, workStarts, "$kind")
+            assertEquals(0, serviceStarts)
+            visible.cancel()
+        }
+    }
+
+    /** Android refuses the foreground: what was accepted still runs, and the page says to stay. */
+    @Test fun aRefusedServiceDoesNotLoseTheSend() {
+        store.pairing = PAIRING
+        foregroundAllowed = false
+        answer(metadata(SxmicRequestState.PICKED_UP))
+        api.onAccept = { SxmicOutcome.Ok(metadata(SxmicRequestState.ACCEPTED)) }
+        val sending = CompletableDeferred<SxmicMetadataSendState>()
+        metadataResult = { sending.await() }
+        val vm = viewModel()
+        val visible = vm.show()
+        vm.acceptTransfer()
+        assertEquals(listOf(REQUEST_ID), metadataSends)
+        assertEquals(R.string.sxmic_work_refused, vm.syncState.value.error)
+        assertFalse(vm.uiState.value.changeable, "still locked")
+        sending.complete(SxmicMetadataSendState.Closed(REQUEST_ID))
+        assertTrue(vm.uiState.value.changeable)
+        visible.cancel()
+    }
+
+    @Test fun aSendStoppedByTheTimeLimitSaysToStartItAgain() {
+        store.pairing = PAIRING
+        answer(metadata(SxmicRequestState.PICKED_UP))
+        api.onAccept = { SxmicOutcome.Ok(metadata(SxmicRequestState.ACCEPTED)) }
+        metadataResult = { awaitCancellation() }
+        val vm = viewModel()
+        val visible = vm.show()
+        vm.acceptTransfer()
+        session!!.work.stopAtLimit()
+        assertEquals(R.string.sxmic_work_time_limit, vm.syncState.value.error)
+        assertTrue(vm.uiState.value.changeable, "no longer locked")
         visible.cancel()
     }
 }

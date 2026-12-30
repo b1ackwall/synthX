@@ -32,6 +32,9 @@ class SxmicPairing(
 class SxmicComputer(val pairing: SxmicPairing, val name: String? = null, val lastUsedMillis: Long? = null) {
     val id: String get() = pairing.computerId
 
+    /** What it is called on screen: its name, or its address when it sent none. */
+    val label: String get() = name ?: pairing.endpoint.display
+
     fun with(
         pairing: SxmicPairing = this.pairing,
         name: String? = this.name,

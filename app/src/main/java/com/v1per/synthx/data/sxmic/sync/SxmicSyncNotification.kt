@@ -8,11 +8,13 @@ import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.v1per.synthx.R
+import com.v1per.synthx.data.sxmic.SxmicRequestKind
 import com.v1per.synthx.data.sxmic.SxmicRequestState
 
 /**
  * The transfer service's notification: a low-importance, silent, ongoing notification on the "sXmic transfer"
- * channel, with counts only (never a song title or path) and a Stop action.
+ * channel, with counts only (never a song title or path). A transfer has a Stop action; accepted work names itself and
+ * its computer and offers nothing, because it cannot be resumed.
  */
 internal object SxmicSyncNotification {
     const val CHANNEL_ID = "sxmic_transfer"
@@ -33,16 +35,11 @@ internal object SxmicSyncNotification {
         NotificationManagerCompat.from(context).createNotificationChannel(channel)
     }
 
+    /** For a transfer or a delivery of vectors. */
     fun build(context: Context, progress: SxmicJobProgress?): Notification {
-        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
+        val builder = ongoing(context)
             .setContentTitle(context.getString(R.string.sxmic_notification_title))
             .setContentText(text(context, progress))
-            .setSmallIcon(android.R.drawable.stat_notify_sync)
-            .setOngoing(true)
-            .setSilent(true)
-            .setOnlyAlertOnce(true)
-            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
-            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .addAction(
                 android.R.drawable.ic_menu_close_clear_cancel,
                 context.getString(R.string.sxmic_action_stop),
@@ -53,15 +50,39 @@ internal object SxmicSyncNotification {
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
                 ),
             )
+        val percent = progress?.let(::percent)
+        if (percent == null) builder.setProgress(0, 0, true) else builder.setProgress(PERCENT, percent, false)
+        return builder.build()
+    }
+
+    /** For a library send, a delivery of plays or an undo with [computer] (null: its name is not known). */
+    fun build(context: Context, work: SxmicWork, computer: String?): Notification {
+        val title = when (work.kind) {
+            SxmicRequestKind.HISTORY -> R.string.sxmic_notification_history
+            SxmicRequestKind.HISTORY_UNDO -> R.string.sxmic_notification_history_undo
+            else -> R.string.sxmic_notification_metadata
+        }
+        return ongoing(context)
+            .setContentTitle(context.getString(title, computer ?: context.getString(R.string.sxmic_the_computer)))
+            .setProgress(0, 0, true)
+            .build()
+    }
+
+    private fun ongoing(context: Context): NotificationCompat.Builder {
+        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.stat_notify_sync)
+            .setOngoing(true)
+            .setSilent(true)
+            .setOnlyAlertOnce(true)
+            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
         context.packageManager.getLaunchIntentForPackage(context.packageName)?.let { launch ->
             launch.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
             builder.setContentIntent(
                 PendingIntent.getActivity(context, OPEN_REQUEST_CODE, launch, PendingIntent.FLAG_IMMUTABLE),
             )
         }
-        val percent = progress?.let(::percent)
-        if (percent == null) builder.setProgress(0, 0, true) else builder.setProgress(PERCENT, percent, false)
-        return builder.build()
+        return builder
     }
 
     /** Whole percent of the current phase, or null when there is nothing to measure. */
@@ -83,6 +104,11 @@ internal object SxmicSyncNotification {
             progress.reconnecting -> context.getString(R.string.sxmic_notification_reconnecting)
 
             progress.state == SxmicRequestState.PAUSED -> context.getString(R.string.sxmic_notification_paused)
+
+            progress.computePaused && progress.phase != PHASE_DELIVER && progress.phase != PHASE_RECONCILE ->
+                context.getString(
+                    if (progress.sendingSongs) R.string.sxmic_paused_sending else R.string.sxmic_paused_waiting,
+                )
 
             progress.queuePosition != null && progress.queuePosition > 0 ->
                 context.getString(R.string.sxmic_notification_queued)

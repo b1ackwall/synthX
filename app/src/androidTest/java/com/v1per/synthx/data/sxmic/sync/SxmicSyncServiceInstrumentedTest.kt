@@ -1,11 +1,13 @@
 package com.v1per.synthx.data.sxmic.sync
 
+import android.app.ActivityManager
 import android.app.NotificationManager
 import android.content.Context
 import androidx.core.content.ContextCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.v1per.synthx.ui.testing.TestTimeouts
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -48,6 +50,46 @@ class SxmicSyncServiceInstrumentedTest {
         assumeUnpaired()
         ContextCompat.startForegroundService(context, SxmicSyncService.stopIntent(context))
         waitUntilStopped()
+    }
+
+    /** Accepted work keeps the service in the foreground until it ends, and Stop does not cut it short. */
+    @Test fun acceptedWorkHoldsTheForegroundUntilItEnds() {
+        assumeUnpaired()
+        val release = CompletableDeferred<Unit>()
+        session.work.startHistoryRun("r_service_test") {
+            release.await()
+            SxmicHistoryRunState.Closed("r_service_test")
+        }
+        assertTrue("Android refused the foreground start", SxmicSyncService.startForWork(context))
+        waitFor("the service is in the foreground") { inForeground() }
+        ContextCompat.startForegroundService(context, SxmicSyncService.stopIntent(context))
+        Thread.sleep(1_000)
+        assertTrue("still in the foreground", inForeground())
+        assertFalse("work is no transfer", session.serviceRunning.value)
+        release.complete(Unit)
+        waitFor("the service stopped") { !inForeground() }
+        waitUntilStopped()
+    }
+
+    @Test fun aStartForWorkThatHasEndedStopsByItself() {
+        assumeUnpaired()
+        assertTrue(SxmicSyncService.startForWork(context))
+        waitUntilStopped()
+        waitFor("the service stopped") { !inForeground() }
+    }
+
+    // Deprecated for other apps' services; it still lists this app's own.
+    @Suppress("DEPRECATION")
+    private fun inForeground(): Boolean = context.getSystemService(ActivityManager::class.java)
+        .getRunningServices(Int.MAX_VALUE)
+        .any { it.service.className == SxmicSyncService::class.java.name && it.foreground }
+
+    private fun waitFor(what: String, condition: () -> Boolean) {
+        val deadline = System.nanoTime() + 10_000_000_000L
+        while (!condition()) {
+            assertTrue(what, System.nanoTime() < deadline)
+            Thread.sleep(50)
+        }
     }
 
     private fun waitUntilStopped() {

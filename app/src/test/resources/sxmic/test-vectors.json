@@ -1740,6 +1740,7 @@
             "acked": 0
           },
           "may_disconnect": false,
+          "compute_paused": false,
           "outcome": null,
           "reconcile_round": 1,
           "next": {
@@ -1790,6 +1791,7 @@
             "acked": 1
           },
           "may_disconnect": false,
+          "compute_paused": false,
           "outcome": null,
           "reconcile_round": 1,
           "next": {
@@ -2122,7 +2124,10 @@
           "received_chunks": 1,
           "received_entries": 2,
           "total_chunks": 3,
-          "total_entries": 5
+          "total_entries": 5,
+          "needed_covers": [
+            "ad2a49889cb9347ff76da12d2f0c771b29e594523a4316da0d222348762171ff"
+          ]
         }
       },
       "note": "the first chunk; its covers follow it (chunk_covers)"
@@ -2201,7 +2206,8 @@
           "received_chunks": 1,
           "received_entries": 2,
           "total_chunks": 3,
-          "total_entries": 5
+          "total_entries": 5,
+          "needed_covers": []
         }
       },
       "note": "the same chunk again changes nothing"
@@ -2228,7 +2234,8 @@
           "received_chunks": 2,
           "received_entries": 3,
           "total_chunks": 3,
-          "total_entries": 5
+          "total_entries": 5,
+          "needed_covers": []
         }
       },
       "note": "chunks may arrive in any order; this one holds a title the phone truncated to 512 bytes"
@@ -2284,7 +2291,10 @@
           "received_chunks": 3,
           "received_entries": 5,
           "total_chunks": 3,
-          "total_entries": 5
+          "total_entries": 5,
+          "needed_covers": [
+            "908560372fa6256b9cb261d76e630f5eabe5a016252d4520f5d8d57c792a67b5"
+          ]
         }
       }
     },

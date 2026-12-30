@@ -1,5 +1,7 @@
 package com.v1per.synthx.data.sxmic.sync
 
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.awaitCancellation
 import com.v1per.synthx.data.sxmic.NextWire
 import com.v1per.synthx.data.sxmic.toAction
 import com.v1per.synthx.data.sxmic.ReconcileCompleteAnswer
@@ -423,5 +425,31 @@ class SxmicJobRunnerTest {
 
     private fun sha256(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") {
         "%02x".format(it)
+    }
+
+    /** The request is cancelled on the PC while a large song is being sent: the upload is not waited for. */
+    @Test fun aCancelOnThePcStopsTheSongBeingSent() = runTest {
+        val (a, _) = song(1, 1000)
+        script(SxmicNextAction.Upload(listOf(a)))
+        api.whileUploading = {
+            api.jobs += SxmicOutcome.Ok(
+                job(SxmicNextAction.Done, SxmicRequestState.CANCELLED).copy(reason = "pc_cancelled"),
+            )
+            awaitCancellation()
+        }
+        val outcome = assertIs<SxmicRunOutcome.Finished>(runner().run(SxmicSyncFixtures.JOB_ID))
+        assertEquals(SxmicRequestState.CANCELLED, outcome.job.state)
+        assertEquals("pc_cancelled", progress.last().reason)
+        assertTrue(api.calls.none { it.startsWith("done") })
+    }
+
+    @Test fun aPauseOfComputingShowsWithWhetherSongsAreSent() {
+        val (a, _) = song(1, 1000)
+        api.jobs += SxmicOutcome.Ok(job(SxmicNextAction.Upload(listOf(a))).copy(computePaused = true))
+        api.jobs += SxmicOutcome.Ok(job(SxmicNextAction.Wait(5)).copy(computePaused = true))
+        api.jobs += SxmicOutcome.Ok(job(SxmicNextAction.Wait(5)))
+        assertIs<SxmicRunOutcome.Finished>(run())
+        val shown = progress.map { it.computePaused to it.sendingSongs }.distinct()
+        assertEquals(listOf(true to true, true to false, false to false), shown)
     }
 }

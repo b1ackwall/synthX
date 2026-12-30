@@ -108,7 +108,11 @@ internal class Tls13OnlySocketFactory(
     override fun getSupportedCipherSuites(): Array<String> = delegate.supportedCipherSuites
 
     override fun createSocket(socket: Socket?, host: String?, port: Int, autoClose: Boolean): Socket {
-        socket?.let(onSocket)
+        socket?.let {
+            // With packet delaying a call's last small packet waits about 40 ms for the PC's acknowledgement.
+            it.tcpNoDelay = true
+            onSocket(it)
+        }
         return restrict(delegate.createSocket(socket, host, port, autoClose))
     }
 

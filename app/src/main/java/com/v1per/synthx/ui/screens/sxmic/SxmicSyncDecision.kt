@@ -37,8 +37,13 @@ internal sealed interface SxmicSyncStep {
     /** The service runs in this process: show its progress. */
     data class Running(val request: SxmicRequest) : SxmicSyncStep
 
+    /** Nothing to do or to offer here: the page shows what the PC says of [request]. */
+    sealed interface Shown : SxmicSyncStep {
+        val request: SxmicRequest
+    }
+
     /** Accepted or running with nothing for the phone to do now (queued, computing): show the phase. */
-    data class Waiting(val request: SxmicRequest) : SxmicSyncStep
+    data class Waiting(override val request: SxmicRequest) : Shown
 
     /**
      * Paused for a phone reason, or stopped with a pause still owed to the PC (then the request is not paused yet
@@ -46,15 +51,29 @@ internal sealed interface SxmicSyncStep {
      */
     data class OfferResume(val request: SxmicRequest, val reason: SxmicPauseReason) : SxmicSyncStep
 
+    /**
+     * Android's time limit stopped the transfer: it goes on without asking. [paused] is false when the PC has not heard
+     * of the pause.
+     */
+    data class Continue(val request: SxmicRequest, val paused: Boolean) : SxmicSyncStep
+
     /** Paused by the PC (`backend_restarted`): text only, the PC's page resumes it. */
-    data class PausedOnPc(val request: SxmicRequest) : SxmicSyncStep
+    data class PausedOnPc(override val request: SxmicRequest) : Shown
 
     /** Paused for a reason this phone does not know: generic text, no button. */
-    data class PausedOther(val request: SxmicRequest) : SxmicSyncStep
+    data class PausedOther(override val request: SxmicRequest) : Shown
 }
 
 internal object SxmicSyncDecision {
     private val PHONE_ACTIONS = setOf("upload", "pull", "reconcile")
+
+    /**
+     * True when the PC took this phone's pause but [answered] still says the job runs: it was sent before the pause.
+     * Taken as it is, it would start the service again right after the user stopped it.
+     */
+    fun isOutdated(answered: SxmicRequest, stored: SxmicJobState?, serviceRunning: Boolean): Boolean =
+        stored?.requestId == answered.id && stored.lastPause != null && stored.pauseReported && !serviceRunning &&
+            (answered.state == SxmicRequestState.ACCEPTED || answered.state == SxmicRequestState.IN_PROGRESS)
 
     /**
      * [request] is the open request from the last heartbeat, [stored] the persisted job, [serviceRunning] whether
@@ -135,6 +154,8 @@ internal object SxmicSyncDecision {
                 // Only accepted or running requests are paused `reboot` (PROTOCOL.md 10.4).
                 stored.serviceRunning -> SxmicSyncStep.ReportReboot(request)
 
+                stored.owedPause == SxmicPauseReason.FGS_TIMEOUT -> SxmicSyncStep.Continue(request, paused = false)
+
                 stored.owedPause != null -> SxmicSyncStep.OfferResume(request, checkNotNull(stored.owedPause))
 
                 stored.stoppedOnError -> SxmicSyncStep.OfferRestart(request)
@@ -148,6 +169,11 @@ internal object SxmicSyncDecision {
                 serviceRunning -> SxmicSyncStep.Running(request)
 
                 request.reason == SxmicPauseReason.BACKEND_RESTARTED -> SxmicSyncStep.PausedOnPc(request)
+
+                // Only this phone's own record of the limit counts, never the PC's word alone.
+                request.pauseReason == SxmicPauseReason.FGS_TIMEOUT &&
+                    stored?.lastPause == SxmicPauseReason.FGS_TIMEOUT.wire ->
+                    SxmicSyncStep.Continue(request, paused = true)
 
                 else -> request.pauseReason?.let { SxmicSyncStep.OfferResume(request, it) }
                     ?: SxmicSyncStep.PausedOther(request)

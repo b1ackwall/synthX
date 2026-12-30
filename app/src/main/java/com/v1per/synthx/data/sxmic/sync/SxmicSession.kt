@@ -85,24 +85,28 @@ class SxmicSession internal constructor(
 
     private val _serviceRunning = MutableStateFlow(false)
 
-    /** True while the transfer service runs in this process. */
+    /** True while the service runs a transfer in this process. */
     val serviceRunning: StateFlow<Boolean> = _serviceRunning.asStateFlow()
 
-    private val _metadataSend = MutableStateFlow<SxmicMetadataSendState?>(null)
+    private val _serviceRefusals = MutableStateFlow(0)
 
-    /** The latest library information send of this process, running or finished. Counts only. */
-    val metadataSend: StateFlow<SxmicMetadataSendState?> = _metadataSend.asStateFlow()
+    /** Counts the times Android refused to run the service in the foreground. */
+    val serviceRefusals: StateFlow<Int> = _serviceRefusals.asStateFlow()
 
-    private val _historyRun = MutableStateFlow<SxmicHistoryRunState?>(null)
-
-    /** The latest delivery of plays or undo of this process, running or finished. Counts only. */
-    val historyRun: StateFlow<SxmicHistoryRunState?> = _historyRun.asStateFlow()
+    /** The accepted library sends, deliveries of plays and undos. */
+    val work = SxmicAcceptedWork(scope)
 
     /** An answer that may start a transfer is on its way to the current computer. */
     private val answering = MutableStateFlow(false)
 
     /** Every kind of work that keeps the current computer, as one value; null when it may be changed. */
-    val lock: Flow<SxmicLock?> = combine(storedJob.current, _serviceRunning, _metadataSend, _historyRun, answering) {
+    val lock: Flow<SxmicLock?> = combine(
+        storedJob.current,
+        _serviceRunning,
+        work.metadataSend,
+        work.historyRun,
+        answering,
+    ) {
             job,
             running,
             send,
@@ -120,8 +124,6 @@ class SxmicSession internal constructor(
 
     /** The computer being unpaired: the heartbeat's 401 from it is no news. */
     @Volatile private var leaving: String? = null
-    private var metadataJob: Job? = null
-    private var historyJob: Job? = null
     private var checkJob: Job? = null
     private var lastCheckId: String? = null
     private val loadMutex = Mutex()
@@ -131,8 +133,8 @@ class SxmicSession internal constructor(
     fun lockNow(): SxmicLock? = sxmicLock(
         storedJob.current.value,
         _serviceRunning.value,
-        _metadataSend.value,
-        _historyRun.value,
+        work.metadataSend.value,
+        work.historyRun.value,
         answering.value,
     )
 
@@ -263,7 +265,7 @@ class SxmicSession internal constructor(
         _state.update { it.copy(removedOnPc = null) }
     }
 
-    /** Called by the transfer service as it starts and stops. */
+    /** Called by the service as a transfer starts and stops ([work] has its own state). */
     fun setServiceRunning(running: Boolean) {
         _serviceRunning.value = running
         if (!running) _jobProgress.value = null
@@ -273,29 +275,8 @@ class SxmicSession internal constructor(
         _jobProgress.value = progress
     }
 
-    /**
-     * Sends the library information of the accepted `metadata` request [requestId] in the process scope, so leaving
-     * the page does not cut it in half. Each request is sent at most once per process: false when a send runs, or
-     * this request was already sent (a resend is the user's to ask for on the PC).
-     */
-    fun startMetadataSend(requestId: String, send: suspend () -> SxmicMetadataSendState): Boolean =
-        synchronized(monitor) {
-            if (metadataJob?.isActive == true || _metadataSend.value?.requestId == requestId) return false
-            _metadataSend.value = SxmicMetadataSendState.Sending(requestId)
-            metadataJob = scope.launch { _metadataSend.value = send() }
-            true
-        }
-
-    /**
-     * Runs the accepted `history` or `history_undo` request [requestId] in the process scope, like
-     * [startMetadataSend]: at most once per request and process, one at a time.
-     */
-    fun startHistoryRun(requestId: String, run: suspend () -> SxmicHistoryRunState): Boolean = synchronized(monitor) {
-        if (historyJob?.isActive == true || _historyRun.value?.requestId == requestId) return false
-        _historyRun.value = SxmicHistoryRunState.Running(requestId)
-        historyJob = scope.launch { _historyRun.value = run() }
-        true
-    }
+    /** Android refused the foreground service; what was accepted is kept. */
+    fun noteServiceRefused() = _serviceRefusals.update { it + 1 }
 
     /**
      * Answers a library check (PROTOCOL.md 7.18) beside the heartbeat: silent, nothing of it reaches [state]. The PC

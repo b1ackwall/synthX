@@ -69,6 +69,7 @@ internal data class JobWire(
     val compute: JobComputeWire = JobComputeWire(),
     val deliver: JobDeliverWire = JobDeliverWire(),
     @SerialName("may_disconnect") val mayDisconnect: Boolean = false,
+    @SerialName("compute_paused") val computePaused: Boolean = false,
     val outcome: String? = null,
     @SerialName("reconcile_round") val reconcileRound: Int = 1,
     val next: NextWire = NextWire(),
@@ -292,6 +293,8 @@ data class SxmicJob(
     val outcome: String?,
     val reconcileRound: Int,
     val next: SxmicNextAction,
+    /** The user paused computing on the PC; songs are still taken. False from an sXmic that does not say. */
+    val computePaused: Boolean = false,
 )
 
 /** One song the job wants uploaded. */
@@ -372,6 +375,7 @@ internal fun JobWire.toDomain(): SxmicJob = SxmicJob(
     outcome = outcome,
     reconcileRound = reconcileRound,
     next = next.toAction(reconcileRound),
+    computePaused = computePaused,
 )
 
 /** The limits of section 3.3 the phone needs. */

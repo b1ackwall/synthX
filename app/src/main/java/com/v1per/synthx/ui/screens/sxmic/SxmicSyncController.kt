@@ -1,5 +1,6 @@
 package com.v1per.synthx.ui.screens.sxmic
 
+import androidx.annotation.StringRes
 import com.v1per.synthx.R
 import com.v1per.synthx.data.sxmic.SxmicErrorCode
 import com.v1per.synthx.data.sxmic.SxmicFailure
@@ -12,10 +13,8 @@ import com.v1per.synthx.data.sxmic.SxmicMetadataLimits
 import com.v1per.synthx.data.sxmic.SxmicSyncApi
 import com.v1per.synthx.data.sxmic.sync.SxmicJobState
 import com.v1per.synthx.data.sxmic.sync.SxmicLink
-import com.v1per.synthx.data.sxmic.sync.SxmicHistoryRunState
 import com.v1per.synthx.data.sxmic.sync.SxmicHistoryRunner
 import com.v1per.synthx.data.sxmic.sync.SxmicMetadataRunner
-import com.v1per.synthx.data.sxmic.sync.SxmicMetadataSendState
 import com.v1per.synthx.data.sxmic.sync.SxmicSession
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
@@ -39,17 +38,20 @@ import kotlinx.coroutines.sync.withLock
  *
  * Everything here belongs to the session's current computer and starts afresh when that changes.
  *
- * A `metadata` request's accept starts its send in the session ([SxmicSession.startMetadataSend]), and a `history`
- * or `history_undo` request's its run ([SxmicSession.startHistoryRun]); the page shows no progress for either (the
- * PC shows it), only a failure.
+ * Accepting a `metadata`, `history` or `history_undo` request starts it in [SxmicSession.work] and then the service that
+ * keeps the app in the foreground meanwhile; the page shows no progress for either (the PC shows it), only a failure.
  */
 internal class SxmicSyncController(
     private val session: SxmicSession,
     private val scope: CoroutineScope,
     private val startService: () -> Boolean,
+    /** Keeps the app in the foreground while accepted work runs. */
+    private val startForWork: () -> Boolean,
     private val stopService: () -> Unit,
     /** Ends the service and forgets its job. */
     private val cancelService: () -> Unit,
+    /** Removes the notification that asks to open synthX after Android's time limit. */
+    private val clearLimitNotice: () -> Unit,
     private val metadataRunner: (SxmicSyncApi) -> SxmicMetadataRunner,
     /** Runs an accepted `history` or `history_undo` request. */
     private val historyRunner: (SxmicSyncApi) -> SxmicHistoryRunner,
@@ -64,8 +66,10 @@ internal class SxmicSyncController(
     private var resumeShownFor: String? = null
     private var runningKind = SxmicRequestKind.TRANSFER
     private var songCountFor: Pair<String, Int?>? = null
-    private var metadataFailureShownFor: String? = null
-    private var historyFailureShownFor: String? = null
+    private val workFailuresShown = mutableSetOf<String>()
+
+    /** The heartbeat answers counted as the page became visible: that many say nothing new. */
+    private var answersBefore = 0L
 
     /** This phone's ID with the current computer, as the running step uses it. */
     private var deviceId: String? = null
@@ -76,18 +80,24 @@ internal class SxmicSyncController(
     /** The request behind the resume offer. */
     private var offered: SxmicRequest? = null
 
+    /** A transfer that ended unseen, cancelled on the PC perhaps: the next answer's turn reads how. */
+    private var endedUnseen: String? = null
+
     /** The request the user cancelled here; until the page is entered again its computer's reminders are ignored. */
     @Volatile private var cancelled: String? = null
 
     /** Runs while the page is visible: reacts to heartbeat answers, the service's progress and metadata sends. */
     suspend fun runWhileVisible(): Unit = coroutineScope {
+        answersBefore = session.state.value.answers
+        if (!session.serviceRunning.value && _state.value.job?.running == true) showStopped()
         launch {
             session.jobProgress.collect { progress ->
                 if (progress != null) showJob(progress.toJobView(runningKind))
             }
         }
-        launch { session.metadataSend.collect(::onMetadataSend) }
-        launch { session.historyRun.collect(::onHistoryRun) }
+        launch { session.work.metadataSend.collect { showWorkFailure(it?.requestId, SxmicSyncText.failure(it)) } }
+        launch { session.work.historyRun.collect { showWorkFailure(it?.requestId, SxmicSyncText.failure(it)) } }
+        launch { session.serviceRefusals.drop(1).collect { showRefused() } }
         // A service that stops changes what the page offers: ask the PC again instead of waiting a whole interval.
         launch {
             session.serviceRunning.drop(1).filter { !it }.collect {
@@ -132,17 +142,13 @@ internal class SxmicSyncController(
 
     /** The service ended, perhaps with no computer to say what follows: the section must not still say it runs. */
     private fun showStopped() {
+        val job = _state.value.job ?: return
         val stored = session.storedJob.current.value?.toJobView(serviceRunning = false)
-        _state.update {
-            val job = it.job ?: return@update it
-            it.copy(
-                job = if (stored?.requestId == job.requestId) {
-                    job.copy(state = stored.state, reason = stored.reason, running = false, reconnecting = false)
-                } else {
-                    job.copy(running = false, reconnecting = false)
-                },
-            )
-        }
+            ?.takeIf { it.requestId == job.requestId }
+        val unseen = stored == null && job.running && job.state.isOpen
+        if (unseen) endedUnseen = job.requestId
+        val known = if (stored == null) job else job.copy(state = stored.state, reason = stored.reason)
+        _state.update { it.copy(job = known.copy(running = false, reconnecting = false).takeUnless { unseen }) }
     }
 
     private fun showJob(job: SxmicJobView) {
@@ -155,9 +161,14 @@ internal class SxmicSyncController(
         // A pause the PC has not heard about goes first.
         if (session.loadJob()?.owedPause != null) session.reportOwedPause()
         val stored = session.loadJob()
+        clearLimitNotice()
+        val serving = session.serviceRunning.value
         val answered = session.state.value.openRequest
-        val request = if (isOutdated(answered, stored)) {
-            (api.request(checkNotNull(answered).id) as? SxmicOutcome.Ok)?.value ?: return
+        val old = isFromBefore()
+        val request = if (answered != null && (old || SxmicSyncDecision.isOutdated(answered, stored, serving))) {
+            val now = (api.request(answered.id) as? SxmicOutcome.Ok)?.value ?: return
+            // One that ended while the page was away is read as final before anything is offered.
+            now.takeIf { !old || it.state.isOpen }
         } else {
             answered
         }
@@ -177,14 +188,8 @@ internal class SxmicSyncController(
         apply(step, api, stored)
     }
 
-    /**
-     * True when the PC took this phone's pause but the answer still says the job runs: it was sent before the pause.
-     * Taken as it is, it would start the service again right after the user stopped it.
-     */
-    private fun isOutdated(answered: SxmicRequest?, stored: SxmicJobState?): Boolean =
-        answered != null && stored?.requestId == answered.id && stored.lastPause != null && stored.pauseReported &&
-            !session.serviceRunning.value &&
-            (answered.state == SxmicRequestState.ACCEPTED || answered.state == SxmicRequestState.IN_PROGRESS)
+    /** The last answer is from an earlier visit: the request may have been cancelled on the PC since. */
+    private fun isFromBefore(): Boolean = answersBefore > 0 && session.state.value.answers == answersBefore
 
     /** A computer that missed the cancel still counts on this phone: it is told that the user stopped. */
     private suspend fun keepCancelled(api: SxmicSyncApi, request: SxmicRequest) {
@@ -195,7 +200,7 @@ internal class SxmicSyncController(
 
     private suspend fun apply(step: SxmicSyncStep, api: SxmicSyncApi, stored: SxmicJobState?) {
         when (step) {
-            SxmicSyncStep.Idle -> Unit
+            SxmicSyncStep.Idle -> endedUnseen?.let { readFinal(api, it) }.also { endedUnseen = null }
 
             is SxmicSyncStep.ReadFinal -> readFinal(api, step.requestId)
 
@@ -230,24 +235,24 @@ internal class SxmicSyncController(
                 if (session.storedJob.current.value != null) start(step.request.kind)
             }
 
-            is SxmicSyncStep.Running -> runningKind = step.request.kind
+            is SxmicSyncStep.Running -> {
+                runningKind = step.request.kind
+                _state.update { if (it.error == R.string.sxmic_sync_error_service) it.copy(error = null) else it }
+            }
 
-            is SxmicSyncStep.Waiting, is SxmicSyncStep.PausedOnPc, is SxmicSyncStep.PausedOther ->
-                showWaiting(api, requestOf(step))
+            is SxmicSyncStep.Shown -> showWaiting(api, step.request)
 
             is SxmicSyncStep.OfferResume -> {
                 showWaiting(api, step.request)
                 val paused = step.request.state == SxmicRequestState.PAUSED && stored?.owedPause == null
                 offerResume(step.request, step.reason, paused)
             }
-        }
-    }
 
-    private fun requestOf(step: SxmicSyncStep): SxmicRequest = when (step) {
-        is SxmicSyncStep.Waiting -> step.request
-        is SxmicSyncStep.PausedOnPc -> step.request
-        is SxmicSyncStep.PausedOther -> step.request
-        else -> error("No request in $step")
+            is SxmicSyncStep.Continue -> {
+                showWaiting(api, step.request)
+                continueTransfer(SxmicResumeOffer(step.request.id, SxmicPauseReason.FGS_TIMEOUT, step.paused))
+            }
+        }
     }
 
     /** The job's counts from the PC (the service is not running here, so nobody else asks). */
@@ -260,9 +265,18 @@ internal class SxmicSyncController(
         showJob(view)
     }
 
+    /** Goes on after Android's time limit without asking; only if that fails does Resume transfer appear. */
+    private suspend fun continueTransfer(offer: SxmicResumeOffer) {
+        // Cancelled on this phone meanwhile.
+        if (session.storedJob.current.value == null) return
+        if (!session.whileAnswering { resumeLocked(offer) }) _state.update { it.copy(resume = offer) }
+    }
+
     private suspend fun readFinal(api: SxmicSyncApi, requestId: String) {
         when (val answer = api.request(requestId)) {
             is SxmicOutcome.Ok -> {
+                // Not final: the answer that no longer named it was an old one.
+                if (answer.value.state.isOpen) return
                 session.storedJob.clear()
                 _state.update { it.copy(job = answer.value.toJobView()) }
                 session.pingSoon()
@@ -311,18 +325,10 @@ internal class SxmicSyncController(
         return count
     }
 
-    /** A failed send is the one thing the page shows of it; the user asks again on the PC. */
-    private fun onMetadataSend(send: SxmicMetadataSendState?) {
-        if (send !is SxmicMetadataSendState.Failed || metadataFailureShownFor == send.requestId) return
-        metadataFailureShownFor = send.requestId
-        _state.update { it.copy(error = R.string.sxmic_metadata_failed) }
-    }
-
-    /** Like a metadata send, a delivery of plays shows on this page only when it fails; the PC shows its receipt. */
-    private fun onHistoryRun(run: SxmicHistoryRunState?) {
-        if (run !is SxmicHistoryRunState.Failed || historyFailureShownFor == run.requestId) return
-        historyFailureShownFor = run.requestId
-        _state.update { it.copy(error = R.string.sxmic_history_failed) }
+    /** The one thing the page shows of accepted work, once: that it did not end well. The PC shows the rest. */
+    private fun showWorkFailure(requestId: String?, @StringRes text: Int?) {
+        if (requestId == null || text == null || !workFailuresShown.add(requestId)) return
+        _state.update { it.copy(error = text) }
     }
 
     private fun offerResume(request: SxmicRequest, reason: SxmicPauseReason?, paused: Boolean) {
@@ -336,17 +342,7 @@ internal class SxmicSyncController(
 
     private suspend fun remember(request: SxmicRequest, jobId: String, serviceRunning: Boolean): SxmicJobState? {
         val device = deviceId?.takeIf { request.id != cancelled } ?: return null
-        val state = SxmicJobState(
-            deviceId = device,
-            requestId = request.id,
-            jobId = jobId,
-            kind = request.kind.wire,
-            mode = request.mode?.wire,
-            songs = request.songs,
-            bytes = request.bytes,
-            vectors = request.vectors,
-            serviceRunning = serviceRunning,
-        )
+        val state = request.toStoredJob(device, jobId, serviceRunning)
         return try {
             session.storedJob.save(state)
             state
@@ -357,7 +353,14 @@ internal class SxmicSyncController(
 
     private fun start(kind: SxmicRequestKind) {
         runningKind = kind
-        if (!startService()) _state.update { it.copy(error = R.string.sxmic_sync_error_service) }
+        if (!startService()) showRefused()
+    }
+
+    /** Android refused the foreground: a transfer starts again with a later answer, accepted work goes on as it is. */
+    private fun showRefused() {
+        val working = session.work.running.value.isNotEmpty()
+        val text = if (working) R.string.sxmic_work_refused else R.string.sxmic_sync_error_service
+        _state.update { it.copy(error = text) }
     }
 
     /** Accepts; with "Always allow for this PC" ticked on a metadata prompt, the choice is stored first. */
@@ -376,12 +379,8 @@ internal class SxmicSyncController(
                 val request = accepted.value
                 _state.update { it.copy(prompt = null, promptDialogVisible = false) }
                 val jobId = request.job?.id
-                if (request.kind == SxmicRequestKind.METADATA) {
-                    // The accepted request carries the limits; the send outlives the page.
-                    session.startMetadataSend(request.id) { metadataRunner(api).run(request) }
-                } else if (request.kind.isHistory) {
-                    // The accepted request carries the delivery's parameters; the run outlives the page.
-                    session.startHistoryRun(request.id) { historyRunner(api).run(request) }
+                if (request.kind == SxmicRequestKind.METADATA || request.kind.isHistory) {
+                    if (startWork(api, request) && !startForWork()) showRefused()
                 } else if (jobId != null && remember(request, jobId, serviceRunning = false) != null) {
                     showJob(request.toJobView())
                     start(request.kind)
@@ -391,6 +390,14 @@ internal class SxmicSyncController(
             }
         }
     }
+
+    /** The accepted request carries what its run needs; the run outlives the page. */
+    private fun startWork(api: SxmicSyncApi, request: SxmicRequest): Boolean =
+        if (request.kind == SxmicRequestKind.METADATA) {
+            session.work.startMetadataSend(request.id, deviceId) { metadataRunner(api).run(request) }
+        } else {
+            session.work.startHistoryRun(request.id, request.kind, deviceId) { historyRunner(api).run(request) }
+        }
 
     fun decline() = answer { api, prompt ->
         when (val declined = api.decline(prompt.requestId)) {
@@ -430,12 +437,16 @@ internal class SxmicSyncController(
         }
     }
 
-    private suspend fun resumeLocked(offer: SxmicResumeOffer) {
+    /** False when the PC did not take the resume. */
+    private suspend fun resumeLocked(offer: SxmicResumeOffer): Boolean {
         followComputer()
-        val api = session.api() ?: return
+        val api = session.api() ?: return false
         if (offer.paused) {
             val resumed = api.resume(offer.requestId)
-            if (resumed is SxmicOutcome.Failed) return showError(resumed.failure)
+            if (resumed is SxmicOutcome.Failed) {
+                showError(resumed.failure)
+                return false
+            }
         }
         // A pause still owed is dropped: the job goes on instead.
         val job = session.storedJob.update {
@@ -446,6 +457,7 @@ internal class SxmicSyncController(
         }
         _state.update { it.copy(resume = null) }
         start(job?.kind?.let(SxmicRequestKind::fromWire) ?: SxmicRequestKind.TRANSFER)
+        return true
     }
 
     fun stop() = stopService()

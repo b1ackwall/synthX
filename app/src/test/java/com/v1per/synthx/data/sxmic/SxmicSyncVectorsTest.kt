@@ -22,6 +22,7 @@ import java.security.MessageDigest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
@@ -41,6 +42,14 @@ class SxmicSyncVectorsTest {
         checkNotNull(javaClass.getResource("/sxmic/test-vectors.json")).readText(),
     ).jsonObject
     private val examples = vectors.getValue("examples").jsonArray.map { it.jsonObject }
+
+    /** The optional `compute_paused` (section 7.8): read when it is there, false from an sXmic that leaves it out. */
+    @Test fun aPauseOfComputingIsReadFromTheJob() {
+        fun paused(extra: String) =
+            SxmicJson.decodeFromString(JobWire.serializer(), """{"id":"j_1"$extra}""").toDomain().computePaused
+        assertTrue(paused(""","compute_paused":true"""))
+        assertFalse(paused(""))
+    }
 
     @Test fun everySongIdVectorMatchesWholeAndStreamed() {
         val cases = vectors.obj("song_id").getValue("vectors").jsonArray.map { it.jsonObject }
@@ -276,9 +285,11 @@ class SxmicSyncVectorsTest {
                     decode(assertNotNull(body), RequestWire.serializer()).toDomain().state.wire.isNotEmpty(),
                 )
 
-                name == "job" || name == "job_upload" -> decode(assertNotNull(body), JobWire.serializer()).toDomain()
+                name == "job" || name == "job_upload" ->
+                    assertFalse(decode(assertNotNull(body), JobWire.serializer()).toDomain().computePaused, name)
 
-                name.startsWith("metadata_chunk") -> decode(assertNotNull(body), MetadataChunkAnswer.serializer())
+                name.startsWith("metadata_chunk") ->
+                    assertNotNull(decode(assertNotNull(body), MetadataChunkAnswer.serializer()).neededCovers, name)
 
                 name.startsWith("metadata_complete") -> decode(assertNotNull(body), MetadataCompleteAnswer.serializer())
 

@@ -20,7 +20,11 @@ import com.v1per.synthx.data.sxmic.SxmicUploadState
 import com.v1per.synthx.data.sxmic.SxmicVectorBatch
 import com.v1per.synthx.data.sxmic.SxmicVectorMessage
 import com.v1per.synthx.data.sxmic.isUnauthenticated
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.selects.select
 
 /** A running job as the page and the notification show it: counts only. */
 data class SxmicJobProgress(
@@ -39,6 +43,12 @@ data class SxmicJobProgress(
     val mayDisconnect: Boolean,
     /** True while the PC does not answer and the runner keeps trying. */
     val reconnecting: Boolean = false,
+    /** The user paused computing on the PC. */
+    val computePaused: Boolean = false,
+    /** Songs are being sent now; false while the phone only waits. */
+    val sendingSongs: Boolean = false,
+    /** The request's pause, failure or end reason as sent. */
+    val reason: String? = null,
 )
 
 /** How a run of the job ended. Cancellation (Stop, Android's time limit) is not an outcome: it propagates. */
@@ -109,6 +119,8 @@ internal class SxmicJobRunner(
     private val unacknowledged = HashMap<String, String?>()
     private var lastJob: SxmicJob? = null
 
+    @Volatile private var computePaused = false
+
     suspend fun run(jobId: String): SxmicRunOutcome {
         var failedSteps = 0
         var lastFailure: SxmicFailure = SxmicFailure.Unreachable
@@ -132,10 +144,11 @@ internal class SxmicJobRunner(
                 }
             }
             lastJob = job
+            computePaused = job.computePaused
             publish(job)
             val step = when (val next = job.next) {
                 SxmicNextAction.Done -> return SxmicRunOutcome.Finished(job)
-                is SxmicNextAction.Upload -> uploadAll(job, next.songs)
+                is SxmicNextAction.Upload -> watched(job) { uploadAll(job, next.songs) }
                 is SxmicNextAction.Pull -> pull(job)
                 is SxmicNextAction.Reconcile -> reconcile(job, next.round)
                 is SxmicNextAction.Wait -> waitStep(job, next)
@@ -161,6 +174,32 @@ internal class SxmicJobRunner(
         }
         sleep(next.retrySeconds * MILLIS_PER_SECOND)
         return Step.Ok
+    }
+
+    /**
+     * Runs [upload] while asking for the job every [WATCH_EVERY_MS]: a request that ends on the PC stops the song being
+     * sent, however large it is, and a pause of computing there shows.
+     */
+    private suspend fun watched(job: SxmicJob, upload: suspend () -> Step): Step = coroutineScope {
+        val sent = async { upload() }
+        val ended = async { endedOnPc(job.id) }
+        select {
+            sent.onAwait { it }
+            ended.onAwait {
+                publish(it)
+                Step.End(SxmicRunOutcome.Finished(it))
+            }
+        }.also { coroutineContext.cancelChildren() }
+    }
+
+    /** Returns the job once its request has ended. */
+    private suspend fun endedOnPc(jobId: String): SxmicJob {
+        while (true) {
+            delay(WATCH_EVERY_MS)
+            val job = (api.job(jobId) as? SxmicOutcome.Ok)?.value ?: continue
+            if (job.next == SxmicNextAction.Done) return job
+            computePaused = job.computePaused
+        }
     }
 
     private suspend fun uploadAll(job: SxmicJob, songs: List<SxmicUploadSong>): Step {
@@ -412,6 +451,9 @@ internal class SxmicJobRunner(
                 vectorsTotal = job.deliverVectors,
                 mayDisconnect = job.mayDisconnect,
                 reconnecting = reconnecting,
+                computePaused = computePaused,
+                sendingSongs = job.next is SxmicNextAction.Upload,
+                reason = job.reason,
             ),
         )
     }
@@ -425,6 +467,7 @@ internal class SxmicJobRunner(
         private const val MAX_COMPLETIONS = 3
         private const val MILLIS_PER_SECOND = 1_000L
         private const val PROGRESS_EVERY_MS = 500L
+        private const val WATCH_EVERY_MS = 5_000L
         private const val MODE_DOWNLOAD = "download"
     }
 }

@@ -26,6 +26,7 @@ import com.v1per.synthx.data.sxmic.sync.sxmicLibraryReader
 import com.v1per.synthx.data.sxmic.sync.sxmicMetadataSource
 import com.v1per.synthx.data.sxmic.sync.sxmicStoredCovers
 import com.v1per.synthx.data.sxmic.sync.RoomSxmicVectorStore
+import com.v1per.synthx.data.sxmic.sync.SxmicNotices
 import com.v1per.synthx.data.sxmic.sync.SxmicSyncService
 import com.v1per.synthx.data.sxmic.sync.SxmicVectorDatabase
 import com.v1per.synthx.data.sxmic.sync.SxmicSession
@@ -296,8 +297,10 @@ class SxmicViewModel internal constructor(
             session = session,
             scope = scope,
             startService = { SxmicSyncService.start(app) },
+            startForWork = { SxmicSyncService.startForWork(app) },
             stopService = { app.tellService(SxmicSyncService.stopIntent(app)) },
             cancelService = { app.tellService(SxmicSyncService.cancelIntent(app)) },
+            clearLimitNotice = { SxmicNotices.clearLimit(app) },
             metadataRunner = { api ->
                 SxmicMetadataSender(
                     api = api,

@@ -1,5 +1,6 @@
 package com.v1per.synthx
 
+import android.content.Intent
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.ComponentActivity
@@ -25,6 +26,7 @@ import com.v1per.synthx.data.scanner.IssuesScanWorker
 import com.v1per.synthx.data.scanner.LibraryScanWorker
 import com.v1per.synthx.data.scanner.NewArrivalsScanWorker
 import com.v1per.synthx.data.scanner.VerifyLibraryWorker
+import com.v1per.synthx.data.sxmic.sync.SxmicNotices
 import com.v1per.synthx.navigation.Screen
 import com.v1per.synthx.playback.PlaybackViewModel
 import com.v1per.synthx.preferences.PreferencesManager
@@ -32,6 +34,7 @@ import com.v1per.synthx.ui.MainScaffold
 import com.v1per.synthx.ui.screens.restore.RestoreStatusViewModel
 import com.v1per.synthx.ui.theme.SynthXTheme
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -122,6 +125,9 @@ class MainActivity : ComponentActivity() {
 
     private var databaseStartupAttemptRunning = false
 
+    /** An sXmic notification was tapped and its page has not been opened yet. */
+    private val sxmicPageRequested = MutableStateFlow(false)
+
     /**
      * Resolved here rather than only inside MainScaffold so the queue restore can start
      * before first composition. ViewModelProvider with the default key returns the very
@@ -143,8 +149,21 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Recreated, or reopened from the recent apps: the tap was served before.
+        val fromHistory = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (savedInstanceState == null && !fromHistory) noteSxmicPageRequest(intent)
         resolveDatabaseStartup()
         resyncPlaybackOnEveryStart()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        noteSxmicPageRequest(intent)
+    }
+
+    /** Debug builds only, like the page's row in Settings. */
+    private fun noteSxmicPageRequest(intent: Intent) {
+        if (BuildConfig.DEBUG && intent.action == SxmicNotices.ACTION_OPEN_PAGE) sxmicPageRequested.value = true
     }
 
     /**
@@ -194,6 +213,7 @@ class MainActivity : ComponentActivity() {
                         else -> MainScaffold(
                             startDestination = startDestination,
                             restoreStatusViewModel = restoreStatusViewModel,
+                            sxmicPageRequested = sxmicPageRequested,
                         )
                     }
                 }

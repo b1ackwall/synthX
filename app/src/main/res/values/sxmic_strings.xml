@@ -113,6 +113,16 @@
     <string name="sxmic_notification_computing">All songs received. The PC is working on them.</string>
     <string name="sxmic_notification_waiting">Waiting for the PC</string>
     <string name="sxmic_action_stop">Stop</string>
+    <string name="sxmic_notification_metadata">Sending library information to %1$s</string>
+    <string name="sxmic_notification_history">Adding plays from %1$s</string>
+    <string name="sxmic_notification_history_undo">Removing plays from %1$s</string>
+    <string name="sxmic_paused_sending">Computing paused. Songs are still being sent.</string>
+    <string name="sxmic_paused_waiting">Computing is paused on the computer.</string>
+    <string name="sxmic_notice_limit">Android stopped the transfer. Open synthX to continue.</string>
+    <string name="sxmic_notice_finished">Finished.</string>
+    <string name="sxmic_notice_failed">Failed.</string>
+    <string name="sxmic_work_time_limit">Android stopped this before it finished. Start it again on the PC.</string>
+    <string name="sxmic_work_refused">Android didn’t let this run in the background. Keep synthX open until it finishes.</string>
     <string name="sxmic_error_address_save">The PC answered, but the new address couldn’t be saved on this phone. Try again.</string>
 
     <!-- Sync: requests and jobs. Counts only, never a song title or path. -->

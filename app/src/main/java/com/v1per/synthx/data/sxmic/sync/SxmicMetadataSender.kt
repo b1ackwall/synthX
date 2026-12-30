@@ -30,6 +30,9 @@ sealed interface SxmicMetadataSendState {
 
     /** The PC ended the request first (it timed out, or was cancelled there). */
     data class Closed(override val requestId: String) : SxmicMetadataSendState
+
+    /** Android's time limit stopped it; the user starts it again on the PC. */
+    data class TimeLimit(override val requestId: String) : SxmicMetadataSendState
 }
 
 /** Sends one accepted `metadata` request's library information (faked in the page tests). */
@@ -41,7 +44,7 @@ internal fun interface SxmicMetadataRunner {
  * Answers an accepted `metadata` request (PROTOCOL.md 7.5 and 10.15), streaming: reads synthX's database and the
  * held vector versions once, cuts the chunks before any file is looked at, then for each chunk looks up its songs'
  * files and stored art (only for the fields the request lists), sends the chunk, and sends the covers no earlier
- * chunk named. Then it completes, resending only the chunks the PC names in `metadata_incomplete` and the covers it
+ * chunk named, but only those the PC says it needs (all of them when it does not say). Then it completes, resending only the chunks the PC names in `metadata_incomplete` and the covers it
  * names in `covers_incomplete`. The completion carries the fingerprint of exactly the library read at the start
  * (7.18). It never starts the whole set again on its own: if it stops, the PC fails the
  * request with `metadata_timeout` and the user asks again there. Transient failures are retried briefly, well inside the PC's 2-minute timeout.
@@ -83,8 +86,13 @@ internal class SxmicMetadataSender(
         for ((index, part) in plan.withIndex()) {
             val (chunk, newCovers) = withContext(io) { fill(part, plan.size, total, limits, sent) }
             sent.chunks += chunk
-            send(id, index, chunk)?.let { return it }
-            for (cover in newCovers) sendCover(id, cover)?.let { return it }
+            val needed = when (val answer = retrying { api.metadataChunk(id, index, chunk) }) {
+                is SxmicOutcome.Ok -> answer.value.neededCovers
+                is SxmicOutcome.Failed -> return failed(id, answer.failure)
+            }
+            for (cover in newCovers) {
+                if (needed == null || cover.id in needed) sendCover(id, cover)?.let { return it }
+            }
         }
         repeat(MAX_COMPLETIONS) {
             when (val done = retrying { api.metadataComplete(id, total, deliveries, fingerprint) }) {
@@ -153,7 +161,7 @@ internal class SxmicMetadataSender(
         return null
     }
 
-    /** Sends one chunk; null when it was taken, else the state the send ends in. */
+    /** Sends one chunk again; null when it was taken, else the state the send ends in. */
     private suspend fun send(id: String, index: Int, chunk: MetadataChunkWire): SxmicMetadataSendState? =
         when (val answer = retrying { api.metadataChunk(id, index, chunk) }) {
             is SxmicOutcome.Ok -> null

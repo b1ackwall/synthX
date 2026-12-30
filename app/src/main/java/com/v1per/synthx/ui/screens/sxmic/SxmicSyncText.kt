@@ -5,6 +5,8 @@ import com.v1per.synthx.R
 import com.v1per.synthx.data.sxmic.SxmicPauseReason
 import com.v1per.synthx.data.sxmic.SxmicRequestKind
 import com.v1per.synthx.data.sxmic.SxmicRequestState
+import com.v1per.synthx.data.sxmic.sync.SxmicHistoryRunState
+import com.v1per.synthx.data.sxmic.sync.SxmicMetadataSendState
 
 /**
  * Text for every request state, pause, failure and end reason, and job phase (PROTOCOL.md 7.3 and 7.7). A value
@@ -97,6 +99,22 @@ internal object SxmicSyncText {
         else -> R.string.sxmic_failed_unknown
     }
 
+    /** What the page says of a library send that did not end well, else null. */
+    @StringRes
+    fun failure(send: SxmicMetadataSendState?): Int? = when (send) {
+        is SxmicMetadataSendState.Failed -> R.string.sxmic_metadata_failed
+        is SxmicMetadataSendState.TimeLimit -> R.string.sxmic_work_time_limit
+        else -> null
+    }
+
+    /** The same for a delivery of plays or an undo. */
+    @StringRes
+    fun failure(run: SxmicHistoryRunState?): Int? = when (run) {
+        is SxmicHistoryRunState.Failed -> R.string.sxmic_history_failed
+        is SxmicHistoryRunState.TimeLimit -> R.string.sxmic_work_time_limit
+        else -> null
+    }
+
     /** The phase line; null for a phase this app does not know (the state line still shows). */
     @StringRes
     fun phase(phase: String?): Int? = when (phase) {
@@ -108,6 +126,14 @@ internal object SxmicSyncText {
         "reconciling" -> R.string.sxmic_phase_reconciling
         "finished" -> R.string.sxmic_phase_finished
         else -> null
+    }
+
+    /** What a pause of computing on the PC means for this phone now, or null when it is not paused. */
+    @StringRes
+    fun computePause(job: SxmicJobView): Int? = when {
+        !job.computePaused || !job.state.isOpen || job.state == SxmicRequestState.PAUSED -> null
+        job.sendingSongs -> R.string.sxmic_paused_sending
+        else -> R.string.sxmic_paused_waiting
     }
 
     /** Failure tone for the states that end badly, so their text uses Error. */

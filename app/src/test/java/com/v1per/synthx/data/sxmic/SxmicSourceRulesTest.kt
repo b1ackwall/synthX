@@ -39,6 +39,9 @@ class SxmicSourceRulesTest {
             "sync/SxmicSyncService.kt",
             "sync/SxmicJobRunner.kt",
             "sync/SxmicSyncNotification.kt",
+            "sync/SxmicNotices.kt",
+            "sync/SxmicAcceptedWork.kt",
+            "sync/SxmicJobEnd.kt",
             "sync/SxmicVectorStore.kt",
             "sync/SxmicMetadataSnapshot.kt",
             "sync/SxmicMetadataSender.kt",
@@ -68,6 +71,8 @@ class SxmicSourceRulesTest {
     @Test fun theNotificationAndTheSyncSectionShowCountsOnly() {
         val counted = listOf(
             "SxmicSyncNotification.kt",
+            "SxmicNotices.kt",
+            "SxmicAcceptedWork.kt",
             "SxmicJobSection.kt",
             "SxmicSyncUiState.kt",
             "SxmicTransferDialog.kt",

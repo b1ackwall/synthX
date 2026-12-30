@@ -11,21 +11,26 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.v1per.synthx.data.repository.SongRepositoryImpl
 import com.v1per.synthx.data.sxmic.SxmicPauseReason
+import com.v1per.synthx.data.sxmic.SxmicRequestKind
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * Runs one accepted sXmic job in the foreground (type dataSync, PROTOCOL.md 10.2). Started only from the visible
+ * Runs one accepted sXmic job in the foreground (type dataSync, PROTOCOL.md 10.2), and keeps the app in the foreground
+ * while [SxmicAcceptedWork] runs a library send, a delivery of plays or an undo. Started only from the visible
  * sXmic page; declared only in the debug manifest. It never pings (its own calls count as contact, PROTOCOL.md
  * 10.1), works for its job's computer whichever one is current, shows counts in a silent notification with a Stop action, and keeps a partial wake lock with a timeout (no
  * Wi-Fi lock). It stops when the job says `done`, when download mode may disconnect with nothing to pull, on Stop
  * (pause `user_stop`), on Android's time limit (pause `fgs_timeout`), after about 10 minutes without the PC (pause
- * `pc_unreachable`), and when the local network permission is missing. START_NOT_STICKY: after a crash or a reboot the page offers to
+ * `pc_unreachable`), and when the local network permission is missing. At the time limit the PC hears of the pause before
+ * the service stops; accepted work cannot be paused and ends there. START_NOT_STICKY: after a crash or a reboot the page offers to
  * resume (10.4).
  */
 class SxmicSyncService : Service() {
@@ -33,38 +38,112 @@ class SxmicSyncService : Service() {
     private var runner: Job? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var lastNotified = 0L
+    private var lastStartId = 0
     private val session: SxmicSession get() = SxmicSession.get(this)
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        lastStartId = startId
         SxmicSyncNotification.createChannel(this)
+        val work = session.work.running.value.firstOrNull()
+        val running = runner?.isActive == true
         // Called first, every time: startForegroundService requires it within seconds, Stop included.
-        ServiceCompat.startForeground(
-            this,
-            SxmicSyncNotification.NOTIFICATION_ID,
-            SxmicSyncNotification.build(this, session.jobProgress.value),
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
-        )
+        val allowed = goForeground(work)
         when {
-            intent?.action == ACTION_STOP -> pauseAndStop(SxmicPauseReason.USER_STOP)
-            intent?.action == ACTION_CANCEL -> cancelAndStop()
-            runner?.isActive == true -> Unit
+            // Accepted work offers no Stop or Cancel: it cannot be resumed.
+            intent?.action == ACTION_STOP -> if (work == null) pauseAndStop(SxmicPauseReason.USER_STOP)
+
+            intent?.action == ACTION_CANCEL -> if (work == null) cancelAndStop()
+
+            running -> Unit
+
+            !allowed -> refused()
+
+            work != null -> {
+                SxmicNotices.clearEnding(this)
+                stayFor(work)
+            }
+
+            // The work ended before Android got here.
+            intent?.action == ACTION_WORK -> stopNow()
+
             !session.permission.granted() -> finish { it.copy(serviceRunning = false) }
-            else -> begin()
+
+            else -> {
+                SxmicNotices.clearEnding(this)
+                begin()
+            }
         }
         return START_NOT_STICKY
     }
 
-    /** Android 15 and later: the dataSync time limit was reached. Pause, record it, and stop at once. */
+    private fun goForeground(work: SxmicWork?): Boolean = sxmicForegroundAllowed {
+        ServiceCompat.startForeground(
+            this,
+            SxmicSyncNotification.NOTIFICATION_ID,
+            if (work == null) {
+                SxmicSyncNotification.build(this, session.jobProgress.value)
+            } else {
+                SxmicSyncNotification.build(this, work, computerOf(work.deviceId))
+            },
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
+        )
+    }
+
+    /** Nothing is lost: a stored transfer starts again from the page, and accepted work goes on in the process. */
+    private fun refused() {
+        session.noteServiceRefused()
+        stopNow()
+    }
+
+    private fun computerOf(deviceId: String?): String? = session.computers.list.value.byDevice(deviceId)?.label
+
+    /** Android 15 and later: the dataSync time limit was reached. The service must stop within seconds. */
     override fun onTimeout(startId: Int, fgsType: Int) {
-        pauseAndStop(SxmicPauseReason.FGS_TIMEOUT)
+        // stayFor then says so and stops the service.
+        session.work.stopAtLimit()
+        val transfer = runner
+        if (transfer == null || !session.serviceRunning.value) return
+        transfer.cancel()
+        runner = null
+        session.launchDetached {
+            session.pauseAtLimit()?.let {
+                val kind = SxmicRequestKind.fromWire(it.kind)
+                SxmicNotices.showLimit(applicationContext, kind, computerOf(it.deviceId))
+            }
+            withContext(Dispatchers.Main) { stopNow() }
+        }
     }
 
     override fun onDestroy() {
         scope.cancel()
         releaseHolds()
         super.onDestroy()
+    }
+
+    /** Stays in the foreground until [work] has ended, and says how. */
+    private fun stayFor(work: SxmicWork) {
+        runner = scope.launch {
+            do {
+                // Work reports no progress, so the lock is refreshed here while it runs.
+                acquireWakeLock()
+                val ended = withTimeoutOrNull(WAKE_LOCK_REFRESH_MS) { session.work.running.first { work !in it } }
+            } while (ended == null)
+            session.work.ending(work)?.let {
+                SxmicNotices.showEnding(applicationContext, work.kind, it, computerOf(work.deviceId))
+            }
+            leave()
+        }
+    }
+
+    /** The runner is done: stops the service, unless something was accepted while it ended. */
+    private suspend fun leave() = withContext(Dispatchers.Main) {
+        runner = null
+        val next = session.work.running.value.firstOrNull() ?: return@withContext stopNow()
+        session.setServiceRunning(false)
+        goForeground(next)
+        stayFor(next)
     }
 
     private fun begin() {
@@ -77,10 +156,7 @@ class SxmicSyncService : Service() {
             }
             // The job's own computer, whichever one is current.
             val api = job?.let { session.apiOf(it.deviceId) }
-            if (job == null || api == null) {
-                stopNow()
-                return@launch
-            }
+            if (job == null || api == null) return@launch leave()
             val outcome = SxmicJobRunner(
                 api = api,
                 files = AndroidSxmicSongFiles(
@@ -91,19 +167,14 @@ class SxmicSyncService : Service() {
                 library = sxmicLibraryReader(applicationContext)::state,
                 onProgress = ::onProgress,
             ).run(job.jobId)
-            when (outcome) {
-                SxmicRunOutcome.PairingLost ->
-                    session.computers.list.value.byDevice(job.deviceId)?.let {
-                        session.forget(it.id, removedOnPc = true)
-                    }
-
-                SxmicRunOutcome.JobGone -> session.storedJob.clear()
-
-                else -> session.storedJob.update { sxmicJobAfter(it, outcome) }
+            val computer = computerOf(job.deviceId)
+            session.settle(job, outcome)
+            sxmicEnding(outcome)?.let {
+                SxmicNotices.showEnding(applicationContext, SxmicRequestKind.fromWire(job.kind), it, computer)
             }
             if (outcome == SxmicRunOutcome.PcUnreachable) session.reportOwedPause()
             session.pingSoon()
-            stopNow()
+            leave()
         }
     }
 
@@ -123,7 +194,7 @@ class SxmicSyncService : Service() {
         runner?.cancel()
         runner = null
         session.launchDetached {
-            session.storedJob.update { it.copy(serviceRunning = false, lastPause = reason.wire, pauseReported = false) }
+            session.recordPause(reason)
             withContext(Dispatchers.Main) { stopNow() }
             session.reportOwedPause()
         }
@@ -147,7 +218,8 @@ class SxmicSyncService : Service() {
     private fun stopNow() {
         releaseHolds()
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        // A start that is on its way keeps the service: it must reach startForeground.
+        stopSelf(lastStartId)
     }
 
     private fun acquireWakeLock() {
@@ -170,19 +242,21 @@ class SxmicSyncService : Service() {
     companion object {
         private const val ACTION_STOP = "com.v1per.synthx.sxmic.STOP"
         private const val ACTION_CANCEL = "com.v1per.synthx.sxmic.CANCEL"
+        private const val ACTION_WORK = "com.v1per.synthx.sxmic.WORK"
         private const val WAKE_LOCK_TAG = "synthX:sxmicTransfer"
         private const val WAKE_LOCK_TIMEOUT_MS = 10 * 60 * 1_000L
+        private const val WAKE_LOCK_REFRESH_MS = WAKE_LOCK_TIMEOUT_MS / 2
         private const val NOTIFY_EVERY_MS = 1_000L
 
-        /** Starts the service from the visible page. False when Android refuses (the app is not in front). */
-        fun start(context: Context): Boolean = try {
-            ContextCompat.startForegroundService(context, Intent(context, SxmicSyncService::class.java))
-            true
-        } catch (_: IllegalStateException) {
-            false
-        } catch (_: SecurityException) {
-            false
-        }
+        /** Starts the stored job from the visible page. False when Android refuses (the app is not in front). */
+        fun start(context: Context): Boolean = start(context, Intent(context, SxmicSyncService::class.java))
+
+        /** Keeps the app in the foreground while the accepted work runs. False when Android refuses. */
+        fun startForWork(context: Context): Boolean =
+            start(context, Intent(context, SxmicSyncService::class.java).setAction(ACTION_WORK))
+
+        private fun start(context: Context, intent: Intent): Boolean =
+            sxmicForegroundAllowed { ContextCompat.startForegroundService(context, intent) }
 
         internal fun stopIntent(context: Context): Intent =
             Intent(context, SxmicSyncService::class.java).setAction(ACTION_STOP)
@@ -190,28 +264,4 @@ class SxmicSyncService : Service() {
         internal fun cancelIntent(context: Context): Intent =
             Intent(context, SxmicSyncService::class.java).setAction(ACTION_CANCEL)
     }
-}
-
-/**
- * The stored job after a run ended with [outcome]. A run interrupted by a restore keeps `service_running`, so the
- * page resumes it like after a reboot.
- */
-internal fun sxmicJobAfter(state: SxmicJobState, outcome: SxmicRunOutcome): SxmicJobState = when (outcome) {
-    SxmicRunOutcome.Interrupted -> state
-
-    SxmicRunOutcome.PcUnreachable -> state.copy(
-        serviceRunning = false,
-        lastPause = SxmicPauseReason.PC_UNREACHABLE.wire,
-        pauseReported = false,
-    )
-
-    is SxmicRunOutcome.Paused -> state.copy(
-        serviceRunning = false,
-        lastPause = outcome.job.reason,
-        pauseReported = true,
-    )
-
-    is SxmicRunOutcome.Stopped -> state.copy(serviceRunning = false, stoppedOnError = true)
-
-    else -> state.copy(serviceRunning = false)
 }

@@ -58,6 +58,7 @@ internal data class MetadataChunkWire(
     val entries: List<JsonObject>,
 )
 
+/** [neededCovers]: the chunk's covers the PC does not hold yet; null from an sXmic that does not say (send them all). */
 @Serializable
 internal data class MetadataChunkAnswer(
     val duplicate: Boolean = false,
@@ -65,6 +66,7 @@ internal data class MetadataChunkAnswer(
     @SerialName("received_entries") val receivedEntries: Int = 0,
     @SerialName("total_chunks") val totalChunks: Int = 0,
     @SerialName("total_entries") val totalEntries: Int = 0,
+    @SerialName("needed_covers") val neededCovers: List<String>? = null,
 )
 
 /**

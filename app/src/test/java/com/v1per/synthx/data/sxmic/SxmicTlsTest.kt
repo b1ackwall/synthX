@@ -1,5 +1,6 @@
 package com.v1per.synthx.data.sxmic
 
+import java.net.Socket
 import com.v1per.synthx.ui.testing.TestTimeouts
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
@@ -286,5 +287,16 @@ class SxmicTlsTest {
         const val SESSION = "WhfA_-4LXlUQ"
         const val DEVICE_ID = "d_6yuQMIee0j9E"
         const val DEVICE_KEY = "FH80gxmOjqV-XKYIOMt3DefZUd_ZveZzRFcxfZhEhNk"
+    }
+
+    /** Packet delaying would hold back the last small packet of a call until the PC's delayed acknowledgement. */
+    @Test fun thePlainSocketUnderTlsSendsAtOnce() = withServer(listOf(certA)) { server ->
+        val seen = mutableListOf<Boolean>()
+        val factory = sxmicSocketFactory(FingerprintTrustManager(certA.fingerprint)) { seen += it.tcpNoDelay }
+        Socket(server.endpoint.host, server.endpoint.port).use { plain ->
+            assertFalse(plain.tcpNoDelay, "the platform's default")
+            factory.createSocket(plain, server.endpoint.host, server.endpoint.port, true).close()
+        }
+        assertTrue(seen.first(), "before anything is sent")
     }
 }

@@ -215,7 +215,7 @@ internal class SxmicViewModelComputersTest : SxmicViewModelTestBase() {
         val vm = viewModel()
         val visible = vm.show()
         val sent = CompletableDeferred<Unit>()
-        session!!.startMetadataSend("r_send") {
+        session!!.work.startMetadataSend("r_send") {
             sent.await()
             SxmicMetadataSendState.Closed("r_send")
         }

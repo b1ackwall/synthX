@@ -234,7 +234,7 @@ class SxmicComputersTest {
         assertNull(session.lockNow())
 
         val release = kotlinx.coroutines.CompletableDeferred<Unit>()
-        session.startMetadataSend("r_1") {
+        session.work.startMetadataSend("r_1") {
             release.await()
             SxmicMetadataSendState.Closed("r_1")
         }
@@ -244,7 +244,7 @@ class SxmicComputersTest {
         assertNull(session.lockNow())
 
         val plays = kotlinx.coroutines.CompletableDeferred<Unit>()
-        session.startHistoryRun("r_2") {
+        session.work.startHistoryRun("r_2") {
             plays.await()
             SxmicHistoryRunState.Closed("r_2")
         }
