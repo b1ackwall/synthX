@@ -60,7 +60,9 @@ class SxmicJobRunnerTest {
         },
         clock = { now },
         onProgress = { progress += it },
+        onReach = { reach += it },
     )
+    private val reach = mutableListOf<Boolean>()
 
     private var libraryReadable = true
     private val messageSong = "dbe6c9a6e4e84ffdda1fa6c965eddec882db882eeef7b344319e95d94c3c5dbb"
@@ -387,6 +389,12 @@ class SxmicJobRunnerTest {
         assertEquals(SxmicRunOutcome.PcUnreachable, run())
         assertTrue(now >= SxmicJobRunner.UNREACHABLE_LIMIT_MS, "gave up after $now ms")
         assertTrue(now < SxmicJobRunner.UNREACHABLE_LIMIT_MS + 6 * 60_000, "not much later ($now ms)")
+    }
+
+    @Test fun aPcThatGoesMissingIsReportedAndSoIsItsReturn() {
+        repeat(2) { api.jobs += SxmicOutcome.Failed(SxmicFailure.Unreachable) }
+        assertIs<SxmicRunOutcome.Finished>(run())
+        assertEquals(listOf(true, true, false), reach)
     }
 
     @Test fun eightRefusedStepsInARowStopTheRun() {

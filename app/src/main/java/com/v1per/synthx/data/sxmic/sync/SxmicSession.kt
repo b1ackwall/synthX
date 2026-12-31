@@ -5,17 +5,24 @@ import com.v1per.synthx.data.sxmic.LibraryFingerprintWire
 import com.v1per.synthx.data.sxmic.SxmicBackoff
 import com.v1per.synthx.data.sxmic.SxmicSyncApi
 import com.v1per.synthx.data.sxmic.SxmicFailure
+import com.v1per.synthx.data.sxmic.SxmicFoundComputer
+import com.v1per.synthx.data.sxmic.SxmicNoDiscovery
 import com.v1per.synthx.data.sxmic.SxmicOutcome
 import com.v1per.synthx.data.sxmic.SxmicPairing
+import com.v1per.synthx.data.sxmic.SxmicComputer
 import com.v1per.synthx.data.sxmic.SxmicComputerStore
+import com.v1per.synthx.data.sxmic.SxmicDiscovery
+import com.v1per.synthx.data.sxmic.SxmicEndpoint
 import com.v1per.synthx.data.sxmic.SxmicPauseReason
 import com.v1per.synthx.data.sxmic.SxmicPermissionCheck
 import com.v1per.synthx.data.sxmic.SxmicRequest
 import com.v1per.synthx.data.sxmic.SxmicService
+import com.v1per.synthx.data.sxmic.shortId
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,6 +30,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -36,7 +44,8 @@ import kotlinx.coroutines.withContext
  * Several computers may be saved ([computers]); one is current. It is chosen once per process ([startApp]) and as the
  * sXmic page is entered while no computer answers ([enterPage]): by [SxmicComputerPicker], or as the computer of an
  * open transfer. [select] is the user's choice. Nothing else changes it: a computer that stops answering stays
- * current. While [lock] is set it cannot be changed at all.
+ * current. While [lock] is set it cannot be changed at all. A computer found at a new address ([followAddresses]) is
+ * still the same one.
  *
  * The ping loop runs only while synthX is on screen: the app holds it on every page once a computer is saved
  * ([Holder.APP]), and the sXmic page while it is visible ([Holder.PAGE]). The transfer service never pings (its own
@@ -51,12 +60,14 @@ class SxmicSession internal constructor(
     val permission: SxmicPermissionCheck,
     private val scope: CoroutineScope,
     private val io: CoroutineDispatcher,
-    private val apiFactory: (SxmicPairing) -> SxmicSyncApi,
+    /** The API of a computer whose pairing is read again for every call: its address may change. */
+    private val apiFactory: (() -> SxmicPairing) -> SxmicSyncApi,
     private val clock: () -> Long = System::currentTimeMillis,
     /** This phone's library fingerprint, or null when it cannot be read; it must not throw. */
     library: suspend () -> LibraryFingerprintWire? = { null },
     /** False in release and benchmark builds: they never connect. */
     val enabled: Boolean = true,
+    private val discovery: SxmicDiscovery = SxmicNoDiscovery,
 ) {
     /** Who may hold the heartbeat, each only while synthX is on screen (PROTOCOL.md 10.1). */
     enum class Holder {
@@ -113,11 +124,22 @@ class SxmicSession internal constructor(
         sxmicLock(job, running, send, run, answer)
     }.distinctUntilChanged()
 
+    private val finder = SxmicAddressFinder(discovery, service, permission)
+    private val follower =
+        SxmicAddressFollower(finder, _state, computers.list, _serviceRunning) { computer, endpoint ->
+            if (moveTo(computer, endpoint) != null) pingSoon()
+        }
+
     private val rounds = SxmicHeartbeat(
         state = _state,
         computers = computers,
         service = service,
         permission = permission,
+        findMoved = { computer, limitMs ->
+            var moved: SxmicComputer? = null
+            finder.search(listOf(computer), limitMs) { found, endpoint -> moved = moveTo(found, endpoint) }
+            moved
+        },
         libraryCheck = SxmicLibraryCheck(scope, library) { deviceId ->
             apiOf(deviceId)?.takeIf { _state.value.pairing?.deviceId == deviceId }
         },
@@ -248,8 +270,48 @@ class SxmicSession internal constructor(
     /** Sends the next heartbeat now: a held ping is given up and a new one sent (the PC answers the older one). */
     fun pingSoon() = heartbeat.wake()
 
-    /** Tries an unreachable computer again now, and every few seconds at first; a ping in flight is left alone. */
-    fun retrySoon() = heartbeat.retrySoon()
+    /**
+     * Tries an unreachable computer again now, and every few seconds at first, and looks for it on the network again; a
+     * ping in flight is left alone.
+     */
+    fun retrySoon() {
+        heartbeat.retrySoon()
+        follower.searchAgain()
+    }
+
+    /**
+     * Finds a computer again whose address changed (PROTOCOL.md 4.4); returns only when cancelled. Run while synthX is
+     * on screen and while a transfer runs, and never unless [enabled].
+     */
+    suspend fun followAddresses() {
+        if (enabled) follower.follow()
+    }
+
+    /** The running transfer lost its computer, or reached it again. */
+    fun noteTransferReach(lost: Boolean) =
+        follower.noteTransfer(computers.list.value.byDevice(storedJob.current.value?.deviceId)?.id?.takeIf { lost })
+
+    /** The sXmic computers on the network that are not saved here, searched for while collected. */
+    fun newComputers(): Flow<List<SxmicFoundComputer>> = if (!enabled) {
+        emptyFlow()
+    } else {
+        combine(discovery.found(), computers.list) { found, list ->
+            found.filter { new -> list.computers.none { it.shortId == new.shortId } }
+        }
+    }
+
+    /**
+     * Saves [endpoint], at which the computer just proved to be [computer]. Null when it is no longer saved, or when it
+     * could not be written: then the old address stays.
+     */
+    private suspend fun moveTo(computer: SxmicComputer, endpoint: SxmicEndpoint): SxmicComputer? =
+        withContext(NonCancellable) {
+            val saved = computers.list.value.byId(computer.id) ?: return@withContext null
+            if (saved.pairing.endpoint == endpoint) return@withContext saved
+            val moved = computers.move(saved.id, endpoint) ?: return@withContext null
+            _state.update { if (it.pairing?.computerId == moved.id) it.copy(pairing = moved.pairing) else it }
+            moved
+        }
 
     /** How long [request] stays open if nothing happens, by the computer's clock; null when it does not expire. */
     fun millisUntilExpiry(request: SxmicRequest): Long? = request.expiresAtSeconds?.let {
@@ -309,7 +371,10 @@ class SxmicSession internal constructor(
     /** Called by the service as a transfer starts and stops ([work] has its own state). */
     fun setServiceRunning(running: Boolean) {
         _serviceRunning.value = running
-        if (!running) _jobProgress.value = null
+        if (!running) {
+            _jobProgress.value = null
+            follower.noteTransfer(lost = null)
+        }
     }
 
     fun publishProgress(progress: SxmicJobProgress?) {
@@ -337,11 +402,14 @@ class SxmicSession internal constructor(
     }
 
     /** The sync API of the current pairing, or null when there is none. */
-    internal fun api(): SxmicSyncApi? = _state.value.pairing?.let(apiFactory)
+    internal fun api(): SxmicSyncApi? = _state.value.pairing?.let(::apiFor)
 
     /** The sync API of the saved computer that knows this phone as [deviceId], current or not. */
     internal fun apiOf(deviceId: String): SxmicSyncApi? =
-        computers.list.value.byDevice(deviceId)?.pairing?.let(apiFactory)
+        computers.list.value.byDevice(deviceId)?.pairing?.let(::apiFor)
+
+    private fun apiFor(pairing: SxmicPairing): SxmicSyncApi =
+        apiFactory { computers.list.value.byId(pairing.computerId)?.pairing ?: pairing }
 
     /** The stored job, when it is the current computer's. */
     suspend fun loadJob(): SxmicJobState? {

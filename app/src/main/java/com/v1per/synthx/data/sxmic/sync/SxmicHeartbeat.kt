@@ -1,5 +1,6 @@
 package com.v1per.synthx.data.sxmic.sync
 
+import com.v1per.synthx.data.sxmic.SxmicComputer
 import com.v1per.synthx.data.sxmic.SxmicFailure
 import com.v1per.synthx.data.sxmic.SxmicOutcome
 import com.v1per.synthx.data.sxmic.SxmicPermissionCheck
@@ -21,6 +22,8 @@ internal class SxmicHeartbeat(
     private val computers: SxmicComputers,
     private val service: SxmicService,
     private val permission: SxmicPermissionCheck,
+    /** Looks for a computer at another address for the given time, and saves the one it was found at. */
+    private val findMoved: suspend (SxmicComputer, Long) -> SxmicComputer?,
     private val libraryCheck: SxmicLibraryCheck,
     private val clock: () -> Long,
     /** The computer with this ID is being unpaired: its 401 is no news. */
@@ -38,7 +41,8 @@ internal class SxmicHeartbeat(
         val candidates = computers.list.value.byLastUse
         if (!mayConnect()) return SxmicBeat.FAILED
         val failures = ConcurrentHashMap<String, SxmicFailure>()
-        val found = SxmicComputerPicker { computer ->
+        val search: suspend (SxmicComputer) -> SxmicComputer? = { findMoved(it, SxmicComputerPicker.GRACE_MS) }
+        val found = SxmicComputerPicker(search = search) { computer ->
             when (val answer = service.identify(computer.pairing.endpoint, computer.pairing.fingerprint)) {
                 is SxmicOutcome.Ok -> true
 

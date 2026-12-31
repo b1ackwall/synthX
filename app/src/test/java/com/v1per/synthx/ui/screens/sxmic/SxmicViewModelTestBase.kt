@@ -20,6 +20,7 @@ import com.v1per.synthx.data.sxmic.SxmicRequestKind
 import com.v1per.synthx.data.sxmic.SxmicRequestState
 import com.v1per.synthx.data.sxmic.sync.FakePairingService
 import com.v1per.synthx.data.sxmic.sync.FakeComputerStore
+import com.v1per.synthx.data.sxmic.sync.FakeDiscovery
 import com.v1per.synthx.data.sxmic.sync.FakeSyncApi
 import com.v1per.synthx.data.sxmic.sync.SxmicJobState
 import com.v1per.synthx.data.sxmic.sync.SxmicJobStore
@@ -67,6 +68,7 @@ internal abstract class SxmicViewModelTestBase {
     protected val service = FakePairingService()
     protected val store = FakeComputerStore()
     protected val api = FakeSyncApi()
+    protected val discovery = FakeDiscovery()
     protected var granted = true
     protected var serviceStarts = 0
     protected var serviceStops = 0
@@ -135,6 +137,7 @@ internal abstract class SxmicViewModelTestBase {
         apiFactory = { api },
         clock = { nowMillis },
         enabled = enabled,
+        discovery = discovery,
     ).also { session = it }
 
     /** The one sync controller of the process. */

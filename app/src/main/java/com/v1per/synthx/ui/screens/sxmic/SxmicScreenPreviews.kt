@@ -6,6 +6,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import com.v1per.synthx.R
+import com.v1per.synthx.data.sxmic.SxmicEndpoint
+import com.v1per.synthx.data.sxmic.SxmicFoundComputer
 import com.v1per.synthx.data.sxmic.SxmicPauseReason
 import com.v1per.synthx.data.sxmic.SxmicRequestKind
 import com.v1per.synthx.data.sxmic.SxmicRequestState
@@ -41,6 +43,9 @@ private fun PreviewFrame(
                     code = code,
                     onAddressChange = {},
                     onCodeChange = {},
+                    onChoose = {},
+                    onEnterAddress = {},
+                    onAllowSearch = {},
                     onSubmit = {},
                     onCancel = {},
                 ),
@@ -63,12 +68,21 @@ private fun SxmicNoComputerPreview() {
     PreviewFrame(SxmicUiState(loading = false))
 }
 
+@Preview(name = "sXmic: found on the network", showBackground = true)
+@Composable
+private fun SxmicFoundPreview() {
+    val found = listOf("192.168.1.20", "192.168.1.21").mapIndexed { index, host ->
+        SxmicFoundComputer("0000000$index", listOf(SxmicEndpoint(host, SxmicEndpoint.DEFAULT_PORT)))
+    }
+    PreviewFrame(PreviewConnected.copy(form = SxmicFormState(open = true, found = found)))
+}
+
 @Preview(name = "sXmic: code step with an error", showBackground = true)
 @Composable
 private fun SxmicPairingErrorPreview() {
     PreviewFrame(
         PreviewConnected.copy(
-            form = SxmicFormState(open = true, codeStep = true, error = R.string.sxmic_error_code_used),
+            form = SxmicFormState(open = true, step = SxmicFormStep.CODE, error = R.string.sxmic_error_code_used),
         ),
         address = "192.168.1.21",
     )

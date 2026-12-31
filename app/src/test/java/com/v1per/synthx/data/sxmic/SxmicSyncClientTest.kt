@@ -17,6 +17,7 @@ import java.security.MessageDigest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -391,6 +392,31 @@ class SxmicSyncClientTest {
     private fun withReplay(block: (SxmicSyncClient, Replay) -> Unit) {
         val replay = Replay(examples)
         withServer({ replay.answer(it) }) { _, client -> block(client, replay) }
+    }
+
+    @Test fun oneClientFollowsItsComputerToANewAddress() = withServer(
+        handler = { SxmicTestServer.Response(204, "") },
+    ) { server, _ ->
+        var pairing = SxmicSyncFixtures.PAIRING.let {
+            val gone = SxmicEndpoint("127.0.0.1", 1)
+            SxmicPairing(it.deviceId, it.deviceName, certificate.fingerprint, gone, 10, it.deviceKey)
+        }
+        val client = SxmicSyncClient({ pairing })
+        val body = SxmicUploadBody { _, _ -> }
+        val song = SxmicUploadSong("a".repeat(64), 0, "mp3")
+        runBlocking {
+            assertEquals(SxmicOutcome.Failed(SxmicFailure.Unreachable), client.job(SxmicSyncFixtures.JOB_ID))
+            assertEquals(
+                SxmicOutcome.Failed(SxmicFailure.Unreachable),
+                client.upload(SxmicSyncFixtures.JOB_ID, song, body),
+            )
+            pairing = pairing.withEndpoint(server.endpoint)
+            assertNotEquals(SxmicOutcome.Failed(SxmicFailure.Unreachable), client.job(SxmicSyncFixtures.JOB_ID))
+            assertNotEquals(
+                SxmicOutcome.Failed(SxmicFailure.Unreachable),
+                client.upload(SxmicSyncFixtures.JOB_ID, song, body),
+            )
+        }
     }
 
     private fun withServer(

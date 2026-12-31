@@ -108,15 +108,22 @@ internal interface SxmicSyncApi {
 
 /**
  * [SxmicSyncApi] over [SxmicHttpClient] for one pairing: every call pins its fingerprint and carries its device
- * key. Calls run on [io] under [SxmicCallGuard], so cancelling the caller closes the connection at once. IDs from
- * the PC are checked before they become part of a path.
+ * key. [pairing] is read for every call, so one client follows its computer to a new address. Calls run on [io] under
+ * [SxmicCallGuard], so cancelling the caller closes the connection at once. IDs from the PC are checked before they
+ * become part of a path.
  */
 internal class SxmicSyncClient(
-    private val pairing: SxmicPairing,
+    private val pairing: () -> SxmicPairing,
     private val http: SxmicHttpClient = SxmicHttpClient(),
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val stallMs: Long = SxmicSyncLimits.UPLOAD_STALL_MS,
 ) : SxmicSyncApi {
+    constructor(
+        pairing: SxmicPairing,
+        http: SxmicHttpClient = SxmicHttpClient(),
+        io: CoroutineDispatcher = Dispatchers.IO,
+        stallMs: Long = SxmicSyncLimits.UPLOAD_STALL_MS,
+    ) : this({ pairing }, http, io, stallMs)
 
     override suspend fun request(requestId: String) = requestCall(requestId, "GET", "", null)
 
@@ -235,6 +242,7 @@ internal class SxmicSyncClient(
         body: SxmicUploadBody,
     ): SxmicOutcome<SxmicUploadState> {
         if (!isJobId(jobId) || !SxmicSongId.isSongId(song.id)) return malformed()
+        val pairing = pairing()
         val answer = guarded { control ->
             http.upload(
                 endpoint = pairing.endpoint,
@@ -344,6 +352,7 @@ internal class SxmicSyncClient(
         contentType: String = SxmicHttpClient.JSON,
         maxBodyBytes: Int = SxmicHttpClient.MAX_BODY_BYTES,
     ): SxmicOutcome<SxmicHttpResponse> = guarded { control ->
+        val pairing = pairing()
         http.execute(
             endpoint = pairing.endpoint,
             method = method,

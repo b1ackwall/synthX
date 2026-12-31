@@ -190,7 +190,7 @@ class SxmicWireCompatibilityTest {
         permission = SxmicPermissionCheck(sdkInt = 36) { false },
         scope = scope,
         io = Dispatchers.IO,
-        apiFactory = { SxmicSyncClient(it) },
+        apiFactory = { SxmicSyncClient(it()) },
     )
 
     private fun assumeConfigured() {

@@ -68,6 +68,12 @@ data class SxmicUiState(
 
     /** With no computer at all there is nothing to show but the form. */
     val formVisible: Boolean get() = !loading && (form.open || (computers.isEmpty() && locked == 0))
+
+    val maySearch: Boolean
+        get() = permission == SxmicPermissionState.NotRequired || permission == SxmicPermissionState.Granted
+
+    /** The network is searched for as long as the form is open. */
+    val searching: Boolean get() = formVisible && !form.pairsAgain && maySearch
 }
 
 /** The rows by label, so they do not move as computers connect. */

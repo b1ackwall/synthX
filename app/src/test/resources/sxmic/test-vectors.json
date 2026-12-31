@@ -199,15 +199,25 @@
       }
     }
   ],
-  "qr": {
-    "pair": "sxmic://pair?v=1&i=WhfA_-4LXlUQ&s=DkNYtH1XCl3B4IaXcj0_1g&f=PjWuf4IC1Hbrq-IyIINoxmp__Q1aiIC8find0qy_A6Q&p=8713&a=192.168.50.20&a=10.20.30.40",
-    "locate": "sxmic://locate?v=1&f=PjWuf4IC1Hbrq-IyIINoxmp__Q1aiIC8find0qy_A6Q&p=8713&a=192.168.50.20&a=10.20.30.40",
-    "note": "invented values from \"pairing\"; 192.168.50.20 and 10.20.30.40 are invented private addresses (the phone rejects any other kind)"
+  "announcement": {
+    "note": "the mDNS announcement of a computer with the invented certificate of \"pairing\" (section 4.2); 192.168.50.20 and 10.20.30.40 are invented private addresses",
+    "type": "_sxmic._tcp.local.",
+    "id": "3e35ae7f",
+    "instance": "sxmic-3e35ae7f._sxmic._tcp.local.",
+    "host": "sxmic-3e35ae7f.local.",
+    "port": 8713,
+    "txt": {
+      "v": "1",
+      "id": "3e35ae7f"
+    },
+    "addresses": [
+      "192.168.50.20",
+      "10.20.30.40"
+    ]
   },
   "pairing": {
     "note": "invented values; PROTOCOL.md sections 4 and 5. Each line of a proof or confirm message is joined with \\n (LF), ASCII, no trailing newline",
     "session_id": "WhfA_-4LXlUQ",
-    "secret": "DkNYtH1XCl3B4IaXcj0_1g",
     "code": {
       "display": "7KQM-4ZPX",
       "normalised": "7KQM4ZPX",
@@ -237,11 +247,6 @@
     "proof_message_code": "SXMIC-PAIR-PROOF-1\ncode\nWhfA_-4LXlUQ\nnQPywatrIsZH4OY4x2SriQ\nPjWuf4IC1Hbrq-IyIINoxmp__Q1aiIC8find0qy_A6Q",
     "confirm_message_code": "SXMIC-PAIR-CONFIRM-1\ncode\nWhfA_-4LXlUQ\nnQPywatrIsZH4OY4x2SriQ\nPjWuf4IC1Hbrq-IyIINoxmp__Q1aiIC8find0qy_A6Q\nd_6yuQMIee0j9E",
     "routes": {
-      "qr": {
-        "key_hex": "0e4358b47d570a5dc1e08697723d3fd6",
-        "proof": "mS2tf-a1JJXD4aPre63lczJWDlvoFPVdpnDb5o_kk3M",
-        "confirm": "oFYEObl2KBywpYLRc4Y-HGRW0Qi8cIT1ilCh6EYtTLU"
-      },
       "code": {
         "key_hex": "22da23bb83da9394818e94b825d063db5d38420d77a266ca8feaa69aa279f297",
         "proof": "iY7168JUhEZ3-tzrY2lixZhAGIK8qfJZ8aIvNH83m6Y",

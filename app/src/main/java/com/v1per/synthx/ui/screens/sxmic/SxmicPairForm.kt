@@ -18,6 +18,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import com.v1per.synthx.R
+import com.v1per.synthx.data.sxmic.SxmicFoundComputer
 import com.v1per.synthx.ui.components.LoadErrorText
 import com.v1per.synthx.ui.components.LoadingIndicator
 import com.v1per.synthx.ui.components.SynthXButtonPair
@@ -38,18 +39,47 @@ internal class SxmicFormFields(
     val code: String,
     val onAddressChange: (String) -> Unit,
     val onCodeChange: (String) -> Unit,
+    val onChoose: (SxmicFoundComputer) -> Unit,
+    val onEnterAddress: () -> Unit,
+    val onAllowSearch: () -> Unit,
     val onSubmit: () -> Unit,
     val onCancel: () -> Unit,
 )
 
 /**
- * Add computer: the address first, and the code only once the computer there turned out to need one. The address stays
- * editable until then.
+ * Add computer: one that was found on the network or a typed address first, and the code only once the computer there
+ * turned out to need one. The address stays editable until then.
  */
 @Composable
-internal fun SxmicPairForm(state: SxmicFormState, fields: SxmicFormFields, showCancel: Boolean, enabled: Boolean) {
+internal fun SxmicPairForm(
+    state: SxmicFormState,
+    fields: SxmicFormFields,
+    permission: SxmicPermissionState,
+    showCancel: Boolean,
+    enabled: Boolean,
+) {
     HorizontalDivider(thickness = Strokes.Hairline, color = Hairline)
     SectionHeader(title = stringResource(R.string.sxmic_section_add))
+    if (state.step == SxmicFormStep.FIND) {
+        SxmicFoundList(state, fields, permission, showCancel, enabled)
+    } else {
+        TypedForm(state, fields, showCancel, enabled)
+    }
+}
+
+/** What the last step came to, or that it runs. */
+@Composable
+internal fun SxmicFormStatus(state: SxmicFormState) {
+    state.error?.let { LoadErrorText(message = stringResource(it), modifier = Modifier.fillMaxWidth()) }
+    if (state.busy) {
+        LoadingIndicator(modifier = Modifier.padding(vertical = Spacing.sm))
+        val text = if (state.codeStep) R.string.sxmic_pairing else R.string.sxmic_address_checking
+        SxmicStatusLine(text = stringResource(text), tone = SxmicTone.Normal)
+    }
+}
+
+@Composable
+private fun TypedForm(state: SxmicFormState, fields: SxmicFormFields, showCancel: Boolean, enabled: Boolean) {
     state.rejectedBy?.let { SxmicStatusLine(stringResource(R.string.sxmic_key_rejected, it), SxmicTone.Normal) }
     val hint = if (state.codeStep) R.string.sxmic_code_hint else R.string.sxmic_address_hint
     SxmicStatusLine(text = stringResource(hint), tone = SxmicTone.Normal)
@@ -88,12 +118,7 @@ internal fun SxmicPairForm(state: SxmicFormState, fields: SxmicFormFields, showC
             )
         }
     }
-    state.error?.let { LoadErrorText(message = stringResource(it), modifier = Modifier.fillMaxWidth()) }
-    if (state.busy) {
-        LoadingIndicator(modifier = Modifier.padding(vertical = Spacing.sm))
-        val text = if (state.codeStep) R.string.sxmic_pairing else R.string.sxmic_address_checking
-        SxmicStatusLine(text = stringResource(text), tone = SxmicTone.Normal)
-    }
+    SxmicFormStatus(state)
     val submitButton: @Composable () -> Unit = {
         SynthXPrimaryButton(
             onClick = fields.onSubmit,

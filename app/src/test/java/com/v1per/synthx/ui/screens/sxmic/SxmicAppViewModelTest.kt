@@ -49,6 +49,20 @@ internal class SxmicAppViewModelTest : SxmicViewModelTestBase() {
 
     // The connection
 
+    @Test fun aMissingComputerIsLookedForOnlyOnScreenAndAgainAsTheNetworkChanges() {
+        val app = asking()
+        service.pingResult = { unreachable }
+        service.identifyResult = { _, _ -> unreachable }
+        val visible = app.show()
+        assertEquals(1, discovery.running)
+        networkChanges.tryEmit(Unit)
+        assertEquals(2, discovery.searches)
+        visible.cancel()
+        assertEquals(0, discovery.running)
+        scheduler.advanceTimeBy(600_000)
+        assertEquals(2, discovery.searches)
+    }
+
     @Test fun withoutASavedComputerNothingRuns() {
         val app = appViewModel()
         val visible = app.show()

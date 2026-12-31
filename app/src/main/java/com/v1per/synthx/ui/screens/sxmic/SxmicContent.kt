@@ -53,7 +53,13 @@ internal fun SxmicContent(
             (state.selected != null && state.connection == SxmicConnection.PermissionNeeded)
         if (permissionBlocked) SxmicPermissionDenied(onOpenAppSettings = onOpenAppSettings)
         if (state.formVisible) {
-            SxmicPairForm(state = state.form, fields = form, showCancel = state.form.open, enabled = state.lock == null)
+            SxmicPairForm(
+                state = state.form,
+                fields = form,
+                permission = state.permission,
+                showCancel = state.form.open,
+                enabled = state.lock == null,
+            )
         }
         SxmicJobSection(state = sync, actions = syncActions)
         val selected = state.selected

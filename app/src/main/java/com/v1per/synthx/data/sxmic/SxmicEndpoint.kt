@@ -5,6 +5,9 @@ data class SxmicEndpoint(val host: String, val port: Int) {
     /** `host:port`, as the PC page shows it. */
     val display: String get() = "$host:$port"
 
+    /** This phone itself. */
+    val isLoopback: Boolean get() = host.startsWith("127.")
+
     companion object {
         const val DEFAULT_PORT = 8713
         private const val MAX_PORT = 65_535

@@ -157,6 +157,11 @@ class SxmicSyncService : Service() {
             // The job's own computer, whichever one is current.
             val api = job?.let { session.apiOf(it.deviceId) }
             if (job == null || api == null) return@launch leave()
+            // The computer may get another address while it is sent to, whether or not synthX is on screen.
+            val following = launch {
+                launch { sxmicNetworkChanges(applicationContext).collect { session.retrySoon() } }
+                session.followAddresses()
+            }
             val outcome = SxmicJobRunner(
                 api = api,
                 files = AndroidSxmicSongFiles(
@@ -166,7 +171,9 @@ class SxmicSyncService : Service() {
                 vectors = RoomSxmicVectorStore(SxmicVectorDatabase.getInstance(applicationContext).vectorDao()),
                 library = sxmicLibraryReader(applicationContext)::state,
                 onProgress = ::onProgress,
+                onReach = session::noteTransferReach,
             ).run(job.jobId)
+            following.cancel()
             val computer = computerOf(job.deviceId)
             session.settle(job, outcome)
             sxmicEnding(outcome)?.let {

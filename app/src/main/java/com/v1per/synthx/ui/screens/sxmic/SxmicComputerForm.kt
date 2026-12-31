@@ -6,6 +6,7 @@ import com.v1per.synthx.data.sxmic.FileSxmicComputerStore
 import com.v1per.synthx.data.sxmic.SxmicComputer
 import com.v1per.synthx.data.sxmic.SxmicEndpoint
 import com.v1per.synthx.data.sxmic.SxmicFailure
+import com.v1per.synthx.data.sxmic.SxmicFoundComputer
 import com.v1per.synthx.data.sxmic.SxmicOutcome
 import com.v1per.synthx.data.sxmic.SxmicPairing
 import com.v1per.synthx.data.sxmic.SxmicPairingResult
@@ -22,21 +23,40 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** The Add computer form: first only the address, then the code when the computer there needs one. */
+/** What the Add computer form asks for. */
+enum class SxmicFormStep {
+    /** Which of the computers found on the network it is. */
+    FIND,
+
+    /** The address, typed. */
+    ADDRESS,
+
+    /** The code, as the computer there needs one. */
+    CODE,
+}
+
+/** The Add computer form. */
 data class SxmicFormState(
     val open: Boolean = false,
-    val codeStep: Boolean = false,
+    val step: SxmicFormStep = SxmicFormStep.FIND,
+    /** The computers on the network that are not saved yet. */
+    val found: List<SxmicFoundComputer> = emptyList(),
+    /** Pairing with a saved computer again: there is nothing to find. */
+    val pairsAgain: Boolean = false,
     val busy: Boolean = false,
     @param:StringRes val error: Int? = null,
     /** The saved computer that no longer accepts this phone's key, by name: why a code is needed again. */
     val rejectedBy: String? = null,
-)
+) {
+    val codeStep: Boolean get() = step == SxmicFormStep.CODE
+}
 
 /**
  * Adding a computer, moving a saved one to a new address, and pairing again after a certificate change.
  *
- * The address step asks who answers there, with no key and no code. A saved computer keeps its key: its address is
- * updated and it is current. Any other certificate, and a saved computer that rejects the key, needs a code.
+ * A computer is picked from those found on the network, or its address is typed. The next step is the same: it asks who
+ * answers there, with no key and no code. A saved computer keeps its key: its address is updated and it is current. Any
+ * other certificate, and a saved computer that rejects the key, needs a code.
  */
 internal class SxmicComputerForm(
     private val session: SxmicSession,
@@ -70,27 +90,49 @@ internal class SxmicComputerForm(
 
     fun openAdd() {
         if (session.lockNow() != null || session.computers.list.value.isFull) return
-        open(address = "", replacing = null, codeStep = false)
+        open(SxmicFormStep.FIND)
+    }
+
+    /** What the search found; nothing once it has ended. */
+    fun onFound(found: List<SxmicFoundComputer>) = _state.update { it.copy(found = found) }
+
+    /** The way without the search: the address is typed. */
+    fun enterAddress() {
+        if (!_state.value.busy) open(SxmicFormStep.ADDRESS)
     }
 
     /** The current computer's certificate changed: a new code pairs again, and the old entry goes once that worked. */
     fun openPairAgain() {
         if (session.lockNow() != null) return
         val pairing = session.state.value.pairing ?: return
-        open(address = pairing.endpoint.display, replacing = pairing.computerId, codeStep = true)
+        clear()
+        _address.value = pairing.endpoint.display
+        replacing = pairing.computerId
+        _state.update { it.copy(open = true, step = SxmicFormStep.CODE, pairsAgain = true) }
     }
 
-    private fun open(address: String, replacing: String?, codeStep: Boolean) {
-        _address.value = address
+    private fun open(step: SxmicFormStep) {
+        clear()
+        _state.update { it.copy(open = true, step = step) }
+    }
+
+    /** Closed and empty. With no computer saved the page shows it all the same, and the search goes on. */
+    private fun clear() {
+        _address.value = ""
         _code.value = ""
-        this.replacing = replacing
-        _state.value = SxmicFormState(open = true, codeStep = codeStep)
+        replacing = null
+        _state.update { SxmicFormState(found = it.found) }
     }
 
     fun cancel() {
-        if (_state.value.busy) return
-        open(address = "", replacing = null, codeStep = false)
-        _state.value = SxmicFormState()
+        if (!_state.value.busy) clear()
+    }
+
+    /** The user tapped a computer that was found: the same as typing its address. */
+    fun choose(computer: SxmicFoundComputer) {
+        if (_state.value.busy || session.lockNow() != null) return
+        if (needsPermission { choose(computer) }) return
+        run { findOut(computer.endpoints) }
     }
 
     /** The form's button: checks the address, or pairs. Ignored while a step runs or the computer cannot change. */
@@ -100,7 +142,7 @@ internal class SxmicComputerForm(
         val endpoint = SxmicEndpoint.parse(_address.value) ?: return fail(R.string.sxmic_error_address)
         if (!state.codeStep) {
             if (needsPermission(::submit)) return
-            return run { findOut(endpoint) }
+            return run { findOut(listOf(endpoint)) }
         }
         val code = SxmicProtocol.normaliseCode(_code.value) ?: return fail(R.string.sxmic_error_code)
         if (needsPermission(::submit)) return
@@ -118,20 +160,29 @@ internal class SxmicComputerForm(
         }
     }
 
-    private suspend fun findOut(endpoint: SxmicEndpoint) {
-        val id = when (val answer = service.identify(endpoint, pinned = null)) {
+    /** Asks who answers at the first of [endpoints] that does: a computer may have several addresses. */
+    private suspend fun findOut(endpoints: List<SxmicEndpoint>) {
+        var endpoint = endpoints.first()
+        var answer = service.identify(endpoint, pinned = null)
+        for (other in endpoints.drop(1)) {
+            if ((answer as? SxmicOutcome.Failed)?.failure != SxmicFailure.Unreachable) break
+            endpoint = other
+            answer = service.identify(endpoint, pinned = null)
+        }
+        val id = when (answer) {
             is SxmicOutcome.Failed -> return fail(SxmicErrorText.forFailure(answer.failure))
             is SxmicOutcome.Ok -> sxmicComputerId(answer.value)
         }
+        _address.value = endpoint.display
         val known = session.computers.list.value.byId(id) ?: return askForCode(replacing = null, rejectedBy = null)
-        when (val answer = service.checkKey(known.pairing.withEndpoint(endpoint))) {
+        when (val key = service.checkKey(known.pairing.withEndpoint(endpoint))) {
             is SxmicOutcome.Ok -> moveTo(known, endpoint)
 
             is SxmicOutcome.Failed ->
-                if (answer.failure.isUnauthenticated()) {
+                if (key.failure.isUnauthenticated()) {
                     askForCode(replacing = id, rejectedBy = known.label)
                 } else {
-                    fail(SxmicErrorText.forFailure(answer.failure))
+                    fail(SxmicErrorText.forFailure(key.failure))
                 }
         }
     }
@@ -143,7 +194,7 @@ internal class SxmicComputerForm(
 
     private fun askForCode(replacing: String?, rejectedBy: String?) {
         this.replacing = replacing
-        _state.update { it.copy(codeStep = true, rejectedBy = rejectedBy) }
+        _state.update { it.copy(step = SxmicFormStep.CODE, rejectedBy = rejectedBy) }
     }
 
     private suspend fun pair(endpoint: SxmicEndpoint, code: String) {
@@ -167,9 +218,7 @@ internal class SxmicComputerForm(
     private fun finish(computer: SxmicComputer, message: SxmicMessage) {
         // A transfer accepted meanwhile keeps its computer; the new one is saved all the same.
         if (session.lockNow() == null) session.makeCurrent(computer.pairing)
-        replacing = null
-        _address.value = ""
-        _state.value = SxmicFormState()
+        clear()
         onDone(message)
     }
 

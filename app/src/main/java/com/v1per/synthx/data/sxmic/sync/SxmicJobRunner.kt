@@ -102,6 +102,8 @@ internal class SxmicJobRunner(
     private val sleep: suspend (Long) -> Unit = { delay(it) },
     private val clock: () -> Long = System::currentTimeMillis,
     private val onProgress: (SxmicJobProgress) -> Unit = {},
+    /** Called with true as a call finds the PC unreachable, and with false once one gets through. */
+    private val onReach: (lost: Boolean) -> Unit = {},
     private val unreachableLimitMs: Long = UNREACHABLE_LIMIT_MS,
 ) {
     private sealed interface Step {
@@ -403,6 +405,7 @@ internal class SxmicJobRunner(
             onTransient = { failure ->
                 if (failure == SxmicFailure.Unreachable) {
                     if (unreachableSince == null) unreachableSince = clock()
+                    onReach(true)
                     lastJob?.let { publish(it, reconnecting = true) }
                 }
             },
@@ -410,6 +413,7 @@ internal class SxmicJobRunner(
         )
         if (outcome is SxmicOutcome.Ok || (outcome as SxmicOutcome.Failed).failure != SxmicFailure.Unreachable) {
             unreachableSince = null
+            onReach(false)
         }
         return outcome
     }

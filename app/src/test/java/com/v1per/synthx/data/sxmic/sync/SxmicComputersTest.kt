@@ -77,7 +77,7 @@ class SxmicComputersTest {
             scope,
             dispatcher,
             {
-                apis += it
+                apis += it()
                 api
             },
             clock = { now },
@@ -108,7 +108,7 @@ class SxmicComputersTest {
         hold.release()
     }
 
-    @Test fun aFasterComputerWaitsASecondForTheLastUsedOne() {
+    @Test fun aFasterComputerWaitsAMomentForTheLastUsedOne() {
         up[PAIRING.computerId] = 900L
         enter()
         val hold = visible()
@@ -192,7 +192,7 @@ class SxmicComputersTest {
         up.remove(PAIRING.computerId)
         enter()
         val hold = visible()
-        scheduler.advanceTimeBy(2_000)
+        scheduler.advanceTimeBy(3_000)
         assertEquals(LAPTOP.computerId, current)
         hold.release()
         up[PAIRING.computerId] = 0L

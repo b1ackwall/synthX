@@ -44,6 +44,7 @@ class SxmicAppViewModel internal constructor(
 
     private suspend fun connect(): Unit = coroutineScope {
         launch { networkChanges.collect { session.retrySoon() } }
+        launch { session.followAddresses() }
         launch { session.holdWhileActive(SxmicSession.Holder.APP) }
         sync.runWhileVisible()
     }

@@ -10,6 +10,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.CreationExtras
 import com.v1per.synthx.R
 import com.v1per.synthx.data.sxmic.SxmicDeviceIdentity
+import com.v1per.synthx.data.sxmic.SxmicFoundComputer
 import com.v1per.synthx.data.sxmic.SxmicOutcome
 import com.v1per.synthx.data.sxmic.SxmicPairingService
 import com.v1per.synthx.data.sxmic.SxmicPermissionCheck
@@ -18,11 +19,15 @@ import com.v1per.synthx.data.sxmic.isUnauthenticated
 import com.v1per.synthx.data.sxmic.sync.SxmicSession
 import com.v1per.synthx.data.sxmic.sync.SxmicSessionState
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -112,6 +117,10 @@ class SxmicViewModel internal constructor(
 
     fun openPairAgain() = clearingMessage(form::openPairAgain)
 
+    fun enterAddress() = clearingMessage(form::enterAddress)
+
+    fun chooseFound(computer: SxmicFoundComputer) = clearingMessage { form.choose(computer) }
+
     fun submitForm() = clearingMessage(form::submit)
 
     fun cancelForm() = form.cancel()
@@ -135,14 +144,26 @@ class SxmicViewModel internal constructor(
         return true
     }
 
+    /** The user asked for the permission that the search needs. */
+    fun allowSearch() {
+        needsPermission { }
+    }
+
     /**
-     * Holds the session's heartbeat, so that an unreachable computer is tried again every few seconds; returns only
-     * when cancelled. The screen calls it under `repeatOnLifecycle(STARTED)`. The app shell runs [sync].
+     * Holds the session's heartbeat, so that an unreachable computer is tried again every few seconds, and searches for
+     * new computers while the form is open; returns only when cancelled. The screen calls it under
+     * `repeatOnLifecycle(STARTED)`. The app shell runs [sync].
      */
-    suspend fun runWhileVisible() {
+    suspend fun runWhileVisible(): Unit = coroutineScope {
         refreshPermission()
         entry.join()
+        launch { searchWhileOpen() }
         session.holdWhileActive(SxmicSession.Holder.PAGE)
+    }
+
+    private suspend fun searchWhileOpen() = uiState.map { it.searching }.distinctUntilChanged().collectLatest {
+        form.onFound(emptyList())
+        if (it) session.newComputers().collect(form::onFound)
     }
 
     override fun onCleared() = sync.pageClosed(visit)

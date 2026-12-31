@@ -29,8 +29,14 @@
     <string name="sxmic_lock_transfer">Cancel the transfer with %1$s to switch.</string>
     <string name="sxmic_lock_work">Wait until the work with %1$s finishes to switch.</string>
 
-    <!-- Add computer: the address, then a code if that computer needs one -->
+    <!-- Add computer: one found on the network or a typed address, then a code if that computer needs one -->
     <string name="sxmic_section_add">Add computer</string>
+    <string name="sxmic_find_hint">On the computer, open sXmic’s Phone page and press Pair a new phone. Then tap the address shown there and enter the code.</string>
+    <string name="sxmic_found_title">Found on your network</string>
+    <string name="sxmic_found_none">Nothing found yet. Check that sXmic is running on the computer and that both devices are on the same network.</string>
+    <string name="sxmic_found_permission">synthX needs the local network permission to find computers on your network.</string>
+    <string name="sxmic_action_allow">Allow</string>
+    <string name="sxmic_action_enter_address">Enter address instead</string>
     <string name="sxmic_address_hint">On the computer, open sXmic’s Phone page and press Pair a new phone. Enter the address shown there.</string>
     <string name="sxmic_code_hint">Enter the code from sXmic’s Phone page. Press Pair a new phone there for a new one.</string>
     <string name="sxmic_address_label">Computer’s address</string>
@@ -60,7 +66,7 @@
 
     <!-- Local network permission (Android 17 and later) -->
     <string name="sxmic_permission_title">Allow local network access?</string>
-    <string name="sxmic_permission_message">synthX talks to sXmic on your PC over your local network, and Android asks you to allow that. synthX connects only to the PC address you type here.</string>
+    <string name="sxmic_permission_message">synthX finds sXmic on your computer and talks to it over your local network, and Android asks you to allow that. synthX uses it for nothing else.</string>
     <string name="sxmic_permission_not_now">Not now</string>
     <string name="sxmic_permission_denied">synthX can’t reach your PC without the local network permission. Allow it in the app settings.</string>
     <string name="sxmic_open_app_settings">Open app settings</string>

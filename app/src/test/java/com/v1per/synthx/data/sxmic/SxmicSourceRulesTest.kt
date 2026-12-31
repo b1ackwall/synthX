@@ -20,6 +20,7 @@ import kotlin.test.assertTrue
  *   out of backups;
  * - song details leave the phone only through one snapshot file, and of a song's art only the stored bytes and their
  *   cover_id: never a path, a file name or a URI;
+ * - only one file searches the network, never without the permission and never with Android's own device picker;
  * - only the app on screen and the visible page hold the heartbeat, in debug builds; the transfer service never pings.
  */
 class SxmicSourceRulesTest {
@@ -93,6 +94,9 @@ class SxmicSourceRulesTest {
             "SxmicViewModel.kt",
             "SxmicUiState.kt",
             "SxmicComputerForm.kt",
+            "SxmicFoundList.kt",
+            "SxmicAddressFinder.kt",
+            "SxmicAddressFollower.kt",
             "SxmicComputersSection.kt",
             "SxmicStoredJob.kt",
         )
@@ -173,6 +177,16 @@ class SxmicSourceRulesTest {
         val hosts = ProductionSource.allCode().filterValues { Regex("""\bSxmicAppHost\(""").containsMatchIn(it) }.keys
             .map { it.substringAfterLast(File.separatorChar) }
         assertEquals(setOf("SxmicAppHost.kt", "SxmicRoutes.kt"), hosts.toSet())
+    }
+
+    /** Android would show its own device picker to an app that searches without the permission. */
+    @Test fun oneFileSearchesTheNetworkAndNeverWithAndroidsPicker() {
+        val code = ProductionSource.allCode().mapValues { it.value.replace(COMMENT, "") }
+        val searchers = code.filterValues { "NsdManager" in it }.keys.map { it.substringAfterLast(File.separatorChar) }
+        assertEquals(listOf("NsdSxmicDiscovery.kt"), searchers)
+        val search = code.entries.single { it.key.endsWith("NsdSxmicDiscovery.kt") }.value
+        assertTrue(".setFlags(DiscoveryRequest.FLAG_NO_PICKER)" in search && "SHOW_PICKER" !in search)
+        assertTrue(search.indexOf("!permission.granted()") in 0 until search.indexOf("search.start()"))
     }
 
     @Test fun theTransferServiceIsDeclaredInTheDebugManifestOnly() {
@@ -302,7 +316,11 @@ class SxmicSourceRulesTest {
         val src = listOf(File("src"), File("app/src")).first(File::isDirectory)
         val main = File(src, "main/AndroidManifest.xml").readText()
         val debug = File(src, "debug/AndroidManifest.xml").readText()
-        for (permission in listOf("android.permission.INTERNET", "android.permission.ACCESS_LOCAL_NETWORK")) {
+        for (permission in listOf(
+            "android.permission.INTERNET",
+            "android.permission.ACCESS_LOCAL_NETWORK",
+            "android.permission.CHANGE_WIFI_MULTICAST_STATE",
+        )) {
             assertTrue("\"$permission\"" !in main, "$permission must not be in the main manifest yet")
             assertTrue("\"$permission\"" in debug, "$permission must be in the debug manifest")
         }

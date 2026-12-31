@@ -18,7 +18,7 @@ import kotlin.test.assertTrue
 /**
  * Reproduces sXmic's test vectors (test resources sxmic/test-vectors.json, see the README there) byte for byte:
  * code normalisation, the PBKDF2 key, the proof and confirm messages and MACs, the man-in-the-middle proof, the
- * bearer header, and the pairing and heartbeat examples. The QR payload is not used by this route and is skipped.
+ * bearer header, the pairing and heartbeat examples, and the announcement on the network.
  */
 class SxmicProtocolVectorsTest {
     @get:Rule(order = TestTimeouts.RULE_ORDER)
@@ -88,11 +88,17 @@ class SxmicProtocolVectorsTest {
         )
     }
 
-    @Test fun theQrRouteMacsMatchToo() {
-        val route = pairing.obj("routes").obj("qr")
-        val key = route.str("key_hex").hexToBytes()
-        assertEquals(route.str("proof"), SxmicProtocol.proof(key, "qr", session, nonce, fingerprint))
-        assertEquals(route.str("confirm"), SxmicProtocol.confirm(key, "qr", session, nonce, fingerprint, deviceId))
+    @Test fun theAnnouncementNamesTheComputerAndItsAddresses() {
+        val announced = vectors.obj("announcement")
+        val txt = announced.obj("txt").mapValues { it.value.jsonPrimitive.content }
+        val addresses = announced.array("addresses").map { it.jsonPrimitive.content }
+        val port = announced.str("port").toInt()
+        val found = SxmicAnnouncement.read(txt, addresses, port)
+        assertEquals(SxmicFoundComputer(announced.str("id"), addresses.map { SxmicEndpoint(it, port) }), found)
+        assertEquals("${SxmicAnnouncement.SERVICE_TYPE}.local.", announced.str("type"))
+        val certificate = checkNotNull(SxmicProtocol.decodeB64url(fingerprint, SxmicProtocol.KEY_BYTES))
+        val saved = SxmicPairing(deviceId, "Test phone", certificate, SxmicEndpoint("192.168.50.20", port), 10, "key")
+        assertEquals(announced.str("id"), SxmicComputer(saved).shortId)
     }
 
     @Test fun aManInTheMiddlesFingerprintGivesTheVectorsRefusedProof() {
