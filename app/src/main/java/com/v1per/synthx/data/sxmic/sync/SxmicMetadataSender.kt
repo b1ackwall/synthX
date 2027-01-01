@@ -22,7 +22,13 @@ sealed interface SxmicMetadataSendState {
 
     data class Sending(override val requestId: String) : SxmicMetadataSendState
 
-    data class Done(override val requestId: String, val summary: SxmicMetadataSummary) : SxmicMetadataSendState
+    /** [coversHeld] are the covers named but not sent: the PC had them already. */
+    data class Done(
+        override val requestId: String,
+        val summary: SxmicMetadataSummary,
+        val coversSent: Int = 0,
+        val coversHeld: Int = 0,
+    ) : SxmicMetadataSendState
 
     /** [reported] is the problem the PC was told about, if any; [failure] the call that failed, if any. */
     data class Failed(override val requestId: String, val failure: SxmicFailure?, val reported: SxmicProblem?) :
@@ -91,12 +97,12 @@ internal class SxmicMetadataSender(
                 is SxmicOutcome.Failed -> return failed(id, answer.failure)
             }
             for (cover in newCovers) {
-                if (needed == null || cover.id in needed) sendCover(id, cover)?.let { return it }
+                if (needed == null || cover.id in needed) sendCover(id, cover, sent)?.let { return it }
             }
         }
         repeat(MAX_COMPLETIONS) {
             when (val done = retrying { api.metadataComplete(id, total, deliveries, fingerprint) }) {
-                is SxmicOutcome.Ok -> return SxmicMetadataSendState.Done(id, done.value)
+                is SxmicOutcome.Ok -> return sent.done(id, done.value)
                 is SxmicOutcome.Failed -> resendMissing(id, done.failure, sent, limits)?.let { return it }
             }
         }
@@ -107,6 +113,10 @@ internal class SxmicMetadataSender(
     private class Sent {
         val chunks = ArrayList<MetadataChunkWire>()
         val coverSongs = HashMap<String, String>()
+        val covers = HashSet<String>()
+
+        fun done(id: String, summary: SxmicMetadataSummary) =
+            SxmicMetadataSendState.Done(id, summary, covers.size, coverSongs.size - covers.size)
     }
 
     /** One chunk with its songs' files and covers looked up, and the covers no earlier chunk named, in order. */
@@ -153,7 +163,7 @@ internal class SxmicMetadataSender(
                 val cover = withContext(io) { covers.read(songId, limits.maxCoverBytes) }
                     ?.takeIf { it.id == coverId }
                     ?: return report(id, SxmicProblem.PHONE_ERROR)
-                sendCover(id, cover)?.let { return it }
+                sendCover(id, cover, sent)?.let { return it }
             }
 
             else -> return failed(id, failure)
@@ -169,9 +179,13 @@ internal class SxmicMetadataSender(
         }
 
     /** Sends one cover; null when it was taken, else the state the send ends in. */
-    private suspend fun sendCover(id: String, cover: SxmicCover): SxmicMetadataSendState? =
+    private suspend fun sendCover(id: String, cover: SxmicCover, sent: Sent): SxmicMetadataSendState? =
         when (val answer = retrying { api.cover(id, cover.id, cover.jpeg) }) {
-            is SxmicOutcome.Ok -> null
+            is SxmicOutcome.Ok -> {
+                sent.covers += cover.id
+                null
+            }
+
             is SxmicOutcome.Failed -> failed(id, answer.failure)
         }
 

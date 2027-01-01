@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The sXmic page's list of transactions (SxmicTransactionsSection), worded like the one on the computer. -->
+    <string name="sxmic_section_transactions">Transactions</string>
+    <string name="sxmic_transactions_none">No transactions yet.</string>
+    <string name="sxmic_transactions_unreadable">The transactions could not be read.</string>
+    <string name="sxmic_transactions_more">Show more</string>
+    <string name="sxmic_transaction_open">Show details</string>
+    <string name="sxmic_transaction_close">Hide details</string>
+
+    <string name="sxmic_transaction_type_library_info">Library info</string>
+    <string name="sxmic_transaction_type_unknown">Sync</string>
+
+    <string name="sxmic_transaction_waiting">Waiting</string>
+    <string name="sxmic_transaction_running">Running</string>
+    <string name="sxmic_transaction_paused">Paused</string>
+    <string name="sxmic_transaction_success">Success</string>
+    <string name="sxmic_transaction_partial">Partial</string>
+    <string name="sxmic_transaction_failed">Failed</string>
+    <string name="sxmic_transaction_cancelled">Cancelled</string>
+    <string name="sxmic_transaction_declined">Declined</string>
+    <string name="sxmic_transaction_expired">Expired</string>
+    <string name="sxmic_transaction_unconfirmed">Unconfirmed</string>
+
+    <string name="sxmic_transaction_result_waiting">Waiting for your answer</string>
+    <string name="sxmic_transaction_result_running">Sending library information</string>
+    <string name="sxmic_transaction_result_complete">Complete</string>
+    <plurals name="sxmic_transaction_result_songs">
+        <item quantity="one">%,d song</item>
+        <item quantity="other">%,d songs</item>
+    </plurals>
+
+    <string name="sxmic_transaction_reason_declined">Declined on this phone.</string>
+    <string name="sxmic_transaction_reason_not_answered">Nobody answered on this phone in time.</string>
+    <string name="sxmic_transaction_reason_not_picked_up">This phone didn’t pick it up in time.</string>
+    <string name="sxmic_transaction_reason_cancelled_here">Cancelled on this phone.</string>
+    <string name="sxmic_transaction_reason_cancelled_there">Cancelled on the computer.</string>
+    <string name="sxmic_transaction_reason_removed_here">The computer was removed on this phone.</string>
+    <string name="sxmic_transaction_reason_removed_there">This phone was removed on the computer.</string>
+    <string name="sxmic_transaction_reason_unconfirmed">The computer hasn’t said how it ended.</string>
+    <string name="sxmic_failed_backend_restarted">sXmic was restarted.</string>
+
+    <!-- %1$s is the type, %2$s this phone and %3$s the computer. -->
+    <string name="sxmic_transaction_title">%1$s · %2$s → %3$s</string>
+    <string name="sxmic_transaction_asked">Asked %1$s</string>
+    <string name="sxmic_transaction_accepted">Accepted</string>
+    <string name="sxmic_transaction_accepted_user">Accepted by hand</string>
+    <string name="sxmic_transaction_accepted_always">Accepted automatically</string>
+    <string name="sxmic_transaction_took">Took %1$s</string>
+    <string name="sxmic_transaction_took_no_time">Took less than 1 s</string>
+    <string name="sxmic_transaction_seconds">%1$d s</string>
+    <string name="sxmic_transaction_minutes">%1$d min</string>
+    <string name="sxmic_transaction_songs">Songs: %1$,d in the library</string>
+    <!-- The quantity is %2$d, the missing songs. -->
+    <plurals name="sxmic_transaction_songs_missing">
+        <item quantity="one">Songs: %1$,d in the library · %2$,d missing</item>
+        <item quantity="other">Songs: %1$,d in the library · %2$,d missing</item>
+    </plurals>
+    <!-- The quantity is %1$d, the covers sent. -->
+    <plurals name="sxmic_transaction_covers">
+        <item quantity="one">Covers: %1$,d sent · %2$,d already on the computer</item>
+        <item quantity="other">Covers: %1$,d sent · %2$,d already on the computer</item>
+    </plurals>
+    <string name="sxmic_transaction_changes">The list of changes is only on the computer.</string>
+</resources>

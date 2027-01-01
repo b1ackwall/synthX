@@ -11,6 +11,7 @@ import com.v1per.synthx.data.sxmic.SxmicFoundComputer
 import com.v1per.synthx.data.sxmic.SxmicPauseReason
 import com.v1per.synthx.data.sxmic.SxmicRequestKind
 import com.v1per.synthx.data.sxmic.SxmicRequestState
+import com.v1per.synthx.data.sxmic.sync.SxmicTransactionState
 import com.v1per.synthx.data.sxmic.sync.SxmicLock
 import com.v1per.synthx.ui.theme.Background
 import com.v1per.synthx.ui.theme.SynthXTheme
@@ -32,6 +33,7 @@ private fun PreviewFrame(
     address: String = "",
     code: String = "",
     sync: SxmicSyncUiState = SxmicSyncUiState(),
+    transactions: SxmicTransactionsUiState = SxmicTransactionsUiState(rows = emptyList()),
 ) {
     SynthXTheme {
         Surface(modifier = Modifier.fillMaxSize(), color = Background) {
@@ -57,6 +59,8 @@ private fun PreviewFrame(
                     onReopenResume = {},
                     prompt = SxmicPromptActions(onAccept = {}, onDecline = {}, onAlwaysAllowChange = {}),
                 ),
+                transactions = transactions,
+                transactionActions = SxmicTransactionActions(onToggle = {}, onShowMore = {}),
             )
         }
     }
@@ -92,6 +96,29 @@ private fun SxmicPairingErrorPreview() {
 @Composable
 private fun SxmicConnectedPreview() {
     PreviewFrame(PreviewConnected)
+}
+
+@Preview(name = "sXmic: transactions", showBackground = true)
+@Composable
+private fun SxmicTransactionsPreview() {
+    val done = SxmicTransactionRow(
+        id = "r_preview00001",
+        type = "library_info",
+        state = SxmicTransactionState.SUCCESS,
+        phoneName = "Example phone",
+        computerName = "Example PC",
+        askedAt = 1_767_226_800_000,
+        accepted = SxmicAccepted.ALWAYS,
+        seconds = 5,
+        songs = 1479,
+        coversSent = 14,
+        coversHeld = 1465,
+    )
+    val lost = done.copy(id = "r_preview00002", state = SxmicTransactionState.UNCONFIRMED, seconds = null, songs = null)
+    PreviewFrame(
+        PreviewConnected,
+        transactions = SxmicTransactionsUiState(rows = listOf(done, lost), opened = done.id),
+    )
 }
 
 @Preview(name = "sXmic: identity changed", showBackground = true)

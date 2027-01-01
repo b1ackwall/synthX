@@ -22,6 +22,7 @@ import com.v1per.synthx.data.sxmic.sync.FakePairingService
 import com.v1per.synthx.data.sxmic.sync.FakeComputerStore
 import com.v1per.synthx.data.sxmic.sync.FakeDiscovery
 import com.v1per.synthx.data.sxmic.sync.FakeSyncApi
+import com.v1per.synthx.data.sxmic.sync.FakeTransactionDao
 import com.v1per.synthx.data.sxmic.sync.SxmicJobState
 import com.v1per.synthx.data.sxmic.sync.SxmicJobStore
 import com.v1per.synthx.data.sxmic.SxmicMetadataSummary
@@ -31,6 +32,9 @@ import com.v1per.synthx.data.sxmic.sync.SxmicMetadataRunner
 import com.v1per.synthx.data.sxmic.sync.SxmicMetadataSendState
 import com.v1per.synthx.data.sxmic.sync.SxmicSession
 import com.v1per.synthx.data.sxmic.sync.SxmicSyncFixtures
+import com.v1per.synthx.data.sxmic.sync.SxmicTransactionFollower
+import com.v1per.synthx.data.sxmic.sync.SxmicTransactionLog
+import com.v1per.synthx.data.sxmic.sync.SxmicTransactionRecorder
 import com.v1per.synthx.data.sxmic.sync.SxmicSyncFixtures.PAIRING
 import com.v1per.synthx.ui.testing.TestTimeouts
 import kotlinx.coroutines.CompletableDeferred
@@ -88,6 +92,7 @@ internal abstract class SxmicViewModelTestBase {
     }
     protected var ownSongCount: Int? = 7
     protected val viewModels = mutableListOf<SxmicViewModel>()
+    protected val transactionRows = FakeTransactionDao()
     protected val sessionScope = CoroutineScope(dispatcher)
     protected val jobStore by lazy { SxmicJobStore(folder.root) }
     protected var session: SxmicSession? = null
@@ -174,7 +179,14 @@ internal abstract class SxmicViewModelTestBase {
                 }
             },
             songCount = { ownSongCount },
+            transactions = transactionLog(session),
         ).also { controller = it }
+    }
+
+    /** The record of transactions, over [transactionRows]; like the app's, it follows the session from the start. */
+    private fun transactionLog(session: SxmicSession): SxmicTransactionLog {
+        val recorder = SxmicTransactionRecorder({ transactionRows }, sessionScope, clock = { nowMillis })
+        return SxmicTransactionFollower(session, recorder).also { it.start(sessionScope) }
     }
 
     protected fun appViewModel() = SxmicAppViewModel(session(), controller(), networkChanges, now = { nowMillis })

@@ -2,6 +2,7 @@ package com.v1per.synthx.data.sxmic
 
 import com.v1per.synthx.testing.ProductionSource
 import com.v1per.synthx.data.sxmic.sync.SxmicJobStore
+import com.v1per.synthx.data.sxmic.sync.SxmicTransactionDatabase
 import com.v1per.synthx.ui.testing.TestTimeouts
 import org.junit.Rule
 import java.io.File
@@ -50,6 +51,10 @@ class SxmicSourceRulesTest {
             "sync/SxmicHistoryReceiver.kt",
             "sync/SxmicHistoryStore.kt",
             "sync/SxmicLibraryState.kt",
+            "sync/SxmicTransactionDatabase.kt",
+            "sync/SxmicTransactionRecorder.kt",
+            "sync/SxmicTransactionFollower.kt",
+            "SxmicTransactionWire.kt",
             "SxmicLibraryWire.kt",
             "SxmicMetadataWire.kt",
             "SxmicHistoryWire.kt",
@@ -99,6 +104,13 @@ class SxmicSourceRulesTest {
             "SxmicAddressFollower.kt",
             "SxmicComputersSection.kt",
             "SxmicStoredJob.kt",
+            "SxmicTransactionDatabase.kt",
+            "SxmicTransactionRecorder.kt",
+            "SxmicTransactionFollower.kt",
+            "SxmicTransactionWire.kt",
+            "SxmicTransactionsSection.kt",
+            "SxmicTransactionsUiState.kt",
+            "SxmicTransactionsViewModel.kt",
         )
         val shown = sxmicCode.filterKeys { path -> counted.any { path.endsWith(it) } }
         assertEquals(counted.size, shown.size)
@@ -210,7 +222,7 @@ class SxmicSourceRulesTest {
         }
     }
 
-    /** The job, every saved computer and the one pairing of earlier versions stay out of backups and transfers. */
+    /** The job, the transactions, every saved computer and the one pairing of earlier versions stay out of backups and transfers. */
     @Test fun theSxmicFilesAreExcludedFromBackups() {
         val src = listOf(File("src"), File("app/src")).first(File::isDirectory)
         val backup = File(src, "main/res/xml/backup_rules.xml").readText()
@@ -219,7 +231,9 @@ class SxmicSourceRulesTest {
             SxmicJobStore.FILE_NAME,
             "${FileSxmicComputerStore.DIRECTORY}/",
             FileSxmicComputerStore.LEGACY_FILE_NAME,
-        )
+        ) + listOf("", "-journal", "-shm", "-wal").map { SxmicTransactionDatabase.FILE_NAME + it }
+        val database = sxmicCode.entries.single { it.key.endsWith("SxmicTransactionDatabase.kt") }.value
+        assertTrue("File(context.noBackupFilesDir, FILE_NAME)" in database, "the transactions under noBackupFilesDir")
         for (path in kept) {
             val rule = """<exclude domain="root" path="no_backup/$path" />"""
             assertTrue(rule in backup, "$path in $backup")

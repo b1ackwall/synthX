@@ -30,7 +30,7 @@ internal class SxmicSyncActions(
 
 /**
  * The whole page from plain values: the computers, the Add computer form while it is open, the sync section, and Unpair
- * for the selected computer.
+ * and the transactions of the selected computer.
  */
 @Composable
 internal fun SxmicContent(
@@ -40,6 +40,8 @@ internal fun SxmicContent(
     onOpenAppSettings: () -> Unit,
     sync: SxmicSyncUiState,
     syncActions: SxmicSyncActions,
+    transactions: SxmicTransactionsUiState,
+    transactionActions: SxmicTransactionActions,
 ) {
     Column {
         if (state.loading) {
@@ -71,6 +73,7 @@ internal fun SxmicContent(
                 enabled = state.changeable,
             )
         }
+        if (selected != null) SxmicTransactionsSection(transactions, transactionActions)
     }
 }
 

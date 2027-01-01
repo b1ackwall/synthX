@@ -86,6 +86,7 @@ internal object SxmicSyncText {
     fun failure(reason: String?): Int = when (reason) {
         "metadata_timeout" -> R.string.sxmic_failed_metadata_timeout
         "metadata_invalid" -> R.string.sxmic_failed_metadata_invalid
+        "backend_restarted" -> R.string.sxmic_failed_backend_restarted
         "history_timeout" -> R.string.sxmic_failed_history_timeout
         "history_invalid" -> R.string.sxmic_failed_history_invalid
         "history_write_failed" -> R.string.sxmic_failed_history_write_failed

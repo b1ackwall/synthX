@@ -269,14 +269,16 @@ class SxmicMetadataSenderTest {
             answer(index, chunk)
             SxmicOutcome.Ok(MetadataChunkAnswer(neededCovers = ids.filter { it == ids[2] }))
         }
-        assertIs<SxmicMetadataSendState.Done>(runBlocking { sender(source(details(4))).run(request()) })
+        val done = assertIs<SxmicMetadataSendState.Done>(runBlocking { sender(source(details(4))).run(request()) })
+        assertEquals(1 to 3, done.coversSent to done.coversHeld)
         assertEquals(listOf("cover ${ids[2].take(8)}"), log.filter { it.startsWith("cover") })
         assertEquals(ids, chunks.toSortedMap().values.flatMap { it.entries }.map { entry(it).coverId })
     }
 
     @Test fun anSxmicThatDoesNotSayWhatItNeedsGetsEveryCover() {
         (0 until 3).forEach { art[id(it)] = jpeg(it) }
-        assertIs<SxmicMetadataSendState.Done>(runBlocking { sender(source(details(3))).run(request()) })
+        val done = assertIs<SxmicMetadataSendState.Done>(runBlocking { sender(source(details(3))).run(request()) })
         assertEquals(3, log.count { it.startsWith("cover") })
+        assertEquals(3 to 0, done.coversSent to done.coversHeld)
     }
 }

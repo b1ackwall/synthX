@@ -2108,6 +2108,57 @@
       "note": "no job: the request waits for its chunks; the 2-minute idle timeout applies"
     },
     {
+      "name": "metadata_accept_always",
+      "request": {
+        "method": "POST",
+        "target": "/sync/v1/requests/r_Sg4nB8vXq1Lc/accept",
+        "headers": {
+          "Authorization": "Bearer FH80gxmOjqV-XKYIOMt3DefZUd_ZveZzRFcxfZhEhNk",
+          "Content-Type": "application/json"
+        },
+        "body_text": "{\"accepted_by\":\"always\"}"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "id": "r_Sg4nB8vXq1Lc",
+          "kind": "metadata",
+          "state": "accepted",
+          "reason": null,
+          "created_at": 1767226800,
+          "expires_at": null,
+          "params": {
+            "chunk_entries": 3,
+            "max_entries": 100000,
+            "max_body_bytes": 16384,
+            "fill_bytes": 1168,
+            "max_string_bytes": 512,
+            "max_cover_bytes": 262144,
+            "vector_version": "mulan-l10-ms-v1",
+            "fields": [
+              "title",
+              "artists",
+              "album",
+              "duration_ms",
+              "missing",
+              "missing_since",
+              "cover_id",
+              "size",
+              "ext",
+              "vector",
+              "spotify_plays"
+            ]
+          },
+          "job": null
+        }
+      },
+      "note": "no job: the request waits for its chunks; the 2-minute idle timeout applies"
+    },
+    {
       "name": "metadata_chunk",
       "request": {
         "method": "PUT",
@@ -2433,6 +2484,102 @@
         }
       },
       "note": "another time: no chunk or cover for 2 minutes; the user asks again on the PC"
+    },
+    {
+      "name": "transaction",
+      "request": {
+        "method": "GET",
+        "target": "/sync/v1/transactions/r_Sg4nB8vXq1Lc",
+        "headers": {
+          "Authorization": "Bearer FH80gxmOjqV-XKYIOMt3DefZUd_ZveZzRFcxfZhEhNk"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "id": "r_Sg4nB8vXq1Lc",
+          "type": "library_info",
+          "state": "success",
+          "reason": null,
+          "cancelled_by": null,
+          "accepted_by": "always",
+          "asked_at": 1767226800,
+          "accepted_at": 1767226810,
+          "finished_at": 1767226815,
+          "songs": 2,
+          "missing": 1,
+          "covers_sent": 1,
+          "covers_held": 1
+        }
+      }
+    },
+    {
+      "name": "transaction_expired",
+      "request": {
+        "method": "GET",
+        "target": "/sync/v1/transactions/r_Ex8pIr3dQ5Ab",
+        "headers": {
+          "Authorization": "Bearer FH80gxmOjqV-XKYIOMt3DefZUd_ZveZzRFcxfZhEhNk"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "id": "r_Ex8pIr3dQ5Ab",
+          "type": "library_info",
+          "state": "expired",
+          "reason": "not_answered",
+          "cancelled_by": null,
+          "accepted_by": null,
+          "asked_at": 1767226800,
+          "accepted_at": null,
+          "finished_at": 1767227405,
+          "songs": null,
+          "missing": null,
+          "covers_sent": null,
+          "covers_held": null
+        }
+      }
+    },
+    {
+      "name": "transaction_cancelled",
+      "request": {
+        "method": "GET",
+        "target": "/sync/v1/transactions/r_Ca9nC4lEdW2b",
+        "headers": {
+          "Authorization": "Bearer FH80gxmOjqV-XKYIOMt3DefZUd_ZveZzRFcxfZhEhNk"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "id": "r_Ca9nC4lEdW2b",
+          "type": "library_info",
+          "state": "cancelled",
+          "reason": "pc_cancelled",
+          "cancelled_by": "computer",
+          "accepted_by": "user",
+          "asked_at": 1767226800,
+          "accepted_at": 1767226810,
+          "finished_at": 1767226820,
+          "songs": null,
+          "missing": null,
+          "covers_sent": null,
+          "covers_held": null
+        }
+      }
     },
     {
       "name": "ping_with_history",

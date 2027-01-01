@@ -11,6 +11,10 @@ import com.v1per.synthx.data.sxmic.sync.SxmicMetadataSender
 import com.v1per.synthx.data.sxmic.sync.SxmicNotices
 import com.v1per.synthx.data.sxmic.sync.SxmicSession
 import com.v1per.synthx.data.sxmic.sync.SxmicSyncService
+import com.v1per.synthx.data.sxmic.sync.SxmicTransactionDatabase
+import com.v1per.synthx.data.sxmic.sync.SxmicTransactionFollower
+import com.v1per.synthx.data.sxmic.sync.SxmicTransactionLog
+import com.v1per.synthx.data.sxmic.sync.SxmicTransactionRecorder
 import com.v1per.synthx.data.sxmic.sync.SxmicVectorDatabase
 import com.v1per.synthx.data.sxmic.sync.countOrNull
 import com.v1per.synthx.data.sxmic.sync.sxmicLibraryReader
@@ -52,7 +56,18 @@ internal fun createSxmicSyncController(app: Context): SxmicSyncController = Sxmi
         )
     },
     songCount = { limits -> withContext(Dispatchers.IO) { sxmicMetadataSource(app).countOrNull(limits) } },
+    transactions = createSxmicTransactionLog(app),
 )
+
+/** Records the library info of the whole process, apart from the sync and never in its way. */
+private fun createSxmicTransactionLog(app: Context): SxmicTransactionLog {
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    val recorder = SxmicTransactionRecorder(
+        dao = { SxmicTransactionDatabase.getInstance(app).transactionDao() },
+        scope = scope,
+    )
+    return SxmicTransactionFollower(SxmicSession.get(app), recorder).also { it.start(scope) }
+}
 
 private fun Context.tellService(intent: Intent) {
     try {

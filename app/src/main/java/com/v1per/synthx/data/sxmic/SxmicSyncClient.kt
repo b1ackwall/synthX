@@ -25,7 +25,8 @@ internal interface SxmicSyncApi {
 
     suspend fun pickup(requestId: String): SxmicOutcome<SxmicRequest>
 
-    suspend fun accept(requestId: String): SxmicOutcome<SxmicRequest>
+    /** [by] is who accepted, when that is worth saying. */
+    suspend fun accept(requestId: String, by: SxmicAcceptedBy? = null): SxmicOutcome<SxmicRequest>
 
     suspend fun decline(requestId: String): SxmicOutcome<SxmicRequest>
 
@@ -104,6 +105,9 @@ internal interface SxmicSyncApi {
     ): SxmicOutcome<Unit>
 
     suspend fun reconcileComplete(jobId: String, round: Int): SxmicOutcome<ReconcileCompleteAnswer>
+
+    /** What the computer recorded of a request (section 7.19); `not_found` from an older one. */
+    suspend fun transaction(requestId: String): SxmicOutcome<TransactionWire>
 }
 
 /**
@@ -129,7 +133,14 @@ internal class SxmicSyncClient(
 
     override suspend fun pickup(requestId: String) = requestCall(requestId, "POST", "/pickup", EMPTY_JSON)
 
-    override suspend fun accept(requestId: String) = requestCall(requestId, "POST", "/accept", EMPTY_JSON)
+    override suspend fun accept(requestId: String, by: SxmicAcceptedBy?) =
+        requestCall(requestId, "POST", "/accept", encode(AcceptBody.serializer(), AcceptBody(by?.wire)))
+
+    override suspend fun transaction(requestId: String) = if (!isRequestId(requestId)) {
+        malformed()
+    } else {
+        json("GET", "/sync/v1/transactions/$requestId", null, TransactionWire.serializer())
+    }
 
     override suspend fun decline(requestId: String) = requestCall(requestId, "POST", "/decline", EMPTY_JSON)
 

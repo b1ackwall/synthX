@@ -3,6 +3,7 @@ package com.v1per.synthx.data.sxmic
 import com.v1per.synthx.data.db.SxmicSongArtistRow
 import com.v1per.synthx.data.db.SxmicSongDetailRow
 import com.v1per.synthx.data.db.SxmicSongDetails
+import com.v1per.synthx.data.sxmic.sync.SxmicTransactionState
 import com.v1per.synthx.data.sxmic.sync.SxmicMetadataSnapshot
 import com.v1per.synthx.data.sxmic.sync.SxmicSyncFixtures
 import com.v1per.synthx.ui.screens.sxmic.SxmicErrorText
@@ -31,7 +32,7 @@ import kotlin.test.assertTrue
 
 /**
  * Reproduces the sync half of sXmic's test vectors (test resources sxmic/test-vectors.json): song IDs, vector
- * messages (and every rejection, in the spec's order), a large library's metadata chunks, and every one of the 110
+ * messages (and every rejection, in the spec's order), a large library's metadata chunks, and every one of the 114
  * examples, including each error code's.
  */
 class SxmicSyncVectorsTest {
@@ -262,8 +263,8 @@ class SxmicSyncVectorsTest {
         assertEquals(example("reconcile_chunk").obj("request").str("body_text"), body)
     }
 
-    @Test fun all110ExamplesAreRead() {
-        assertEquals(110, examples.size)
+    @Test fun all114ExamplesAreRead() {
+        assertEquals(114, examples.size)
         val read = mutableListOf<String>()
         for (example in examples) {
             val name = example.str("name")
@@ -312,6 +313,13 @@ class SxmicSyncVectorsTest {
                     name,
                 )
 
+                name.startsWith("transaction") -> assertNotNull(
+                    SxmicTransactionState.fromWire(
+                        decode(assertNotNull(body), TransactionWire.serializer()).state,
+                    ),
+                    name,
+                )
+
                 name == "upload" || name.startsWith("upload_") -> decode(assertNotNull(body), UploadAnswer.serializer())
 
                 name == "vectors_pull" -> assertIs<SxmicVectorMessage.Result.Accepted>(
@@ -343,7 +351,7 @@ class SxmicSyncVectorsTest {
                 }
             }
         }
-        assertEquals(110, read.size)
+        assertEquals(114, read.size)
     }
 
     @Test fun everyErrorExampleMapsToItsCodeAndAFixedMessage() {

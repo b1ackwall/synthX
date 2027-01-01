@@ -30,12 +30,15 @@ import com.v1per.synthx.ui.components.rememberNotificationPermissionGate
 fun SxmicScreen(
     topBar: @Composable () -> Unit,
     viewModel: SxmicViewModel = viewModel(factory = SxmicViewModel.Factory(LocalContext.current)),
+    transactionsViewModel: SxmicTransactionsViewModel =
+        viewModel(factory = SxmicTransactionsViewModel.Factory(LocalContext.current)),
 ) {
     val context = LocalContext.current
     val state by viewModel.uiState.collectAsState()
     val address by viewModel.address.collectAsState()
     val code by viewModel.code.collectAsState()
     val sync by viewModel.syncState.collectAsState()
+    val transactions by transactionsViewModel.uiState.collectAsState()
     // Accept and Resume start the foreground service, whose notification says what runs.
     val notificationGate = rememberNotificationPermissionGate()
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -90,6 +93,11 @@ fun SxmicScreen(
                     onDecline = viewModel::declineTransfer,
                     onAlwaysAllowChange = viewModel::setAlwaysAllow,
                 ),
+            ),
+            transactions = transactions,
+            transactionActions = SxmicTransactionActions(
+                onToggle = transactionsViewModel::toggle,
+                onShowMore = transactionsViewModel::showMore,
             ),
         )
     }

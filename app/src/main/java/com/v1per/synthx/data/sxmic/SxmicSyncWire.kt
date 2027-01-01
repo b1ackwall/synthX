@@ -259,6 +259,8 @@ data class SxmicRequest(
     val undo: SxmicUndoParams? = null,
     /** When it expires if nothing happens (epoch seconds, the computer's clock); null when it cannot. */
     val expiresAtSeconds: Long? = null,
+    /** When the computer asked, by the same clock. */
+    val createdAtSeconds: Long? = null,
 ) {
     val pauseReason: SxmicPauseReason? get() = if (state ==
         SxmicRequestState.PAUSED
@@ -354,6 +356,7 @@ internal fun RequestWire.toDomain(): SxmicRequest = SxmicRequest(
     history = if (kind == SxmicRequestKind.HISTORY.wire) params.toHistoryParams() else null,
     undo = if (kind == SxmicRequestKind.HISTORY_UNDO.wire) params.toUndoParams() else null,
     expiresAtSeconds = expiresAt,
+    createdAtSeconds = createdAt.takeIf { it > 0 },
 )
 
 internal fun JobWire.toDomain(): SxmicJob = SxmicJob(

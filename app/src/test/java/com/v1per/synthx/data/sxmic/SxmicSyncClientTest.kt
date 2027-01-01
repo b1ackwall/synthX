@@ -76,6 +76,17 @@ class SxmicSyncClientTest {
         assertEquals(SxmicRequestState.PICKED_UP, run("request_pickup") { client.pickup(metadataRequest) }.ok().state)
         assertEquals(SxmicRequestKind.METADATA, run("request_get") { client.request(metadataRequest) }.ok().kind)
         assertEquals(SxmicRequestState.ACCEPTED, run("metadata_accept") { client.accept(metadataRequest) }.ok().state)
+        run("metadata_accept_always") { client.accept(metadataRequest, SxmicAcceptedBy.ALWAYS) }.ok()
+        val ended = listOf("transaction", "transaction_expired", "transaction_cancelled").map { name ->
+            val id = examples.getValue(name).request().str("target").substringAfterLast('/')
+            run(name) { client.transaction(id) }.ok()
+        }
+        assertEquals(listOf("success", "expired", "cancelled"), ended.map { it.state })
+        assertEquals("library_info", ended[0].type)
+        assertNotNull(ended[0].songs)
+        assertNotNull(ended[0].coversHeld)
+        assertNotNull(ended[1].reason)
+        assertNotNull(ended[2].cancelledBy)
         for (name in listOf(
             "metadata_chunk",
             "metadata_chunk_repeated",

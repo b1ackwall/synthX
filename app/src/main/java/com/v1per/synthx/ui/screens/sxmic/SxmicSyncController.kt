@@ -3,6 +3,7 @@ package com.v1per.synthx.ui.screens.sxmic
 import android.content.Context
 import androidx.annotation.StringRes
 import com.v1per.synthx.R
+import com.v1per.synthx.data.sxmic.SxmicAcceptedBy
 import com.v1per.synthx.data.sxmic.SxmicFailure
 import com.v1per.synthx.data.sxmic.SxmicOutcome
 import com.v1per.synthx.data.sxmic.SxmicPauseReason
@@ -16,6 +17,7 @@ import com.v1per.synthx.data.sxmic.sync.SxmicLink
 import com.v1per.synthx.data.sxmic.sync.SxmicHistoryRunner
 import com.v1per.synthx.data.sxmic.sync.SxmicMetadataRunner
 import com.v1per.synthx.data.sxmic.sync.SxmicSession
+import com.v1per.synthx.data.sxmic.sync.SxmicTransactionLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -58,6 +60,7 @@ internal class SxmicSyncController(
     historyRunner: (SxmicSyncApi) -> SxmicHistoryRunner,
     /** The number of songs a `metadata` request would send now; null when the database cannot be read. */
     songCount: suspend (SxmicMetadataLimits) -> Int?,
+    private val transactions: SxmicTransactionLog,
 ) {
     private val _state = MutableStateFlow(SxmicSyncUiState())
     val state: StateFlow<SxmicSyncUiState> = _state.asStateFlow()
@@ -225,7 +228,7 @@ internal class SxmicSyncController(
 
             is SxmicSyncStep.AcceptAtOnce -> {
                 prompts.clear()
-                acceptRequest(api, step.request.id, asked = false)
+                acceptRequest(api, step.request.id, step.request.kind, asked = false)
             }
 
             is SxmicSyncStep.Adopt -> {
@@ -303,26 +306,33 @@ internal class SxmicSyncController(
         if (prompt.kind == SxmicRequestKind.METADATA && _state.value.alwaysAllow && !session.allowMetadataAlways()) {
             _state.update { it.copy(error = R.string.sxmic_sync_error_save) }
         }
-        acceptRequest(api, prompt.requestId, asked = true)
+        acceptRequest(api, prompt.requestId, prompt.kind, asked = true)
     }
 
     /** [asked]: the user pressed Accept, and the prompt says why it failed; otherwise only the page does. */
-    private suspend fun acceptRequest(api: SxmicSyncApi, requestId: String, asked: Boolean): Unit =
+    private suspend fun acceptRequest(api: SxmicSyncApi, requestId: String, kind: SxmicRequestKind, asked: Boolean) {
+        val by = if (asked) SxmicAcceptedBy.USER else SxmicAcceptedBy.ALWAYS
         session.whileAnswering {
-            when (val accepted = api.accept(requestId)) {
+            when (val accepted = api.accept(requestId, by.takeIf { kind == SxmicRequestKind.METADATA })) {
                 is SxmicOutcome.Failed ->
                     if (asked) prompts.onAcceptFailed(accepted.failure) else showError(accepted.failure)
 
                 is SxmicOutcome.Ok -> {
                     prompts.clear()
+                    transactions.accepted(accepted.value, by)
                     starter.begin(api, accepted.value, deviceId)
                 }
             }
         }
+    }
 
     fun decline() = answer(tooLate = {}) { api, prompt ->
         when (val declined = api.decline(prompt.requestId)) {
-            is SxmicOutcome.Ok -> prompts.clear()
+            is SxmicOutcome.Ok -> {
+                transactions.declined(prompt.requestId)
+                prompts.clear()
+            }
+
             is SxmicOutcome.Failed -> prompts.onDeclineFailed(declined.failure)
         }
     }

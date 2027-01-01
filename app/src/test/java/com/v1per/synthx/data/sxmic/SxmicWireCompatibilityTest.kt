@@ -3,6 +3,7 @@ package com.v1per.synthx.data.sxmic
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.v1per.synthx.R
+import com.v1per.synthx.data.sxmic.sync.NoTransactionLog
 import com.v1per.synthx.data.sxmic.sync.SxmicHistoryRunState
 import com.v1per.synthx.data.sxmic.sync.SxmicHistoryRunner
 import com.v1per.synthx.data.sxmic.sync.SxmicMetadataRunner
@@ -97,6 +98,7 @@ class SxmicWireCompatibilityTest {
                 metadataRunner = { SxmicMetadataRunner { request -> SxmicMetadataSendState.Closed(request.id) } },
                 historyRunner = { SxmicHistoryRunner { request -> SxmicHistoryRunState.Closed(request.id) } },
                 songCount = { null },
+                transactions = NoTransactionLog,
             ),
             saved = SavedStateHandle(),
         )
