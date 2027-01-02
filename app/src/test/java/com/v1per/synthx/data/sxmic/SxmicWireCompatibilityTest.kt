@@ -8,6 +8,7 @@ import com.v1per.synthx.data.sxmic.sync.SxmicHistoryRunState
 import com.v1per.synthx.data.sxmic.sync.SxmicHistoryRunner
 import com.v1per.synthx.data.sxmic.sync.SxmicMetadataRunner
 import com.v1per.synthx.data.sxmic.sync.SxmicMetadataSendState
+import com.v1per.synthx.data.sxmic.sync.SxmicCancelStore
 import com.v1per.synthx.data.sxmic.sync.SxmicJobStore
 import com.v1per.synthx.data.sxmic.sync.SxmicSession
 import com.v1per.synthx.ui.screens.sxmic.SxmicConnection
@@ -193,6 +194,7 @@ class SxmicWireCompatibilityTest {
         scope = scope,
         io = Dispatchers.IO,
         apiFactory = { SxmicSyncClient(it()) },
+        cancelStore = SxmicCancelStore(folder.root),
     )
 
     private fun assumeConfigured() {

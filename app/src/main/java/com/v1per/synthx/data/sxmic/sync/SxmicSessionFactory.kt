@@ -31,5 +31,6 @@ internal fun createSxmicSession(app: Context): SxmicSession {
         library = { sxmicLibraryReader(app).state()?.fingerprint() },
         enabled = BuildConfig.DEBUG,
         discovery = NsdSxmicDiscovery(app, permission),
+        cancelStore = SxmicCancelStore(app.noBackupFilesDir),
     )
 }

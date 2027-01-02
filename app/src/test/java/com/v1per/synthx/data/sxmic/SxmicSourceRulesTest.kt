@@ -1,6 +1,7 @@
 package com.v1per.synthx.data.sxmic
 
 import com.v1per.synthx.testing.ProductionSource
+import com.v1per.synthx.data.sxmic.sync.SxmicCancelStore
 import com.v1per.synthx.data.sxmic.sync.SxmicJobStore
 import com.v1per.synthx.data.sxmic.sync.SxmicTransactionDatabase
 import com.v1per.synthx.ui.testing.TestTimeouts
@@ -248,6 +249,7 @@ class SxmicSourceRulesTest {
         val extraction = File(src, "main/res/xml/data_extraction_rules.xml").readText()
         val kept = listOf(
             SxmicJobStore.FILE_NAME,
+            SxmicCancelStore.FILE_NAME,
             "${FileSxmicComputerStore.DIRECTORY}/",
             FileSxmicComputerStore.LEGACY_FILE_NAME,
         ) + listOf("", "-journal", "-shm", "-wal").map { SxmicTransactionDatabase.FILE_NAME + it }

@@ -40,7 +40,7 @@ internal class SxmicJobStarter(
         deviceId: String?,
         serviceRunning: Boolean,
     ): SxmicJobState? {
-        val device = deviceId?.takeIf { request.id != card.cancelled } ?: return null
+        val device = deviceId?.takeIf { !card.isCancelled(request.id) } ?: return null
         val job = request.toStoredJob(device, jobId, serviceRunning)
         return try {
             session.storedJob.save(job)

@@ -55,7 +55,8 @@ internal object SxmicTransactionText {
             else -> R.string.sxmic_transaction_reason_cancelled_there
         }
 
-        SxmicTransactionState.UNCONFIRMED -> R.string.sxmic_transaction_reason_unconfirmed
+        SxmicTransactionState.UNCONFIRMED ->
+            if (row.cancelWaiting) R.string.sxmic_cancel_waiting else R.string.sxmic_transaction_reason_unconfirmed
 
         else -> null
     }

@@ -8,6 +8,7 @@
         <exclude domain="root" path="no_backup/sxmic_computers/" />
         <exclude domain="root" path="no_backup/sxmic_pairing.json" />
         <exclude domain="root" path="no_backup/sxmic_job.json" />
+        <exclude domain="root" path="no_backup/sxmic_cancels.json" />
         <exclude domain="root" path="no_backup/sxmic_transactions.db" />
         <exclude domain="root" path="no_backup/sxmic_transactions.db-journal" />
         <exclude domain="root" path="no_backup/sxmic_transactions.db-shm" />
@@ -18,6 +19,7 @@
         <exclude domain="root" path="no_backup/sxmic_computers/" />
         <exclude domain="root" path="no_backup/sxmic_pairing.json" />
         <exclude domain="root" path="no_backup/sxmic_job.json" />
+        <exclude domain="root" path="no_backup/sxmic_cancels.json" />
         <exclude domain="root" path="no_backup/sxmic_transactions.db" />
         <exclude domain="root" path="no_backup/sxmic_transactions.db-journal" />
         <exclude domain="root" path="no_backup/sxmic_transactions.db-shm" />

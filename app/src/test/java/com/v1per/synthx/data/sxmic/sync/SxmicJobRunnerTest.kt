@@ -451,6 +451,29 @@ class SxmicJobRunnerTest {
         assertTrue(api.calls.none { it.startsWith("done") })
     }
 
+    /** The song arrived just after the cancel: a refusal is the job's end, asked about at once, and no failure. */
+    @Test fun aSongRefusedBecauseTheJobEndedEndsTheRunAtOnce() {
+        val (a, _) = song(1, 1000)
+        val closed = SxmicOutcome.Failed(SxmicFailure.Server(SxmicErrorCode.REQUEST_CLOSED, 409, false))
+        for (late in listOf("upload", "complete")) {
+            script(SxmicNextAction.Upload(listOf(a)))
+            api.jobs += SxmicOutcome.Ok(job(SxmicNextAction.Done, SxmicRequestState.CANCELLED))
+            api.onUpload = { if (late == "upload") closed else SxmicOutcome.Ok(SxmicUploadState.RECEIVED) }
+            api.onCompleteSong = { _, _ -> closed }
+            val outcome = assertIs<SxmicRunOutcome.Finished>(run(), late)
+            assertEquals(SxmicRequestState.CANCELLED, outcome.job.state)
+            assertEquals(emptyList(), sleeps, late)
+        }
+    }
+
+    @Test fun aComputerThatRefusesAsClosedAndGoesOnAskingIsNotAskedWithoutEnd() {
+        val (a, _) = song(1, 1000)
+        repeat(30) { script(SxmicNextAction.Upload(listOf(a))) }
+        api.onUpload = { SxmicOutcome.Failed(SxmicFailure.Server(SxmicErrorCode.REQUEST_CLOSED, 409, false)) }
+        assertIs<SxmicRunOutcome.Stopped>(run())
+        assertEquals(9, api.calls.count { it == "job" })
+    }
+
     @Test fun aPauseOfComputingShowsWithWhetherSongsAreSent() {
         val (a, _) = song(1, 1000)
         api.jobs += SxmicOutcome.Ok(job(SxmicNextAction.Upload(listOf(a))).copy(computePaused = true))

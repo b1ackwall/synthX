@@ -101,12 +101,12 @@ internal class SxmicJobRecorder(
     fun settled(answer: SxmicWholeTransaction, aheadMillis: Long) = recorder.record { settle(it, answer, aheadMillis) }
 
     /**
-     * The run ended with [outcome], and the computer gave [answer] about it (null: it was not asked). Returns the
+     * The run ended with [outcome] (null: none was there to end), and the computer gave [answer] about it (null: it was not asked). Returns the
      * transaction if it is over now.
      */
     suspend fun ended(
         id: String,
-        outcome: SxmicRunOutcome,
+        outcome: SxmicRunOutcome?,
         answer: SxmicOutcome<SxmicWholeTransaction>?,
         aheadMillis: Long,
     ): SxmicTransactionEntity? {

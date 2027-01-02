@@ -27,17 +27,25 @@ import com.v1per.synthx.ui.theme.TextSecondary
  * The sync section: the open request or the last one's final state, the phase, songs and bytes done, results
  * received, the pause or failure text, and the buttons that apply. Text only, counts only.
  *
- * Stop pauses a running transfer so it can go on later. Cancel transfer forgets it on this phone, running or paused,
+ * Stop pauses a running transfer so it can go on later. Cancel transfer ends it on this phone, running or paused,
  * whether or not the computer answers.
  */
 @Composable
 internal fun SxmicJobSection(state: SxmicSyncUiState, actions: SxmicSyncActions) {
     val job = state.job
-    if (job == null && state.prompt == null && state.error == null && !state.stored && !state.cancelled) return
+    if (job == null && state.prompt == null && state.error == null && !state.stored &&
+        state.cancelNotice == null
+    ) {
+        return
+    }
     HorizontalDivider(thickness = Strokes.Hairline, color = Hairline)
     SectionHeader(title = stringResource(R.string.sxmic_section_sync))
     state.error?.let { SxmicStatusLine(stringResource(it), SxmicTone.Failure) }
-    if (state.cancelled) SxmicStatusLine(stringResource(R.string.sxmic_transfer_cancelled), SxmicTone.Normal)
+    when (state.cancelNotice) {
+        SxmicCancelNotice.WAITING -> R.string.sxmic_cancel_waiting
+        SxmicCancelNotice.LISTED_THERE -> R.string.sxmic_transfer_cancelled
+        null -> null
+    }?.let { SxmicStatusLine(stringResource(it), SxmicTone.Normal) }
     state.prompt?.let { PromptLines(it, state, actions.prompt) }
     job?.let { JobLines(it) }
     when {
@@ -54,7 +62,7 @@ internal fun SxmicJobSection(state: SxmicSyncUiState, actions: SxmicSyncActions)
             )
         }
     }
-    if (state.stored || state.resume != null) {
+    if ((state.stored && job?.isOver != true) || state.resume != null) {
         SxmicSecondaryAction(stringResource(R.string.sxmic_action_cancel_transfer), actions.onCancel)
     }
 }
@@ -86,7 +94,8 @@ private fun JobLines(job: SxmicJobView) {
     val context = LocalContext.current
     SxmicStatusLine(stringResource(SxmicSyncText.kind(job.kind)), SxmicTone.Primary)
     val tone = if (SxmicSyncText.isFailure(job.state)) SxmicTone.Failure else SxmicTone.Normal
-    SxmicStatusLine(stringResource(SxmicSyncText.state(job.state)), tone)
+    SxmicStatusLine(stringResource(SxmicSyncText.state(job)), tone)
+    if (job.end != null) return EndLines(job.end, tone)
     SxmicSyncText.reason(job.state, job.reason)?.let { SxmicStatusLine(stringResource(it), tone) }
     if (!job.state.isOpen) return
     if (job.reconnecting) SxmicStatusLine(stringResource(R.string.sxmic_reconnecting), SxmicTone.Normal)
@@ -136,6 +145,13 @@ private fun JobLines(job: SxmicJobView) {
         )
         if (job.songsTotal == 0L) SxmicProgressBar(job.vectorsAcked.toFloat() / job.vectorsTotal)
     }
+}
+
+/** What the transaction says below its state. */
+@Composable
+private fun EndLines(end: SxmicTransactionRow, tone: SxmicTone) {
+    SxmicStatusLine(sxmicResultText(end), SxmicTone.Normal)
+    SxmicTransactionText.reason(end)?.let { SxmicStatusLine(stringResource(it), tone) }
 }
 
 /** RestoreScreen's determinate bar: TextSecondary on a Hairline track, small shape, no stop indicator. */

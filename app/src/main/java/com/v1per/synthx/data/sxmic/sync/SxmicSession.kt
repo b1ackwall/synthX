@@ -2,7 +2,6 @@ package com.v1per.synthx.data.sxmic.sync
 
 import android.content.Context
 import com.v1per.synthx.data.sxmic.LibraryFingerprintWire
-import com.v1per.synthx.data.sxmic.SxmicBackoff
 import com.v1per.synthx.data.sxmic.SxmicSyncApi
 import com.v1per.synthx.data.sxmic.SxmicFailure
 import com.v1per.synthx.data.sxmic.SxmicFoundComputer
@@ -13,7 +12,6 @@ import com.v1per.synthx.data.sxmic.SxmicComputer
 import com.v1per.synthx.data.sxmic.SxmicComputerStore
 import com.v1per.synthx.data.sxmic.SxmicDiscovery
 import com.v1per.synthx.data.sxmic.SxmicEndpoint
-import com.v1per.synthx.data.sxmic.SxmicPauseReason
 import com.v1per.synthx.data.sxmic.SxmicPermissionCheck
 import com.v1per.synthx.data.sxmic.SxmicRequest
 import com.v1per.synthx.data.sxmic.SxmicService
@@ -68,6 +66,7 @@ class SxmicSession internal constructor(
     /** False in release and benchmark builds: they never connect. */
     val enabled: Boolean = true,
     private val discovery: SxmicDiscovery = SxmicNoDiscovery,
+    cancelStore: SxmicCancelStore,
 ) {
     /** Who may hold the heartbeat, each only while synthX is on screen (PROTOCOL.md 10.1). */
     enum class Holder {
@@ -105,7 +104,10 @@ class SxmicSession internal constructor(
     val work = SxmicAcceptedWork(scope)
 
     /** Records what transfers and deliveries do. */
-    internal val jobRecord = SxmicJobRecord()
+    internal val jobRecord = SxmicJobRecord { cancels.isCancelled(it) }
+
+    /** The jobs cancelled on this phone. */
+    val cancels = SxmicCancels(cancelStore, io, apiOf = { apiOf(it) }, record = cancelRecord())
 
     /** An answer that may start a transfer is on its way to the current computer. */
     private val answering = MutableStateFlow(false)
@@ -143,6 +145,7 @@ class SxmicSession internal constructor(
             finder.search(listOf(computer), limitMs) { found, endpoint -> moved = moveTo(found, endpoint) }
             moved
         },
+        tellCancels = { cancels.tell(it) },
         libraryCheck = SxmicLibraryCheck(scope, library) { deviceId ->
             apiOf(deviceId)?.takeIf { _state.value.pairing?.deviceId == deviceId }
         },
@@ -162,7 +165,7 @@ class SxmicSession internal constructor(
     /** Which computer is current was settled in this process; [choiceMutex] keeps two entries in their order. */
     @Volatile private var decided = false
     private val choiceMutex = Mutex()
-    private val pauseMutex = Mutex()
+    internal val pauseMutex = Mutex()
 
     /** What keeps the current computer now, or null. */
     fun lockNow(): SxmicLock? = sxmicLock(
@@ -192,6 +195,9 @@ class SxmicSession internal constructor(
             val list = computers.load()
             val job = storedJob.load()
             if (job != null && list.locked == 0 && list.byDevice(job.deviceId) == null) storedJob.clear()
+            cancels.load { list.locked > 0 || list.byDevice(it.deviceId) != null }
+            // synthX ended between the two steps of a cancel.
+            if (job != null && cancels.isCancelled(job.requestId)) storedJob.clear()
             _state.update { it.copy(loaded = true) }
         }
         _state.value.pairing
@@ -337,11 +343,12 @@ class SxmicSession internal constructor(
     }
 
     /**
-     * Forgets one computer, with its "Always allow for this PC" choice and its job (the vectors stay); the others are
+     * Forgets one computer, with its "Always allow for this PC" choice, its job and its waiting cancels (the vectors stay); the others are
      * untouched and none takes its place. [removedOnPc] marks a removal the computer reported.
      */
     suspend fun forget(id: String, removedOnPc: Boolean) {
         val computer = computers.list.value.byId(id) ?: return
+        cancels.forget(computer.pairing.deviceId)
         computers.remove(id)
         if (storedJob.current.value?.deviceId == computer.pairing.deviceId) storedJob.clear()
         _state.update {
@@ -413,43 +420,6 @@ class SxmicSession internal constructor(
 
     private fun apiFor(pairing: SxmicPairing): SxmicSyncApi =
         apiFactory { computers.list.value.byId(pairing.computerId)?.pairing ?: pairing }
-
-    /** The stored job, when it is the current computer's. */
-    suspend fun loadJob(): SxmicJobState? {
-        val deviceId = load()?.deviceId
-        return storedJob.load()?.takeIf { it.deviceId == deviceId }
-    }
-
-    /**
-     * Forgets the stored transfer without waiting for its computer, which is told in the background when it can be
-     * reached: to it the transfer is one the user stopped.
-     */
-    suspend fun cancelJob() {
-        val job = storedJob.current.value ?: return
-        storedJob.clear()
-        jobRecord.stopped(job.requestId, SxmicPauseReason.USER_STOP.wire)
-        val api = apiOf(job.deviceId) ?: return
-        launchDetached { api.pause(job.requestId, SxmicPauseReason.USER_STOP) }
-    }
-
-    /**
-     * Sends the pause the stored job still owes the PC (PROTOCOL.md 7.4), if any. True once nothing is owed: the
-     * pause was taken, or the PC answered it cannot be paused any more (the request ended or is paused already).
-     * False when the PC could not be reached; the next answer tries again.
-     */
-    suspend fun reportOwedPause(): Boolean = pauseMutex.withLock {
-        load()
-        val job = storedJob.load() ?: return true
-        val owed = job.owedPause ?: return true
-        val api = apiOf(job.deviceId) ?: return false
-        val outcome = api.pause(job.requestId, owed)
-        val settled = when (outcome) {
-            is SxmicOutcome.Ok -> true
-            is SxmicOutcome.Failed -> !SxmicBackoff.isTransient(outcome.failure)
-        }
-        if (settled) storedJob.update { if (it.requestId == job.requestId) it.copy(pauseReported = true) else it }
-        settled
-    }
 
     /** Runs [block] in the process scope (work that must outlive the page, such as reporting a pause). */
     fun launchDetached(block: suspend CoroutineScope.() -> Unit): Job = scope.launch(block = block)

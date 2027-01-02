@@ -67,6 +67,7 @@ class SxmicAppConnectionTest {
         { FakeSyncApi() },
         clock = { 100_000L + scheduler.currentTime },
         enabled = enabled,
+        cancelStore = SxmicCancelStore(folder.root),
     )
 
     private fun SxmicSession.appears(): SxmicHold {

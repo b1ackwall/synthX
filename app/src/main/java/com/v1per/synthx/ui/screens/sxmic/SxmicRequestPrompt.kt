@@ -45,7 +45,7 @@ internal class SxmicRequestPrompt(
                 // A new request starts with the box unticked.
                 alwaysAllow = same && it.alwaysAllow,
                 job = null,
-                cancelled = false,
+                cancelNotice = it.cancelNotice.takeIf { notice -> notice == SxmicCancelNotice.WAITING },
             )
         }
         expiry?.cancel()

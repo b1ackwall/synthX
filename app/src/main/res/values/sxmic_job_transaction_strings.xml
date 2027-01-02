@@ -24,6 +24,7 @@
     <string name="sxmic_job_none_computed">No vector was computed</string>
 
     <string name="sxmic_job_pause_user_stop">Stopped on this phone</string>
+    <string name="sxmic_job_pause_cancelled">Cancelled on this phone</string>
     <string name="sxmic_job_pause_time_limit">Android stopped it at its time limit</string>
     <string name="sxmic_job_pause_unreachable">This phone could not reach the computer</string>
     <string name="sxmic_job_pause_reboot">This phone or synthX was restarted</string>

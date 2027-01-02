@@ -178,7 +178,7 @@ class SxmicSyncService : Service() {
             val computer = computerOf(job.deviceId)
             val result =
                 session.jobRecord.ended(job.requestId, outcome, api, session.state.value.serverAheadMillis)
-            session.settle(job, outcome)
+            session.settle(job, outcome, result)
             sxmicEnding(outcome)?.let {
                 val kind = SxmicRequestKind.fromWire(job.kind)
                 SxmicNotices.showEnding(applicationContext, kind, it, computer, result)
@@ -211,7 +211,7 @@ class SxmicSyncService : Service() {
         }
     }
 
-    /** Cancel: forgets the job at once, whether or not its computer answers. */
+    /** Cancel: the job ends here at once, whether or not its computer answers. */
     private fun cancelAndStop() {
         runner?.cancel()
         runner = null

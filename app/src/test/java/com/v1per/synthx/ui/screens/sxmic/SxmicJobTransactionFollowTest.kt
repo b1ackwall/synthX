@@ -1,6 +1,8 @@
 package com.v1per.synthx.ui.screens.sxmic
 
 import com.v1per.synthx.data.sxmic.SxmicAcceptedBy
+import com.v1per.synthx.data.sxmic.SxmicErrorCode
+import com.v1per.synthx.data.sxmic.SxmicFailure
 import com.v1per.synthx.data.sxmic.SxmicOutcome
 import com.v1per.synthx.data.sxmic.SxmicRequest
 import com.v1per.synthx.data.sxmic.SxmicRequestKind
@@ -104,11 +106,14 @@ internal class SxmicJobTransactionFollowTest : SxmicViewModelTestBase() {
         again.cancel()
     }
 
-    @Test fun stopAndCancelHerePauseIt() {
+    /** An older sXmic, which cannot be told of a cancel: to it the user stopped the job. */
+    @Test fun withAnOlderSxmicACancelHerePausesIt() {
         val vm = accepted()
         val visible = vm.show()
         vm.acceptTransfer()
         recorded("running")
+        api.onCancel = { SxmicOutcome.Failed(SxmicFailure.Server(SxmicErrorCode.NOT_FOUND, 404, false)) }
+        api.onRequest = { SxmicOutcome.Ok(request(SxmicRequestState.IN_PROGRESS, action = "upload")) }
         vm.cancelTransfer()
         assertEquals(listOf("paused", "user_stop"), row().run { listOf(state, reason) })
         next(request(SxmicRequestState.IN_PROGRESS, action = "upload"))
@@ -160,7 +165,7 @@ internal class SxmicJobTransactionFollowTest : SxmicViewModelTestBase() {
         next(request(SxmicRequestState.PAUSED, action = "wait", reason = "backend_restarted"))
         assertEquals(before, asks, "asked once")
         next(null)
-        assertEquals("paused", row().state, "its end is not known")
+        assertEquals("unconfirmed", row().state, "it ended, and nobody says how")
         visible.cancel()
     }
 

@@ -284,7 +284,7 @@
     ]
   },
   "classification": {
-    "note": "PROTOCOL.md, 7.6: the first rule that applies wins: unsupported extension, the phone holds the current version, the PC holds it, the PC failed at this version, otherwise needs computing",
+    "note": "PROTOCOL.md, 7.6: the first rule that applies wins: unsupported extension, the phone holds the current version, the PC holds it, the model failed on it at this version (a second try), the PC recorded another failure at it, otherwise needs computing",
     "vector_version": "mulan-l10-ms-v1",
     "accepted_extensions": [
       "aif",
@@ -339,6 +339,38 @@
         },
         "class": "cannot_embed",
         "reason": "failed_before"
+      },
+      {
+        "name": "ext_flac.phone_no_vector.pc_model_error",
+        "entry": {
+          "id": "0a11e7ddcd7d2df6de501a14612716e44003b9beb2d3fc8f3842e1ba8805ab6e",
+          "size": 1000,
+          "ext": "flac",
+          "vector": null
+        },
+        "pc": {
+          "status": "failed",
+          "failure_kind": "model_error",
+          "version": "mulan-l10-ms-v1"
+        },
+        "class": "needs_compute",
+        "reason": "second_try"
+      },
+      {
+        "name": "ext_flac.phone_no_vector.pc_invalid_output",
+        "entry": {
+          "id": "0a11e7ddcd7d2df6de501a14612716e44003b9beb2d3fc8f3842e1ba8805ab6e",
+          "size": 1000,
+          "ext": "flac",
+          "vector": null
+        },
+        "pc": {
+          "status": "failed",
+          "failure_kind": "invalid_output",
+          "version": "mulan-l10-ms-v1"
+        },
+        "class": "needs_compute",
+        "reason": "second_try"
       },
       {
         "name": "ext_flac.phone_no_vector.pc_embedded_old",
@@ -409,6 +441,38 @@
         "pc": {
           "status": "failed",
           "failure_kind": "unreadable",
+          "version": "mulan-l10-ms-v1"
+        },
+        "class": "on_phone",
+        "reason": null
+      },
+      {
+        "name": "ext_flac.phone_current.pc_model_error",
+        "entry": {
+          "id": "0a11e7ddcd7d2df6de501a14612716e44003b9beb2d3fc8f3842e1ba8805ab6e",
+          "size": 1000,
+          "ext": "flac",
+          "vector": "mulan-l10-ms-v1"
+        },
+        "pc": {
+          "status": "failed",
+          "failure_kind": "model_error",
+          "version": "mulan-l10-ms-v1"
+        },
+        "class": "on_phone",
+        "reason": null
+      },
+      {
+        "name": "ext_flac.phone_current.pc_invalid_output",
+        "entry": {
+          "id": "0a11e7ddcd7d2df6de501a14612716e44003b9beb2d3fc8f3842e1ba8805ab6e",
+          "size": 1000,
+          "ext": "flac",
+          "vector": "mulan-l10-ms-v1"
+        },
+        "pc": {
+          "status": "failed",
+          "failure_kind": "invalid_output",
           "version": "mulan-l10-ms-v1"
         },
         "class": "on_phone",
@@ -489,6 +553,38 @@
         "reason": "failed_before"
       },
       {
+        "name": "ext_flac.phone_old.pc_model_error",
+        "entry": {
+          "id": "0a11e7ddcd7d2df6de501a14612716e44003b9beb2d3fc8f3842e1ba8805ab6e",
+          "size": 1000,
+          "ext": "flac",
+          "vector": "older-method-v0"
+        },
+        "pc": {
+          "status": "failed",
+          "failure_kind": "model_error",
+          "version": "mulan-l10-ms-v1"
+        },
+        "class": "needs_compute",
+        "reason": "second_try"
+      },
+      {
+        "name": "ext_flac.phone_old.pc_invalid_output",
+        "entry": {
+          "id": "0a11e7ddcd7d2df6de501a14612716e44003b9beb2d3fc8f3842e1ba8805ab6e",
+          "size": 1000,
+          "ext": "flac",
+          "vector": "older-method-v0"
+        },
+        "pc": {
+          "status": "failed",
+          "failure_kind": "invalid_output",
+          "version": "mulan-l10-ms-v1"
+        },
+        "class": "needs_compute",
+        "reason": "second_try"
+      },
+      {
         "name": "ext_flac.phone_old.pc_embedded_old",
         "entry": {
           "id": "0a11e7ddcd7d2df6de501a14612716e44003b9beb2d3fc8f3842e1ba8805ab6e",
@@ -557,6 +653,38 @@
         "pc": {
           "status": "failed",
           "failure_kind": "unreadable",
+          "version": "mulan-l10-ms-v1"
+        },
+        "class": "cannot_embed",
+        "reason": "unsupported_format"
+      },
+      {
+        "name": "ext_m4a.phone_no_vector.pc_model_error",
+        "entry": {
+          "id": "0a11e7ddcd7d2df6de501a14612716e44003b9beb2d3fc8f3842e1ba8805ab6e",
+          "size": 1000,
+          "ext": "m4a",
+          "vector": null
+        },
+        "pc": {
+          "status": "failed",
+          "failure_kind": "model_error",
+          "version": "mulan-l10-ms-v1"
+        },
+        "class": "cannot_embed",
+        "reason": "unsupported_format"
+      },
+      {
+        "name": "ext_m4a.phone_no_vector.pc_invalid_output",
+        "entry": {
+          "id": "0a11e7ddcd7d2df6de501a14612716e44003b9beb2d3fc8f3842e1ba8805ab6e",
+          "size": 1000,
+          "ext": "m4a",
+          "vector": null
+        },
+        "pc": {
+          "status": "failed",
+          "failure_kind": "invalid_output",
           "version": "mulan-l10-ms-v1"
         },
         "class": "cannot_embed",
@@ -637,6 +765,38 @@
         "reason": "unsupported_format"
       },
       {
+        "name": "ext_m4a.phone_current.pc_model_error",
+        "entry": {
+          "id": "0a11e7ddcd7d2df6de501a14612716e44003b9beb2d3fc8f3842e1ba8805ab6e",
+          "size": 1000,
+          "ext": "m4a",
+          "vector": "mulan-l10-ms-v1"
+        },
+        "pc": {
+          "status": "failed",
+          "failure_kind": "model_error",
+          "version": "mulan-l10-ms-v1"
+        },
+        "class": "cannot_embed",
+        "reason": "unsupported_format"
+      },
+      {
+        "name": "ext_m4a.phone_current.pc_invalid_output",
+        "entry": {
+          "id": "0a11e7ddcd7d2df6de501a14612716e44003b9beb2d3fc8f3842e1ba8805ab6e",
+          "size": 1000,
+          "ext": "m4a",
+          "vector": "mulan-l10-ms-v1"
+        },
+        "pc": {
+          "status": "failed",
+          "failure_kind": "invalid_output",
+          "version": "mulan-l10-ms-v1"
+        },
+        "class": "cannot_embed",
+        "reason": "unsupported_format"
+      },
+      {
         "name": "ext_m4a.phone_current.pc_embedded_old",
         "entry": {
           "id": "0a11e7ddcd7d2df6de501a14612716e44003b9beb2d3fc8f3842e1ba8805ab6e",
@@ -705,6 +865,38 @@
         "pc": {
           "status": "failed",
           "failure_kind": "unreadable",
+          "version": "mulan-l10-ms-v1"
+        },
+        "class": "cannot_embed",
+        "reason": "unsupported_format"
+      },
+      {
+        "name": "ext_m4a.phone_old.pc_model_error",
+        "entry": {
+          "id": "0a11e7ddcd7d2df6de501a14612716e44003b9beb2d3fc8f3842e1ba8805ab6e",
+          "size": 1000,
+          "ext": "m4a",
+          "vector": "older-method-v0"
+        },
+        "pc": {
+          "status": "failed",
+          "failure_kind": "model_error",
+          "version": "mulan-l10-ms-v1"
+        },
+        "class": "cannot_embed",
+        "reason": "unsupported_format"
+      },
+      {
+        "name": "ext_m4a.phone_old.pc_invalid_output",
+        "entry": {
+          "id": "0a11e7ddcd7d2df6de501a14612716e44003b9beb2d3fc8f3842e1ba8805ab6e",
+          "size": 1000,
+          "ext": "m4a",
+          "vector": "older-method-v0"
+        },
+        "pc": {
+          "status": "failed",
+          "failure_kind": "invalid_output",
           "version": "mulan-l10-ms-v1"
         },
         "class": "cannot_embed",
@@ -2055,6 +2247,46 @@
         }
       },
       "note": "ends the request and its job"
+    },
+    {
+      "name": "request_cancel",
+      "request": {
+        "method": "POST",
+        "target": "/sync/v1/requests/r_Tz5bK0wq9EfA/cancel",
+        "headers": {
+          "Authorization": "Bearer FH80gxmOjqV-XKYIOMt3DefZUd_ZveZzRFcxfZhEhNk",
+          "Content-Type": "application/json"
+        },
+        "body_text": "{}"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "id": "r_Tz5bK0wq9EfA",
+          "kind": "transfer",
+          "state": "cancelled",
+          "reason": "phone_cancelled",
+          "created_at": 1767225660,
+          "expires_at": null,
+          "params": {
+            "mode": "download",
+            "songs": 2,
+            "bytes": 431073,
+            "vectors": 3
+          },
+          "job": {
+            "id": "j_Hc8wT1yRe5Ua",
+            "phase": "finished",
+            "action": "done",
+            "may_disconnect": false
+          }
+        }
+      },
+      "note": "ends the request and its job; repeated, or after another end, it answers the request as it ended"
     },
     {
       "name": "metadata_accept",

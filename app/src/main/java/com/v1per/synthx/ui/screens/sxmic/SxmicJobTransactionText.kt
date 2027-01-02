@@ -88,6 +88,7 @@ internal object SxmicJobTransactionText {
         SxmicJobPause.QUEUED -> R.string.sxmic_job_pause_queued
         "compute_busy" -> R.string.sxmic_job_pause_busy
         SxmicJobPause.PROBLEM -> R.string.sxmic_job_pause_problem
+        SxmicJobPause.PHONE_CANCELLED -> R.string.sxmic_job_pause_cancelled
         else -> R.string.sxmic_transaction_paused
     }
 

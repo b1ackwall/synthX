@@ -28,6 +28,16 @@ internal object SxmicSyncText {
             R.string.sxmic_kind_transfer
     }
 
+    /** The one word for where [job] stands; once it is over, the transaction's. */
+    @StringRes
+    fun state(job: SxmicJobView): Int = when {
+        job.end != null -> SxmicTransactionText.state(job.end.state)
+        job.state == SxmicRequestState.CANCELLED -> R.string.sxmic_transaction_cancelled
+        job.state == SxmicRequestState.FAILED -> R.string.sxmic_transaction_failed
+        job.state == SxmicRequestState.EXPIRED -> R.string.sxmic_transaction_expired
+        else -> state(job.state)
+    }
+
     @StringRes
     fun state(state: SxmicRequestState): Int = when (state) {
         SxmicRequestState.PENDING -> R.string.sxmic_state_pending
@@ -59,6 +69,7 @@ internal object SxmicSyncText {
 
         SxmicRequestState.CANCELLED -> when (reason) {
             "declined" -> R.string.sxmic_cancelled_declined
+            "phone_cancelled" -> R.string.sxmic_transaction_reason_cancelled_here
             "pc_cancelled" -> R.string.sxmic_cancelled_pc_cancelled
             "device_removed" -> R.string.sxmic_cancelled_device_removed
             else -> null

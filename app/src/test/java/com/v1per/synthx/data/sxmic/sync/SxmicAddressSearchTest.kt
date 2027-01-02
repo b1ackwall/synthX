@@ -89,6 +89,7 @@ class SxmicAddressSearchTest {
         },
         clock = { 100_000L + scheduler.currentTime },
         enabled = enabled,
+        cancelStore = SxmicCancelStore(folder.root),
         discovery = discovery,
     )
 

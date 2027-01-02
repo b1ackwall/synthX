@@ -149,6 +149,13 @@ internal class FakeSyncApi : SxmicSyncApi {
     var onPause: (SxmicPauseReason) -> SxmicOutcome<SxmicRequest> = {
         SxmicOutcome.Ok(SxmicSyncFixtures.request(state = SxmicRequestState.PAUSED, reason = it.wire))
     }
+
+    /** An sXmic that can be told of a cancel; an older one answers `not_found`. */
+    var onCancel: suspend (String) -> SxmicOutcome<SxmicRequest> = {
+        SxmicOutcome.Ok(
+            SxmicSyncFixtures.request(state = SxmicRequestState.CANCELLED, reason = "phone_cancelled", id = it),
+        )
+    }
     var onResume: () -> SxmicOutcome<SxmicRequest> = {
         SxmicOutcome.Ok(SxmicSyncFixtures.request(state = SxmicRequestState.IN_PROGRESS, action = "upload"))
     }
@@ -231,6 +238,8 @@ internal class FakeSyncApi : SxmicSyncApi {
             whilePausing()
             onPause(reason)
         }
+
+    override suspend fun cancel(requestId: String) = record("cancel $requestId") { onCancel(requestId) }
 
     override suspend fun resume(requestId: String) = record("resume $requestId") { onResume() }
 

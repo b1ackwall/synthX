@@ -90,12 +90,12 @@ private fun TransactionRow(row: SxmicTransactionRow, open: Boolean, onToggle: ()
                 color = TextPrimary,
             )
         }
-        SxmicSmallText("${sxmicMoment(LocalContext.current, row.askedAt)} · ${result(row)}")
+        SxmicSmallText("${sxmicMoment(LocalContext.current, row.askedAt)} · ${sxmicResultText(row)}")
     }
 }
 
 @Composable
-private fun result(row: SxmicTransactionRow): String {
+internal fun sxmicResultText(row: SxmicTransactionRow): String {
     val text = SxmicJobTransactionText.result(row)?.text() ?: libraryResult(row)
     val paused = SxmicJobTransactionText.isComputingPaused(row)
     return if (paused) stringResource(R.string.sxmic_job_compute_paused, text) else text

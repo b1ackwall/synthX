@@ -81,6 +81,7 @@ class SxmicComputersTest {
                 api
             },
             clock = { now },
+            cancelStore = SxmicCancelStore(folder.root),
         )
     }
 
@@ -272,7 +273,8 @@ class SxmicComputersTest {
         session.cancelJob()
         assertNull(session.storedJob.current.value)
         assertEquals(listOf(LAPTOP.computerId), apis.map { it.computerId })
-        assertEquals(listOf("pause ${SxmicSyncFixtures.REQUEST_ID} user_stop"), api.calls)
+        assertEquals("cancel ${SxmicSyncFixtures.REQUEST_ID}", api.calls.first())
+        assertTrue(api.calls.none { it.startsWith("pause") })
         hold.release()
     }
 

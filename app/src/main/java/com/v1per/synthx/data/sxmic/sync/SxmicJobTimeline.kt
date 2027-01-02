@@ -33,6 +33,9 @@ internal object SxmicJobPause {
 
     /** This phone gave up after repeated problems; the page offers to start it again. */
     const val PROBLEM = "problem"
+
+    /** The user cancelled the job here and its computer has yet to answer; the real result takes its place. */
+    const val PHONE_CANCELLED = "phone_cancelled"
 }
 
 /** A job at this moment: its counts, whether anything moves, and what interrupts it, the most important first. */

@@ -24,6 +24,7 @@ import com.v1per.synthx.data.sxmic.sync.FakeDiscovery
 import com.v1per.synthx.data.sxmic.sync.FakeJobTransactionDao
 import com.v1per.synthx.data.sxmic.sync.FakeSyncApi
 import com.v1per.synthx.data.sxmic.sync.FakeTransactionDao
+import com.v1per.synthx.data.sxmic.sync.SxmicCancelStore
 import com.v1per.synthx.data.sxmic.sync.SxmicJobRecorder
 import com.v1per.synthx.data.sxmic.sync.SxmicJobState
 import com.v1per.synthx.data.sxmic.sync.SxmicJobStore
@@ -146,6 +147,7 @@ internal abstract class SxmicViewModelTestBase {
         clock = { nowMillis },
         enabled = enabled,
         discovery = discovery,
+        cancelStore = SxmicCancelStore(folder.root),
     ).also { session = it }
 
     /** The one sync controller of the process. */

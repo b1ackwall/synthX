@@ -195,6 +195,8 @@
     <string name="sxmic_stopped_on_error">The transfer stopped after repeated errors.</string>
     <string name="sxmic_action_resume_transfer">Resume transfer</string>
     <string name="sxmic_action_cancel_transfer">Cancel transfer</string>
+    <string name="sxmic_cancel_waiting">Cancelled on this phone. The computer will be told when it connects.</string>
+    <!-- Only with an older sXmic, which cannot be told of a cancel -->
     <string name="sxmic_transfer_cancelled">You cancelled the transfer on this phone. sXmic may list it until you cancel it there too.</string>
     <string name="sxmic_resume_title">Resume transfer?</string>
     <string name="sxmic_resume_restart_message">synthX starts the transfer again where the PC left off.</string>

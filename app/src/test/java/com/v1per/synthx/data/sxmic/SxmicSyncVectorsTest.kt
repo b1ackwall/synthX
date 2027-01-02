@@ -263,8 +263,8 @@ class SxmicSyncVectorsTest {
         assertEquals(example("reconcile_chunk").obj("request").str("body_text"), body)
     }
 
-    @Test fun all114ExamplesAreRead() {
-        assertEquals(114, examples.size)
+    @Test fun all115ExamplesAreRead() {
+        assertEquals(115, examples.size)
         val read = mutableListOf<String>()
         for (example in examples) {
             val name = example.str("name")
@@ -351,7 +351,7 @@ class SxmicSyncVectorsTest {
                 }
             }
         }
-        assertEquals(114, read.size)
+        assertEquals(115, read.size)
     }
 
     @Test fun everyErrorExampleMapsToItsCodeAndAFixedMessage() {

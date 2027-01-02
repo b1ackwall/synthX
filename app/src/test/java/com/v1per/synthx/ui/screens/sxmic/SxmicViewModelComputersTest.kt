@@ -233,7 +233,7 @@ internal class SxmicViewModelComputersTest : SxmicViewModelTestBase() {
         saveBoth()
         jobStore.save(job(pause = "pc_unreachable"))
         service.pingResult = { offline }
-        api.onPause = { offline }
+        api.onCancel = { offline }
         val vm = viewModel()
         val visible = vm.show()
         val sync = vm.syncState.value
@@ -243,7 +243,7 @@ internal class SxmicViewModelComputersTest : SxmicViewModelTestBase() {
         assertNull(jobStore.load())
         assertNull(vm.state().lock)
         assertNull(vm.syncState.value.job)
-        assertTrue(vm.syncState.value.cancelled)
+        assertEquals(SxmicCancelNotice.WAITING, vm.syncState.value.cancelNotice)
         vm.selectComputer(LAPTOP.computerId)
         assertEquals("Example laptop", vm.state().selected?.label)
         visible.cancel()
@@ -253,7 +253,7 @@ internal class SxmicViewModelComputersTest : SxmicViewModelTestBase() {
         saveBoth()
         jobStore.save(job(serviceRunning = true, pause = null))
         service.pingResult = { offline }
-        api.onPause = { offline }
+        api.onCancel = { offline }
         val vm = viewModel()
         session!!.setServiceRunning(true)
         val visible = vm.show()
@@ -266,9 +266,11 @@ internal class SxmicViewModelComputersTest : SxmicViewModelTestBase() {
         visible.cancel()
     }
 
-    @Test fun aCancelledTransferIsKeptOnlyOnTheComputerAndOfferedAgainOnTheNextVisit() {
+    /** An older sXmic cannot be told of a cancel: as before, it hears that the user stopped the transfer. */
+    @Test fun aTransferCancelledWithAnOlderSxmicIsOfferedAgainOnTheNextVisit() {
         saveBoth()
         jobStore.save(job())
+        api.onCancel = { offline }
         val running = SxmicSyncFixtures.request(state = SxmicRequestState.IN_PROGRESS, action = "upload")
         val paused = SxmicSyncFixtures.request(SxmicRequestKind.TRANSFER, SxmicRequestState.PAUSED, "user_stop", "wait")
         service.pingResult = { offline }
@@ -277,11 +279,14 @@ internal class SxmicViewModelComputersTest : SxmicViewModelTestBase() {
         vm.cancelTransfer()
         api.calls.clear()
         // The computer missed the cancel: it is told once it is back, and nothing starts or is asked here.
-        answer(running)
+        api.onCancel = { SxmicOutcome.Failed(SxmicFailure.Server(SxmicErrorCode.NOT_FOUND, 404, false)) }
+        api.onRequest = { SxmicOutcome.Ok(running) }
+        api.onPause = { SxmicOutcome.Ok(paused).also { answer -> api.onRequest = { answer } } }
+        answer(paused)
         session!!.pingSoon()
         assertEquals(listOf("pause $REQUEST_ID user_stop"), api.calls.filter { it.startsWith("pause") })
         assertEquals(0, serviceStarts)
-        answer(paused)
+        assertEquals(SxmicCancelNotice.LISTED_THERE, vm.syncState.value.cancelNotice)
         session!!.pingSoon()
         assertNull(vm.syncState.value.resume)
         assertNull(vm.state().lock)

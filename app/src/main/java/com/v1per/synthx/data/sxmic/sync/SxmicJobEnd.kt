@@ -55,14 +55,21 @@ internal suspend fun SxmicSession.pauseAtLimit(): SxmicJobState? {
 
 /**
  * Brings the stored [job] up to date after its run. A job its computer no longer has, or that was cancelled there, is
- * forgotten at once, which allows switching again; any other end is kept until the page has shown it.
+ * forgotten at once, which allows switching again, and so is one whose [result] is recorded: the page shows that. Any
+ * other end is kept until the page has shown it.
  */
-internal suspend fun SxmicSession.settle(job: SxmicJobState, outcome: SxmicRunOutcome) {
+internal suspend fun SxmicSession.settle(
+    job: SxmicJobState,
+    outcome: SxmicRunOutcome,
+    result: SxmicTransactionEntity? = null,
+) {
     when {
         outcome == SxmicRunOutcome.PairingLost ->
             computers.list.value.byDevice(job.deviceId)?.let { forget(it.id, removedOnPc = true) }
 
-        outcome == SxmicRunOutcome.JobGone || sxmicEnding(outcome) == SxmicEnding.CANCELLED -> storedJob.clear()
+        result != null || outcome == SxmicRunOutcome.JobGone -> storedJob.clear()
+
+        sxmicEnding(outcome) == SxmicEnding.CANCELLED -> storedJob.clear()
 
         else -> storedJob.update { sxmicJobAfter(it, outcome) }
     }

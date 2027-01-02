@@ -79,8 +79,13 @@ internal class SxmicTransactionFollower(
         val running = session.storedJob.current.value?.requestId.takeIf { session.serviceRunning.value }
         for (row in recorder.unsettled(computerId)) {
             if (row.id == sending || row.id == running) continue
+            // Told first; its computer answers before anything else is asked.
+            if (session.cancels.waiting.value.any { it.requestId == row.id && it.deviceId == state.pairing.deviceId }) {
+                continue
+            }
             if (row.id == open?.id) {
-                if (row.type in SxmicTransactionType.JOBS && open.state !in UNANSWERED) mirror(open, state)
+                val listed = open.state !in UNANSWERED && !session.cancels.isCancelled(open.id)
+                if (row.type in SxmicTransactionType.JOBS && listed) mirror(open, state)
             } else if (row.id !in unanswerable && !settle(row, state)) {
                 return
             }

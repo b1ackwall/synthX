@@ -192,6 +192,7 @@ class SxmicSyncClientTest {
                 client.pause(request, SxmicPauseReason.FGS_TIMEOUT)
             }.ok().reason,
         )
+        assertEquals("phone_cancelled", run("request_cancel") { client.cancel(request) }.ok().reason)
         assertEquals(SxmicRequestState.IN_PROGRESS, run("request_resume") { client.resume(request) }.ok().state)
         assertEquals(
             SxmicRequestState.FAILED,

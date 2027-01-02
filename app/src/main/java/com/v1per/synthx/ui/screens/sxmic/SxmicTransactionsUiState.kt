@@ -3,6 +3,7 @@ package com.v1per.synthx.ui.screens.sxmic
 import com.v1per.synthx.data.sxmic.SxmicAcceptedBy
 import com.v1per.synthx.data.sxmic.sync.SxmicJobCounts
 import com.v1per.synthx.data.sxmic.sync.SxmicJobEventEntity
+import com.v1per.synthx.data.sxmic.sync.SxmicJobPause
 import com.v1per.synthx.data.sxmic.sync.SxmicJobSongEntity
 import com.v1per.synthx.data.sxmic.sync.SxmicTransactionEntity
 import com.v1per.synthx.data.sxmic.sync.SxmicTransactionState
@@ -24,6 +25,8 @@ data class SxmicTransactionRow(
     val seconds: Long? = null,
     val reason: String? = null,
     val cancelledHere: Boolean = false,
+    /** Cancelled on this phone, and the computer has yet to answer: not its result. */
+    val cancelWaiting: Boolean = false,
     val songs: Int? = null,
     val missing: Int = 0,
     val coversSent: Int = 0,
@@ -56,7 +59,7 @@ data class SxmicTransactionsUiState(
 internal fun SxmicTransactionEntity.toRow(): SxmicTransactionRow = SxmicTransactionRow(
     id = id,
     type = type,
-    state = current,
+    state = if (isCancelWaiting()) SxmicTransactionState.UNCONFIRMED else current,
     phoneName = phoneName,
     computerName = computerName,
     askedAt = askedAt,
@@ -69,12 +72,15 @@ internal fun SxmicTransactionEntity.toRow(): SxmicTransactionRow = SxmicTransact
     seconds = seconds(),
     reason = reason,
     cancelledHere = cancelledBy == "phone",
+    cancelWaiting = isCancelWaiting(),
     songs = songs,
     missing = missing ?: 0,
     coversSent = coversSent ?: 0,
     coversHeld = coversHeld ?: 0,
     job = job,
 )
+
+private fun SxmicTransactionEntity.isCancelWaiting() = current.isOpen && reason == SxmicJobPause.PHONE_CANCELLED
 
 private const val MILLIS_PER_SECOND = 1_000L
 

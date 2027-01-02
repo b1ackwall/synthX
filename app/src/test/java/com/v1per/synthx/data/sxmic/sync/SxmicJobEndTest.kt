@@ -48,6 +48,7 @@ class SxmicJobEndTest {
             backgroundScope,
             dispatcher,
             { api },
+            cancelStore = SxmicCancelStore(folder.root),
         ).also {
             it.load()
             it.storedJob.save(stored.copy(serviceRunning = true))

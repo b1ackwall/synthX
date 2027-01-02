@@ -61,6 +61,9 @@ internal class SxmicJobRunner(
     private val unacknowledged = HashMap<String, String?>()
     private var lastJob: SxmicJob? = null
 
+    /** A step was refused because the request has ended; the job says how. */
+    private var refusedAsClosed = false
+
     @Volatile private var computePaused = false
 
     suspend fun run(jobId: String): SxmicRunOutcome {
@@ -103,6 +106,11 @@ internal class SxmicJobRunner(
 
                 is Step.Failed -> {
                     terminal(step.failure)?.let { return it }
+                    if (step.failure.saysClosed() && !refusedAsClosed) {
+                        // The end of the job, not a failure: asked about at once, and only once.
+                        refusedAsClosed = true
+                        continue
+                    }
                     lastFailure = step.failure
                     failedSteps++
                 }
@@ -381,6 +389,9 @@ internal class SxmicJobRunner(
         failure is SxmicFailure.IdentityChanged || failure == SxmicFailure.TlsFailed -> SxmicRunOutcome.Stopped(failure)
         else -> null
     }
+
+    private fun SxmicFailure.saysClosed(): Boolean =
+        this is SxmicFailure.Server && code == SxmicErrorCode.REQUEST_CLOSED
 
     private fun endAfter(failure: SxmicFailure): SxmicRunOutcome =
         if (failure == SxmicFailure.Unreachable) outOfReach() else SxmicRunOutcome.Stopped(failure)

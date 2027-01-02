@@ -53,7 +53,20 @@ data class SxmicJobView(
     /** The user paused computing on the PC; [sendingSongs] is false while this phone only waits. */
     val computePaused: Boolean = false,
     val sendingSongs: Boolean = false,
-)
+    /** How it ended, as recorded; the section then says the same as the transaction. */
+    val end: SxmicTransactionRow? = null,
+) {
+    val isOver: Boolean get() = end != null || !state.isOpen
+}
+
+/** What is left to say of a transfer the user cancelled here. */
+enum class SxmicCancelNotice {
+    /** Its computer has yet to answer. */
+    WAITING,
+
+    /** Its computer, an older sXmic, only knows that the user stopped it. */
+    LISTED_THERE,
+}
 
 /** "Resume transfer?": [reason] null means the service stopped after errors and is started again. */
 data class SxmicResumeOffer(val requestId: String, val reason: SxmicPauseReason?, val paused: Boolean)
@@ -73,8 +86,7 @@ data class SxmicSyncUiState(
     val resumeDialogVisible: Boolean = false,
     /** This phone holds a transfer: the section offers Cancel transfer, whether or not the computer answers. */
     val stored: Boolean = false,
-    /** The user cancelled a transfer; its computer may still list it. */
-    val cancelled: Boolean = false,
+    val cancelNotice: SxmicCancelNotice? = null,
     /** An answer (accept, decline, resume) is on its way to the PC. */
     val busy: Boolean = false,
     @param:StringRes val error: Int? = null,

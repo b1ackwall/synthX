@@ -32,14 +32,21 @@ internal object SxmicNoJobObserver : SxmicJobObserver {
 }
 
 /** The session's way to the record: whatever records jobs in this process sets [target]. */
-internal class SxmicJobRecord : SxmicJobObserver {
+internal class SxmicJobRecord(
+    /** The user cancelled the job here: what its run still reports is no news. */
+    private val isCancelled: (requestId: String) -> Boolean = { false },
+) : SxmicJobObserver {
     @Volatile var target: SxmicJobRecorder? = null
+
+    /** The last job that ended in this process, as recorded. */
+    @Volatile var lastEnd: SxmicTransactionEntity? = null
+        private set
 
     /** The job the user stopped here, until its computer has heard of it. */
     @Volatile var stopped: String? = null
 
     override fun progress(job: SxmicJob, lost: Boolean) {
-        target?.progress(job, lost)
+        if (!isCancelled(job.requestId)) target?.progress(job, lost)
     }
 
     override fun songs(requestId: String, results: List<SxmicSongResult>) {
@@ -52,21 +59,31 @@ internal class SxmicJobRecord : SxmicJobObserver {
         target?.paused(requestId, reason)
     }
 
-    /** The run of a job ended. Returns its transaction once that is over; null when it is not, or is not recorded. */
+    /** The user cancelled the job here; its computer has yet to answer. */
+    fun cancelled(requestId: String) {
+        target?.paused(requestId, SxmicJobPause.PHONE_CANCELLED)
+    }
+
+    /**
+     * The run of a job ended; without [outcome] its computer says so. Returns its transaction once that is over; null
+     * when it is not, or is not recorded.
+     */
     suspend fun ended(
         requestId: String,
-        outcome: SxmicRunOutcome,
+        outcome: SxmicRunOutcome?,
         api: SxmicSyncApi,
         aheadMillis: Long,
     ): SxmicTransactionEntity? {
         val recorder = target ?: return null
         return withTimeoutOrNull(END_LIMIT_MS) {
-            val answer = if (outcome is SxmicRunOutcome.Finished || outcome is SxmicRunOutcome.Reported) {
+            val answer = if (outcome == null || outcome is SxmicRunOutcome.Finished ||
+                outcome is SxmicRunOutcome.Reported
+            ) {
                 api.wholeTransaction(requestId)
             } else {
                 null
             }
-            recorder.ended(requestId, outcome, answer, aheadMillis)
+            recorder.ended(requestId, outcome, answer, aheadMillis)?.also { lastEnd = it }
         }
     }
 

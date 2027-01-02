@@ -2,116 +2,8 @@ package com.v1per.synthx.data.sxmic
 
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
-import java.io.OutputStream
-import java.util.concurrent.atomic.AtomicBoolean
-
-/** What `PUT .../songs/{id}` said (section 7.9). [UNKNOWN] is any other state a newer PC sends. */
-enum class SxmicUploadState { RECEIVED, VERIFIED, NOT_NEEDED, UNKNOWN }
-
-/** A song's bytes, written once to the upload connection. It reports progress to the [SxmicCallControl]. */
-internal fun interface SxmicUploadBody {
-    fun writeTo(out: OutputStream, control: SxmicCallControl)
-}
-
-/** The phone's sync calls after pairing (PROTOCOL.md 7.3 to 7.12), one per route. Faked in the runner tests. */
-internal interface SxmicSyncApi {
-    suspend fun request(requestId: String): SxmicOutcome<SxmicRequest>
-
-    suspend fun pickup(requestId: String): SxmicOutcome<SxmicRequest>
-
-    /** [by] is who accepted, when that is worth saying. */
-    suspend fun accept(requestId: String, by: SxmicAcceptedBy? = null): SxmicOutcome<SxmicRequest>
-
-    suspend fun decline(requestId: String): SxmicOutcome<SxmicRequest>
-
-    suspend fun pause(requestId: String, reason: SxmicPauseReason): SxmicOutcome<SxmicRequest>
-
-    suspend fun resume(requestId: String): SxmicOutcome<SxmicRequest>
-
-    suspend fun report(requestId: String, problem: SxmicProblem): SxmicOutcome<SxmicRequest>
-
-    suspend fun metadataChunk(
-        requestId: String,
-        index: Int,
-        chunk: MetadataChunkWire,
-    ): SxmicOutcome<MetadataChunkAnswer>
-
-    /**
-     * Completes the library information (section 7.5); [deliveries] are left out of the body when there are none, and
-     * [fingerprint], of the library this request read, when it is null (section 7.18).
-     */
-    suspend fun metadataComplete(
-        requestId: String,
-        entries: Int,
-        deliveries: List<DeliveryCountWire> = emptyList(),
-        fingerprint: LibraryFingerprintWire? = null,
-    ): SxmicOutcome<SxmicMetadataSummary>
-
-    /** Answers a library check (section 7.18). */
-    suspend fun libraryCheck(requestId: String, fingerprint: LibraryFingerprintWire): SxmicOutcome<Unit>
-
-    /** One chunk of delivered plays as the PC sent it, at most [maxBytes] (section 7.16). */
-    suspend fun historyChunk(requestId: String, index: Int, maxBytes: Int): SxmicOutcome<ByteArray>
-
-    suspend fun historyReceipt(
-        requestId: String,
-        deliveryId: String,
-        added: Int,
-        present: Int,
-        change: LibraryChangeWire? = null,
-    ): SxmicOutcome<SxmicHistoryReceipt>
-
-    /** The undo's receipt (section 7.17); the answer is the rows the PC stored as deleted. */
-    suspend fun historyUndoReceipt(
-        requestId: String,
-        deliveryId: String,
-        deleted: Int,
-        change: LibraryChangeWire? = null,
-    ): SxmicOutcome<Int>
-
-    /** Sends one cover as stored, [jpeg] being exactly the bytes [coverId] hashes (section 7.5, "Covers"). */
-    suspend fun cover(requestId: String, coverId: String, jpeg: ByteArray): SxmicOutcome<CoverAnswer>
-
-    suspend fun job(jobId: String): SxmicOutcome<SxmicJob>
-
-    suspend fun upload(jobId: String, song: SxmicUploadSong, body: SxmicUploadBody): SxmicOutcome<SxmicUploadState>
-
-    suspend fun completeSong(jobId: String, songId: String, sha256Hex: String): SxmicOutcome<Unit>
-
-    suspend fun skipSong(jobId: String, songId: String, reason: SxmicSkipReason): SxmicOutcome<Unit>
-
-    /** The next vector message, or null when none is ready (204). */
-    suspend fun pullVectors(jobId: String, max: Int): SxmicOutcome<ByteArray?>
-
-    suspend fun ack(
-        jobId: String,
-        checksumHex: String,
-        stored: List<String>,
-        change: LibraryChangeWire? = null,
-    ): SxmicOutcome<AckAnswer>
-
-    suspend fun reconcileChunk(
-        jobId: String,
-        index: Int,
-        round: Int,
-        totalChunks: Int,
-        held: List<String>,
-    ): SxmicOutcome<Unit>
-
-    suspend fun reconcileComplete(jobId: String, round: Int): SxmicOutcome<ReconcileCompleteAnswer>
-
-    /**
-     * What the computer recorded of a request (section 7.19); `not_found` from an older one. [after] is the last song ID
-     * of the page of reasons before.
-     */
-    suspend fun transaction(requestId: String, after: String? = null): SxmicOutcome<TransactionWire>
-}
 
 /**
  * [SxmicSyncApi] over [SxmicHttpClient] for one pairing: every call pins its fingerprint and carries its device
@@ -151,6 +43,8 @@ internal class SxmicSyncClient(
 
     override suspend fun pause(requestId: String, reason: SxmicPauseReason) =
         requestCall(requestId, "POST", "/pause", encode(PauseBody.serializer(), PauseBody(reason.wire)))
+
+    override suspend fun cancel(requestId: String) = requestCall(requestId, "POST", "/cancel", EMPTY_JSON)
 
     override suspend fun resume(requestId: String) = requestCall(requestId, "POST", "/resume", EMPTY_JSON)
 
@@ -423,40 +317,6 @@ internal class SxmicSyncClient(
                 it in 'A'..'Z' || it in 'a'..'z' || it in '0'..'9' || it == '-' ||
                     it == '_'
             }
-    }
-}
-
-/**
- * Runs one blocking call so that it ends promptly however it is stopped: cancelling the coroutine, or no progress
- * for [stallMs] (a stalled upload), disconnects the call's connection from a watchdog coroutine. Non-upload calls
- * are bounded by their own connect and read timeouts long before the stall limit.
- */
-internal object SxmicCallGuard {
-    private const val CHECK_EVERY_MS = 1_000L
-
-    suspend fun <T> run(stallMs: Long, block: (SxmicCallControl) -> T): T = coroutineScope {
-        val control = SxmicCallControl()
-        val finished = AtomicBoolean(false)
-        val watchdog = launch {
-            try {
-                while (true) {
-                    delay(CHECK_EVERY_MS)
-                    if (control.idleMillis() > stallMs) {
-                        control.abort()
-                        break
-                    }
-                }
-            } finally {
-                // Cancelled before the call ended: close its connection so a blocked write or read returns.
-                if (!finished.get()) control.abort()
-            }
-        }
-        try {
-            runInterruptible { control.runAsWorker { block(control) } }
-        } finally {
-            finished.set(true)
-            watchdog.cancel()
-        }
     }
 }
 

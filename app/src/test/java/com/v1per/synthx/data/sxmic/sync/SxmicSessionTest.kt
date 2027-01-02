@@ -56,6 +56,7 @@ class SxmicSessionTest {
                 computing()
                 fingerprint
             },
+            cancelStore = SxmicCancelStore(folder.root),
         ).also { runBlocking { it.restorePage(SxmicSyncFixtures.PAIRING.computerId) } }
     }
     private val api = FakeSyncApi()
@@ -220,6 +221,7 @@ class SxmicSessionTest {
                 scope,
                 dispatcher,
                 { api },
+                cancelStore = SxmicCancelStore(folder.root),
             )
         owing.storedJob.save(
             SxmicJobState(
