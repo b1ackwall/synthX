@@ -13,6 +13,9 @@ internal object SxmicTransactionText {
     @StringRes
     fun type(type: String): Int = when (type) {
         SxmicTransactionType.LIBRARY_INFO -> R.string.sxmic_transaction_type_library_info
+        SxmicTransactionType.DOWNLOAD -> R.string.sxmic_transaction_type_download
+        SxmicTransactionType.STREAM -> R.string.sxmic_transaction_type_stream
+        SxmicTransactionType.SEND -> R.string.sxmic_transaction_type_send
         else -> R.string.sxmic_transaction_type_unknown
     }
 
@@ -33,7 +36,9 @@ internal object SxmicTransactionText {
     /** Why it ended without a success; null when it did not. */
     @StringRes
     fun reason(row: SxmicTransactionRow): Int? = when (row.state) {
-        SxmicTransactionState.FAILED -> SxmicSyncText.failure(row.reason)
+        // A job's own numbers say how it ended; only a reason beyond them is added.
+        SxmicTransactionState.FAILED, SxmicTransactionState.PARTIAL ->
+            if (row.job != null && row.reason == null) null else SxmicSyncText.failure(row.reason)
 
         SxmicTransactionState.DECLINED -> R.string.sxmic_transaction_reason_declined
 

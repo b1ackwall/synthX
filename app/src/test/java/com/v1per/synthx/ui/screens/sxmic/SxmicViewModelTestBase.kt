@@ -21,8 +21,10 @@ import com.v1per.synthx.data.sxmic.SxmicRequestState
 import com.v1per.synthx.data.sxmic.sync.FakePairingService
 import com.v1per.synthx.data.sxmic.sync.FakeComputerStore
 import com.v1per.synthx.data.sxmic.sync.FakeDiscovery
+import com.v1per.synthx.data.sxmic.sync.FakeJobTransactionDao
 import com.v1per.synthx.data.sxmic.sync.FakeSyncApi
 import com.v1per.synthx.data.sxmic.sync.FakeTransactionDao
+import com.v1per.synthx.data.sxmic.sync.SxmicJobRecorder
 import com.v1per.synthx.data.sxmic.sync.SxmicJobState
 import com.v1per.synthx.data.sxmic.sync.SxmicJobStore
 import com.v1per.synthx.data.sxmic.SxmicMetadataSummary
@@ -93,6 +95,7 @@ internal abstract class SxmicViewModelTestBase {
     protected var ownSongCount: Int? = 7
     protected val viewModels = mutableListOf<SxmicViewModel>()
     protected val transactionRows = FakeTransactionDao()
+    protected val jobRows = FakeJobTransactionDao()
     protected val sessionScope = CoroutineScope(dispatcher)
     protected val jobStore by lazy { SxmicJobStore(folder.root) }
     protected var session: SxmicSession? = null
@@ -186,7 +189,8 @@ internal abstract class SxmicViewModelTestBase {
     /** The record of transactions, over [transactionRows]; like the app's, it follows the session from the start. */
     private fun transactionLog(session: SxmicSession): SxmicTransactionLog {
         val recorder = SxmicTransactionRecorder({ transactionRows }, sessionScope, clock = { nowMillis })
-        return SxmicTransactionFollower(session, recorder).also { it.start(sessionScope) }
+        val jobs = SxmicJobRecorder(recorder, { jobRows }, names = { emptyMap() }, clock = { nowMillis })
+        return SxmicTransactionFollower(session, recorder, jobs).also { it.start(sessionScope) }
     }
 
     protected fun appViewModel() = SxmicAppViewModel(session(), controller(), networkChanges, now = { nowMillis })

@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Transfers and deliveries of vectors in the list of transactions, worded like those on the computer. -->
+    <string name="sxmic_transaction_type_download">Download and compute</string>
+    <string name="sxmic_transaction_type_stream">Stream and compute</string>
+    <string name="sxmic_transaction_type_send">Send to phone</string>
+
+    <!-- The step an open one is at: how many are done, and of how many. -->
+    <string name="sxmic_job_sending">Sending songs, %1$,d of %2$,d</string>
+    <string name="sxmic_job_computing">Computing, %1$,d of %2$,d</string>
+    <string name="sxmic_job_receiving">Receiving vectors, %1$,d of %2$,d</string>
+    <plurals name="sxmic_job_stream">
+        <item quantity="one">%1$,d sent, %2$,d computed, %3$,d on this phone</item>
+        <item quantity="other">%1$,d sent, %2$,d computed, %3$,d on this phone</item>
+    </plurals>
+    <string name="sxmic_job_compute_paused">Computing paused · %1$s</string>
+
+    <string name="sxmic_job_success">Vectors on this phone: %1$,d</string>
+    <plurals name="sxmic_job_some">
+        <item quantity="one">%1$,d of %2$,d vector on this phone</item>
+        <item quantity="other">%1$,d of %2$,d vectors on this phone</item>
+    </plurals>
+    <string name="sxmic_job_none_sent">No vector reached this phone</string>
+    <string name="sxmic_job_none_computed">No vector was computed</string>
+
+    <string name="sxmic_job_pause_user_stop">Stopped on this phone</string>
+    <string name="sxmic_job_pause_time_limit">Android stopped it at its time limit</string>
+    <string name="sxmic_job_pause_unreachable">This phone could not reach the computer</string>
+    <string name="sxmic_job_pause_reboot">This phone or synthX was restarted</string>
+    <string name="sxmic_job_pause_backend_restarted">sXmic was restarted</string>
+    <string name="sxmic_job_pause_connection">Connection lost</string>
+    <string name="sxmic_job_pause_compute">Computing paused on the computer</string>
+    <string name="sxmic_job_pause_compute_stopped">Computing stopped with a problem</string>
+    <string name="sxmic_job_pause_queued">Waiting for another phone’s job</string>
+    <string name="sxmic_job_pause_busy">Waiting for other computing on the computer</string>
+    <string name="sxmic_job_pause_problem">Stopped after repeated problems</string>
+
+    <string name="sxmic_job_event_accepted">Accepted</string>
+    <string name="sxmic_job_event_sending">Sending songs</string>
+    <string name="sxmic_job_event_sent">All songs sent</string>
+    <string name="sxmic_job_event_computing">Computing started</string>
+    <string name="sxmic_job_event_computed">Computing finished</string>
+    <string name="sxmic_job_event_receiving">Receiving vectors</string>
+    <string name="sxmic_job_event_received">All vectors received</string>
+    <string name="sxmic_job_event_resumed">Resumed</string>
+    <string name="sxmic_job_event_connected">Connected again</string>
+    <string name="sxmic_job_event_compute_resumed">Computing resumed</string>
+    <string name="sxmic_job_event_ended">Ended</string>
+    <!-- %1$s is the text of an interruption, %2$d how often it came back. -->
+    <plurals name="sxmic_job_event_times">
+        <item quantity="one">%1$s (%2$,d time)</item>
+        <item quantity="other">%1$s (%2$,d times)</item>
+    </plurals>
+
+    <string name="sxmic_job_fact_songs">Songs sent: %1$,d of %2$,d</string>
+    <!-- "Verified" stands only beside what was checked. %1$,d of %2$,d, and the size. -->
+    <string name="sxmic_job_fact_songs_verified">Songs sent: %1$,d of %2$,d · verified · %3$s</string>
+    <string name="sxmic_job_fact_gone">No longer on this phone: %1$,d</string>
+    <string name="sxmic_job_fact_computed">Vectors computed: %1$,d of %2$,d</string>
+    <string name="sxmic_job_fact_vectors">Vectors on phone: %1$,d of %2$,d</string>
+    <string name="sxmic_job_fact_vectors_verified">Vectors on phone: %1$,d of %2$,d · verified</string>
+
+    <string name="sxmic_job_timeline">Timeline</string>
+    <string name="sxmic_job_problems">Problems (%1$,d)</string>
+    <string name="sxmic_job_skipped">Skipped (%1$,d)</string>
+    <string name="sxmic_job_songs">All songs</string>
+    <string name="sxmic_job_songs_show">Show all songs</string>
+    <string name="sxmic_job_songs_hide">Hide all songs</string>
+    <string name="sxmic_job_song_unknown">A song no longer on this phone</string>
+
+    <string name="sxmic_job_song_on_phone">On this phone</string>
+    <string name="sxmic_job_song_sent">Sent</string>
+    <string name="sxmic_job_song_no_vector">Sent, no vector yet</string>
+    <string name="sxmic_job_song_failed_unreadable">Could not be computed: the file is damaged or cannot be read</string>
+    <string name="sxmic_job_song_failed_short">Could not be computed: the song is too short</string>
+    <string name="sxmic_job_song_failed_output">Could not be computed: the model gave an unusable result</string>
+    <string name="sxmic_job_song_failed">Could not be computed: the model failed on it</string>
+    <string name="sxmic_job_song_gone">Skipped: no longer on the phone</string>
+    <string name="sxmic_job_song_changed">Skipped: its file changed on the phone</string>
+    <string name="sxmic_job_song_unreadable">Skipped: the phone could not read its file</string>
+    <string name="sxmic_job_song_skipped">Skipped: the phone could not send it</string>
+
+    <!-- The notification of a job that ended. -->
+    <plurals name="sxmic_notice_success">
+        <item quantity="one">Success: %1$,d vector on this phone.</item>
+        <item quantity="other">Success: all %1$,d vectors on this phone.</item>
+    </plurals>
+    <plurals name="sxmic_notice_partial">
+        <item quantity="one">Partial: %1$,d of %2$,d vector on this phone.</item>
+        <item quantity="other">Partial: %1$,d of %2$,d vectors on this phone.</item>
+    </plurals>
+    <string name="sxmic_notice_none_sent">Failed: no vector reached this phone.</string>
+    <string name="sxmic_notice_none_computed">Failed: no vector was computed.</string>
+    <plurals name="sxmic_notice_cancelled">
+        <item quantity="one">Cancelled on the computer: %1$,d of %2$,d vector on this phone.</item>
+        <item quantity="other">Cancelled on the computer: %1$,d of %2$,d vectors on this phone.</item>
+    </plurals>
+</resources>

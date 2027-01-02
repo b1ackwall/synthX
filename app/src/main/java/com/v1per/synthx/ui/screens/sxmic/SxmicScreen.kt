@@ -98,6 +98,8 @@ fun SxmicScreen(
             transactionActions = SxmicTransactionActions(
                 onToggle = transactionsViewModel::toggle,
                 onShowMore = transactionsViewModel::showMore,
+                onToggleSongs = transactionsViewModel::toggleSongs,
+                onMoreSongs = transactionsViewModel::showMoreSongs,
             ),
         )
     }

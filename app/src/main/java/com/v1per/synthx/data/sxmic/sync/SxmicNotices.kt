@@ -26,7 +26,7 @@ internal object SxmicNotices {
 
     /** Android's time limit stopped a transfer that goes on by itself when synthX next connects. */
     fun showLimit(context: Context, kind: SxmicRequestKind, computer: String?) =
-        show(context, LIMIT_ID, context.getString(kindText(kind)), R.string.sxmic_notice_limit, computer)
+        show(context, LIMIT_ID, context.getString(kindText(kind)), SxmicLine(R.string.sxmic_notice_limit), computer)
 
     fun clearLimit(context: Context) {
         context.getSystemService(NotificationManager::class.java)?.cancel(LIMIT_ID)
@@ -34,11 +34,18 @@ internal object SxmicNotices {
 
     /**
      * Says how a job ended, when synthX is not on screen. What the time limit stopped for good is said in any case: it
-     * has to be started again.
+     * has to be started again. [result] is the recorded transaction of a transfer or delivery: its numbers are said.
      */
-    fun showEnding(context: Context, kind: SxmicRequestKind, ending: SxmicEnding, computer: String?) {
+    fun showEnding(
+        context: Context,
+        kind: SxmicRequestKind,
+        ending: SxmicEnding,
+        computer: String?,
+        result: SxmicTransactionEntity? = null,
+    ) {
         if (ending != SxmicEnding.TIME_LIMIT && isOnScreen()) return
-        show(context, ENDED_ID, context.getString(kindText(kind)), endingText(ending), computer)
+        val text = result?.let(::sxmicResultLine) ?: SxmicLine(endingText(ending))
+        show(context, ENDED_ID, context.getString(kindText(kind)), text, computer)
     }
 
     /** The last job's ending is old news once another one starts. */
@@ -46,9 +53,9 @@ internal object SxmicNotices {
         context.getSystemService(NotificationManager::class.java)?.cancel(ENDED_ID)
     }
 
-    private fun show(context: Context, id: Int, title: String, @StringRes text: Int, computer: String?) {
+    private fun show(context: Context, id: Int, title: String, text: SxmicLine, computer: String?) {
         SxmicSyncNotification.createChannel(context)
-        val message = context.getString(text)
+        val message = text.read(context.resources)
         val notification: Notification = NotificationCompat.Builder(context, SxmicSyncNotification.CHANNEL_ID)
             .setContentTitle(title)
             .setContentText(message)

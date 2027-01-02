@@ -205,7 +205,16 @@ internal class FakeSyncApi : SxmicSyncApi {
         SxmicOutcome.Failed(SxmicFailure.Server(SxmicErrorCode.NOT_FOUND, 404, false))
     }
 
-    override suspend fun transaction(requestId: String) = record("transaction $requestId") { onTransaction(requestId) }
+    /** The later pages of reasons, by the song ID they follow. */
+    val reasonPages = mutableMapOf<String, TransactionWire>()
+
+    override suspend fun transaction(requestId: String, after: String?) = record(
+        "transaction $requestId${after?.let {
+            " after ${it.take(SxmicSyncFixtures.COVER_ID_SHOWN)}"
+        }.orEmpty()}",
+    ) {
+        if (after == null) onTransaction(requestId) else SxmicOutcome.Ok(reasonPages.getValue(after))
+    }
 
     override suspend fun accept(requestId: String, by: SxmicAcceptedBy?) = record("accept $requestId") {
         acceptedBy += by

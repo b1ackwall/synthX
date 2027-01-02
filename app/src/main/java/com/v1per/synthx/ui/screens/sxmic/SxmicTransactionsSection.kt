@@ -34,7 +34,13 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 /** What the list of transactions can do. */
-internal class SxmicTransactionActions(val onToggle: (String) -> Unit, val onShowMore: () -> Unit)
+internal class SxmicTransactionActions(
+    val onToggle: (String) -> Unit,
+    val onShowMore: () -> Unit,
+    /** Shows or hides every song of the opened job, and shows more of them. */
+    val onToggleSongs: () -> Unit,
+    val onMoreSongs: () -> Unit,
+)
 
 /** The selected computer's transactions. A tap on a row opens its details directly below it; another closes them. */
 @Composable
@@ -48,7 +54,7 @@ internal fun SxmicTransactionsSection(state: SxmicTransactionsUiState, actions: 
         key(row.id) {
             val open = row.id == state.opened
             TransactionRow(row, open = open, onToggle = { actions.onToggle(row.id) })
-            if (open) TransactionDetails(row)
+            if (open) TransactionDetails(row, state.details, actions)
         }
     }
     if (state.more) {
@@ -84,23 +90,31 @@ private fun TransactionRow(row: SxmicTransactionRow, open: Boolean, onToggle: ()
                 color = TextPrimary,
             )
         }
-        Small("${moment(LocalContext.current, row.askedAt)} · ${result(row)}")
+        SxmicSmallText("${sxmicMoment(LocalContext.current, row.askedAt)} · ${result(row)}")
     }
 }
 
 @Composable
-private fun result(row: SxmicTransactionRow): String = SxmicTransactionText.result(row)?.let { stringResource(it) }
-    ?: pluralStringResource(R.plurals.sxmic_transaction_result_songs, row.songs ?: 0, row.songs ?: 0)
+private fun result(row: SxmicTransactionRow): String {
+    val text = SxmicJobTransactionText.result(row)?.text() ?: libraryResult(row)
+    val paused = SxmicJobTransactionText.isComputingPaused(row)
+    return if (paused) stringResource(R.string.sxmic_job_compute_paused, text) else text
+}
 
 @Composable
-private fun TransactionDetails(row: SxmicTransactionRow) {
+private fun libraryResult(row: SxmicTransactionRow): String =
+    SxmicTransactionText.result(row)?.let { stringResource(it) }
+        ?: pluralStringResource(R.plurals.sxmic_transaction_result_songs, row.songs ?: 0, row.songs ?: 0)
+
+@Composable
+private fun TransactionDetails(row: SxmicTransactionRow, details: SxmicJobDetails, actions: SxmicTransactionActions) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = Spacing.xl, end = Spacing.HorizontalPadding, bottom = Spacing.sm),
         verticalArrangement = Arrangement.spacedBy(Spacing.xs),
     ) {
-        Small(
+        SxmicSmallText(
             stringResource(
                 R.string.sxmic_transaction_title,
                 stringResource(SxmicTransactionText.type(row.type)),
@@ -108,17 +122,18 @@ private fun TransactionDetails(row: SxmicTransactionRow) {
                 row.computerName ?: stringResource(R.string.sxmic_the_computer),
             ),
         )
-        Small(timesText(row))
-        SxmicTransactionText.reason(row)?.let { Small(stringResource(it)) }
+        SxmicSmallText(timesText(row))
+        SxmicTransactionText.reason(row)?.let { SxmicSmallText(stringResource(it)) }
+        if (row.job != null) SxmicJobTransactionDetails(row, details, actions)
         row.songs?.let { songs ->
-            Small(
+            SxmicSmallText(
                 if (row.missing > 0) {
                     pluralStringResource(R.plurals.sxmic_transaction_songs_missing, row.missing, songs, row.missing)
                 } else {
                     stringResource(R.string.sxmic_transaction_songs, songs)
                 },
             )
-            Small(
+            SxmicSmallText(
                 pluralStringResource(
                     R.plurals.sxmic_transaction_covers,
                     row.coversSent,
@@ -126,7 +141,7 @@ private fun TransactionDetails(row: SxmicTransactionRow) {
                     row.coversHeld,
                 ),
             )
-            Small(stringResource(R.string.sxmic_transaction_changes))
+            SxmicSmallText(stringResource(R.string.sxmic_transaction_changes))
         }
     }
 }
@@ -134,7 +149,7 @@ private fun TransactionDetails(row: SxmicTransactionRow) {
 /** "Asked 14:10:02 · Accepted automatically · Took 5 s". */
 @Composable
 private fun timesText(row: SxmicTransactionRow): String = listOfNotNull(
-    stringResource(R.string.sxmic_transaction_asked, moment(LocalContext.current, row.askedAt)),
+    stringResource(R.string.sxmic_transaction_asked, sxmicMoment(LocalContext.current, row.askedAt)),
     SxmicTransactionText.accepted(row.accepted)?.let { stringResource(it) },
     row.seconds?.let { seconds ->
         if (seconds < 1) {
@@ -153,12 +168,12 @@ private fun duration(seconds: Long): String = if (seconds < SECONDS_PER_MINUTE) 
 }
 
 @Composable
-private fun Small(text: String) {
+internal fun SxmicSmallText(text: String) {
     Text(text = text, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
 }
 
 /** The local time with its seconds, and the date as well unless it is today. */
-private fun moment(context: Context, millis: Long): String {
+internal fun sxmicMoment(context: Context, millis: Long): String {
     val locale = context.resources.configuration.locales[0]
     val skeleton = if (DateFormat.is24HourFormat(context)) "Hms" else "hms"
     val pattern = DateFormat.getBestDateTimePattern(

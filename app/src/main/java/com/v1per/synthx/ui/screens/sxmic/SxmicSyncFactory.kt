@@ -7,6 +7,7 @@ import com.v1per.synthx.data.sxmic.sync.AndroidSxmicHistoryStore
 import com.v1per.synthx.data.sxmic.sync.RoomSxmicVectorStore
 import com.v1per.synthx.data.sxmic.sync.SxmicHistoryReceiver
 import com.v1per.synthx.data.sxmic.sync.SxmicHistoryStaging
+import com.v1per.synthx.data.sxmic.sync.SxmicJobRecorder
 import com.v1per.synthx.data.sxmic.sync.SxmicMetadataSender
 import com.v1per.synthx.data.sxmic.sync.SxmicNotices
 import com.v1per.synthx.data.sxmic.sync.SxmicSession
@@ -19,6 +20,7 @@ import com.v1per.synthx.data.sxmic.sync.SxmicVectorDatabase
 import com.v1per.synthx.data.sxmic.sync.countOrNull
 import com.v1per.synthx.data.sxmic.sync.sxmicLibraryReader
 import com.v1per.synthx.data.sxmic.sync.sxmicMetadataSource
+import com.v1per.synthx.data.sxmic.sync.sxmicSongNames
 import com.v1per.synthx.data.sxmic.sync.sxmicStoredCovers
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -59,14 +61,19 @@ internal fun createSxmicSyncController(app: Context): SxmicSyncController = Sxmi
     transactions = createSxmicTransactionLog(app),
 )
 
-/** Records the library info of the whole process, apart from the sync and never in its way. */
+/** Records the library info and the jobs of the whole process, apart from the sync and never in its way. */
 private fun createSxmicTransactionLog(app: Context): SxmicTransactionLog {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val recorder = SxmicTransactionRecorder(
         dao = { SxmicTransactionDatabase.getInstance(app).transactionDao() },
         scope = scope,
     )
-    return SxmicTransactionFollower(SxmicSession.get(app), recorder).also { it.start(scope) }
+    val jobs = SxmicJobRecorder(
+        recorder = recorder,
+        songs = { SxmicTransactionDatabase.getInstance(app).jobDao() },
+        names = sxmicSongNames(app),
+    )
+    return SxmicTransactionFollower(SxmicSession.get(app), recorder, jobs).also { it.start(scope) }
 }
 
 private fun Context.tellService(intent: Intent) {

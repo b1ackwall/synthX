@@ -54,6 +54,12 @@ class SxmicSourceRulesTest {
             "sync/SxmicTransactionDatabase.kt",
             "sync/SxmicTransactionRecorder.kt",
             "sync/SxmicTransactionFollower.kt",
+            "sync/SxmicJobTransactions.kt",
+            "sync/SxmicJobTimeline.kt",
+            "sync/SxmicJobObserver.kt",
+            "sync/SxmicJobRecorder.kt",
+            "sync/SxmicSongNames.kt",
+            "sync/SxmicResultLine.kt",
             "SxmicTransactionWire.kt",
             "SxmicLibraryWire.kt",
             "SxmicMetadataWire.kt",
@@ -108,6 +114,8 @@ class SxmicSourceRulesTest {
             "SxmicTransactionRecorder.kt",
             "SxmicTransactionFollower.kt",
             "SxmicTransactionWire.kt",
+            "SxmicJobObserver.kt",
+            "SxmicResultLine.kt",
             "SxmicTransactionsSection.kt",
             "SxmicTransactionsUiState.kt",
             "SxmicTransactionsViewModel.kt",
@@ -121,14 +129,25 @@ class SxmicSourceRulesTest {
 
     /**
      * Song details leave the phone only in a `metadata` request's library information (PROTOCOL.md 7.5), and only
-     * one file builds it: no other sXmic file reads a title, an artist or an album.
+     * one file builds it. The only others that read a title or an artist keep or show this phone's own record of a job,
+     * and none of them can reach a computer.
      */
     @Test fun onlyTheMetadataSnapshotReadsSongDetails() {
         val comment = Regex("""/\*[\s\S]*?\*/|//[^\n]*""")
         val reads = Regex("""\.(title|artists?|album|albumTitle)\b|\bSxmicSongArtistRow\b|\bSxmicSongDetailRow\b""")
         val readers = sxmicCode.filterValues { reads.containsMatchIn(it.replace(comment, "")) }.keys
             .map { it.replace(File.separatorChar, '/') }
-        assertEquals(listOf("com/v1per/synthx/data/sxmic/sync/SxmicMetadataSnapshot.kt"), readers)
+        val record = setOf("sync/SxmicJobRecorder.kt", "sync/SxmicSongNames.kt", "sxmic/SxmicJobTransaction.kt")
+        val (own, sending) = readers.partition { path -> record.any(path::endsWith) }
+        assertEquals(listOf("com/v1per/synthx/data/sxmic/sync/SxmicMetadataSnapshot.kt"), sending)
+        assertEquals(record.size, own.size)
+        val calls = Regex("""\bSxmicSyncApi\b|\bSxmicHttpClient\b|\bapi\.""")
+        assertEquals(
+            emptyList(),
+            own.filter {
+                calls.containsMatchIn(sxmicCode.getValue(it.replace('/', File.separatorChar)))
+            },
+        )
     }
 
     /**

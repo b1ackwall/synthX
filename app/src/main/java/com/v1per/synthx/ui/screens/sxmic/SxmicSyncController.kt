@@ -313,7 +313,7 @@ internal class SxmicSyncController(
     private suspend fun acceptRequest(api: SxmicSyncApi, requestId: String, kind: SxmicRequestKind, asked: Boolean) {
         val by = if (asked) SxmicAcceptedBy.USER else SxmicAcceptedBy.ALWAYS
         session.whileAnswering {
-            when (val accepted = api.accept(requestId, by.takeIf { kind == SxmicRequestKind.METADATA })) {
+            when (val accepted = api.accept(requestId, by.takeIf { !kind.isHistory })) {
                 is SxmicOutcome.Failed ->
                     if (asked) prompts.onAcceptFailed(accepted.failure) else showError(accepted.failure)
 

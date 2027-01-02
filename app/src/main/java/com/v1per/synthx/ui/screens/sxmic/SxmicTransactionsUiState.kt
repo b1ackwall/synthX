@@ -1,6 +1,9 @@
 package com.v1per.synthx.ui.screens.sxmic
 
 import com.v1per.synthx.data.sxmic.SxmicAcceptedBy
+import com.v1per.synthx.data.sxmic.sync.SxmicJobCounts
+import com.v1per.synthx.data.sxmic.sync.SxmicJobEventEntity
+import com.v1per.synthx.data.sxmic.sync.SxmicJobSongEntity
 import com.v1per.synthx.data.sxmic.sync.SxmicTransactionEntity
 import com.v1per.synthx.data.sxmic.sync.SxmicTransactionState
 
@@ -25,6 +28,18 @@ data class SxmicTransactionRow(
     val missing: Int = 0,
     val coversSent: Int = 0,
     val coversHeld: Int = 0,
+    /** Of a transfer or delivery of vectors only. */
+    val job: SxmicJobCounts? = null,
+)
+
+/** What the opened transfer or delivery shows below its numbers. */
+data class SxmicJobDetails(
+    val events: List<SxmicJobEventEntity> = emptyList(),
+    /** The failed and skipped songs. */
+    val problems: List<SxmicJobSongEntity> = emptyList(),
+    /** Every song, a page at a time; null while the list is closed. */
+    val songs: List<SxmicJobSongEntity>? = null,
+    val moreSongs: Boolean = false,
 )
 
 /** The selected computer's transactions; [rows] is null until they are read. */
@@ -34,6 +49,7 @@ data class SxmicTransactionsUiState(
     val more: Boolean = false,
     /** The row whose details are shown below it. */
     val opened: String? = null,
+    val details: SxmicJobDetails = SxmicJobDetails(),
     val unreadable: Boolean = false,
 )
 
@@ -57,6 +73,7 @@ internal fun SxmicTransactionEntity.toRow(): SxmicTransactionRow = SxmicTransact
     missing = missing ?: 0,
     coversSent = coversSent ?: 0,
     coversHeld = coversHeld ?: 0,
+    job = job,
 )
 
 private const val MILLIS_PER_SECOND = 1_000L

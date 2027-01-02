@@ -104,6 +104,9 @@ class SxmicSession internal constructor(
     /** The accepted library sends, deliveries of plays and undos. */
     val work = SxmicAcceptedWork(scope)
 
+    /** Records what transfers and deliveries do. */
+    internal val jobRecord = SxmicJobRecord()
+
     /** An answer that may start a transfer is on its way to the current computer. */
     private val answering = MutableStateFlow(false)
 
@@ -424,6 +427,7 @@ class SxmicSession internal constructor(
     suspend fun cancelJob() {
         val job = storedJob.current.value ?: return
         storedJob.clear()
+        jobRecord.stopped(job.requestId, SxmicPauseReason.USER_STOP.wire)
         val api = apiOf(job.deviceId) ?: return
         launchDetached { api.pause(job.requestId, SxmicPauseReason.USER_STOP) }
     }

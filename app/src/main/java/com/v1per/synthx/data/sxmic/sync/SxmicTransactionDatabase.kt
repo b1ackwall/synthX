@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
+import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.Insert
@@ -20,9 +21,7 @@ import java.io.File
 /**
  * One sync with one computer, under its request's ID, which the computer uses too. [computerId] is the SHA-256 of the
  * computer's certificate, so the rows are found again after a new pairing. Times are UTC milliseconds by this phone's
- * clock. Counts only: no song detail is ever stored here.
- *
- * A later type names itself in [type] and adds nullable columns or tables (a result per song, a timeline) of its own.
+ * clock. Counts only: the songs and the timeline of a transfer or delivery are in tables of their own.
  */
 @Entity(tableName = "transactions", indices = [Index(value = ["computer_id", "asked_at"])])
 data class SxmicTransactionEntity(
@@ -50,6 +49,8 @@ data class SxmicTransactionEntity(
     @ColumnInfo(name = "covers_sent") val coversSent: Int? = null,
     /** The covers the computer already had. */
     @ColumnInfo(name = "covers_held") val coversHeld: Int? = null,
+    /** Of a transfer or a delivery of vectors only. */
+    @Embedded(prefix = "job_") val job: SxmicJobCounts? = null,
 ) {
     /** A state this version does not know counts as unconfirmed. */
     val current: SxmicTransactionState
@@ -100,16 +101,22 @@ interface SxmicTransactionDao {
  *
  * Outside RestoreCoordinator's admission by design: a restore never reads or replaces this file.
  */
-@Database(entities = [SxmicTransactionEntity::class], version = SxmicTransactionDatabase.VERSION, exportSchema = true)
+@Database(
+    entities = [SxmicTransactionEntity::class, SxmicJobSongEntity::class, SxmicJobEventEntity::class],
+    version = SxmicTransactionDatabase.VERSION,
+    exportSchema = true,
+)
 abstract class SxmicTransactionDatabase : RoomDatabase() {
     abstract fun transactionDao(): SxmicTransactionDao
 
+    abstract fun jobDao(): SxmicJobTransactionDao
+
     companion object {
-        const val VERSION = 1
+        const val VERSION = 2
         const val FILE_NAME = "sxmic_transactions.db"
 
-        /** This database's own migration chain; empty at version 1. */
-        val MIGRATIONS: Array<Migration> = emptyArray()
+        /** This database's own migration chain. */
+        val MIGRATIONS: Array<Migration> = arrayOf(SXMIC_TRANSACTIONS_1_2)
 
         @Volatile private var instance: SxmicTransactionDatabase? = null
 

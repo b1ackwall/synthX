@@ -68,6 +68,28 @@ class SxmicSyncDecisionTest {
         }
     }
 
+    /** synthX was closed after its last song was sent: the vectors of a job accepted here come without a question. */
+    @Test fun onlyVectorsLeftGoOnWithoutAsking() {
+        val died = stored.copy(serviceRunning = true)
+        fun after(phase: String, action: String, job: SxmicJobState?) = SxmicSyncDecision.decide(
+            SxmicSyncFixtures.request(state = SxmicRequestState.IN_PROGRESS, action = action)
+                .let { it.copy(job = it.job?.copy(phase = phase)) },
+            job,
+            serviceRunning = false,
+            alwaysAllowed = false,
+        )
+        for (action in listOf("pull", "reconcile")) {
+            for (phase in listOf("computing", "delivering", "reconciling")) {
+                assertIs<SxmicSyncStep.StartService>(after(phase, action, died), phase)
+            }
+        }
+        assertIs<SxmicSyncStep.Waiting>(after("computing", "wait", died))
+        assertIs<SxmicSyncStep.ReportReboot>(after("streaming", "pull", died), "songs are left to send")
+        assertIs<SxmicSyncStep.Adopt>(after("delivering", "pull", null), "not accepted on this phone")
+        val stopped = died.copy(serviceRunning = false, lastPause = "user_stop", pauseReported = false)
+        assertIs<SxmicSyncStep.OfferResume>(after("delivering", "pull", stopped), "Stop still asks")
+    }
+
     /** A job stored as running with no service in this process: the process died during it (10.4). */
     @Test fun theRebootRule() {
         val died = stored.copy(serviceRunning = true)

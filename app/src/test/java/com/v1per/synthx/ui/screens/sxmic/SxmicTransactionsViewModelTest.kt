@@ -3,7 +3,10 @@ package com.v1per.synthx.ui.screens.sxmic
 import android.database.SQLException
 import androidx.lifecycle.viewModelScope
 import com.v1per.synthx.R
+import com.v1per.synthx.data.sxmic.sync.FakeJobTransactionDao
 import com.v1per.synthx.data.sxmic.sync.FakeTransactionDao
+import com.v1per.synthx.data.sxmic.sync.SxmicJobEventEntity
+import com.v1per.synthx.data.sxmic.sync.SxmicJobSongEntity
 import com.v1per.synthx.data.sxmic.sync.SxmicTransactionEntity
 import com.v1per.synthx.data.sxmic.sync.SxmicTransactionState
 import com.v1per.synthx.ui.testing.TestTimeouts
@@ -113,8 +116,35 @@ class SxmicTransactionsViewModelTest {
         assertNull(vm.uiState.value.opened)
     }
 
+    /** The list of every song is closed at first, loads in pages and closes with the row. */
+    @Test fun theSongsOfAJobAreShownAPageAtATime() {
+        val jobs = FakeJobTransactionDao()
+        dao.rows.value = listOf(entity(1))
+        jobs.songs.value = (1..250).associate { number ->
+            val step = if (number <= 2) "failed" else "on_phone"
+            ("r_1" to "s$number") to SxmicJobSongEntity("r_1", "s$number", "T%03d".format(number), null, null, step)
+        }
+        jobs.lines.value = mapOf("r_1" to listOf(SxmicJobEventEntity("r_1", 0, 1, "accepted")))
+        val vm = SxmicTransactionsViewModel(computer, dao::newest, jobs::watchEvents, jobs::watchSongs)
+        viewModels += vm
+        watching.launch { vm.uiState.collect { } }
+        fun details() = vm.uiState.value.details
+        assertEquals(SxmicJobDetails(), details())
+        vm.toggle("r_1")
+        assertEquals(listOf(1, 2), listOf(details().events.size, details().problems.size))
+        assertNull(details().songs)
+        vm.toggleSongs()
+        assertEquals(100 to true, details().run { songs?.size to moreSongs })
+        vm.showMoreSongs()
+        vm.showMoreSongs()
+        assertEquals(250 to false, details().run { songs?.size to moreSongs })
+        vm.toggle("r_1")
+        vm.toggle("r_1")
+        assertNull(details().songs)
+    }
+
     @Test fun anUnreadableListSaysSo() {
-        val vm = SxmicTransactionsViewModel(computer) { _, _ -> flow { throw SQLException("damaged") } }
+        val vm = SxmicTransactionsViewModel(computer, newest = { _, _ -> flow { throw SQLException("damaged") } })
         watching.launch { vm.uiState.collect { } }
         assertTrue(vm.uiState.value.unreadable)
         vm.viewModelScope.cancel()

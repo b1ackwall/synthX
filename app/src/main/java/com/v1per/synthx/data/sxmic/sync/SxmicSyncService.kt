@@ -172,12 +172,16 @@ class SxmicSyncService : Service() {
                 library = sxmicLibraryReader(applicationContext)::state,
                 onProgress = ::onProgress,
                 onReach = session::noteTransferReach,
+                record = session.jobRecord,
             ).run(job.jobId)
             following.cancel()
             val computer = computerOf(job.deviceId)
+            val result =
+                session.jobRecord.ended(job.requestId, outcome, api, session.state.value.serverAheadMillis)
             session.settle(job, outcome)
             sxmicEnding(outcome)?.let {
-                SxmicNotices.showEnding(applicationContext, SxmicRequestKind.fromWire(job.kind), it, computer)
+                val kind = SxmicRequestKind.fromWire(job.kind)
+                SxmicNotices.showEnding(applicationContext, kind, it, computer, result)
             }
             if (outcome == SxmicRunOutcome.PcUnreachable) session.reportOwedPause()
             session.pingSoon()

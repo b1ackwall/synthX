@@ -60,7 +60,7 @@ private fun PreviewFrame(
                     prompt = SxmicPromptActions(onAccept = {}, onDecline = {}, onAlwaysAllowChange = {}),
                 ),
                 transactions = transactions,
-                transactionActions = SxmicTransactionActions(onToggle = {}, onShowMore = {}),
+                transactionActions = SxmicTransactionActions({}, {}, {}, {}),
             )
         }
     }

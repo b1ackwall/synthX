@@ -1,8 +1,26 @@
 package com.v1per.synthx.data.sxmic.sync
 
-/** What a transaction is about. Only library info is recorded yet. */
+import com.v1per.synthx.data.sxmic.SxmicRequest
+import com.v1per.synthx.data.sxmic.SxmicRequestKind
+import com.v1per.synthx.data.sxmic.SxmicTransferMode
+
+/** What a transaction is about (PROTOCOL.md 7.19). */
 internal object SxmicTransactionType {
     const val LIBRARY_INFO = "library_info"
+    const val DOWNLOAD = "download_compute"
+    const val STREAM = "stream_compute"
+    const val SEND = "send_to_phone"
+
+    /** Those with a result per song and a timeline. */
+    val JOBS = setOf(DOWNLOAD, STREAM, SEND)
+
+    /** The type of a request, or null when its kind is not recorded. */
+    fun of(request: SxmicRequest): String? = when (request.kind) {
+        SxmicRequestKind.METADATA -> LIBRARY_INFO
+        SxmicRequestKind.TRANSFER -> if (request.mode == SxmicTransferMode.STREAM) STREAM else DOWNLOAD
+        SxmicRequestKind.DELIVER -> SEND
+        else -> null
+    }
 }
 
 /** Where a transaction stands; [wire] is what is stored and what a computer answers (PROTOCOL.md 7.19). */

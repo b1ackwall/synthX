@@ -42,4 +42,30 @@ internal data class TransactionWire(
     val missing: Int? = null,
     @SerialName("covers_sent") val coversSent: Int? = null,
     @SerialName("covers_held") val coversHeld: Int? = null,
+    /** Of a transfer or a delivery of vectors only. */
+    val counts: TransactionCountsWire? = null,
+    /** The songs without a vector, a page at a time; [reasonsAfter] asks for the next one. */
+    val reasons: List<TransactionReasonWire> = emptyList(),
+    @SerialName("reasons_after") val reasonsAfter: String? = null,
 )
+
+/** How far a job got, counted from the computer's result of every song. */
+@Serializable
+internal data class TransactionCountsWire(
+    val songs: Int = 0,
+    @SerialName("to_receive") val toReceive: Int = 0,
+    val received: Int = 0,
+    /** Null from an sXmic that does not say it. */
+    @SerialName("received_bytes") val receivedBytes: Long? = null,
+    @SerialName("to_compute") val toCompute: Int = 0,
+    val computed: Int = 0,
+    val failed: Int = 0,
+    val skipped: Int = 0,
+    val unsent: Int = 0,
+    val vectors: Int = 0,
+    @SerialName("on_phone") val onPhone: Int = 0,
+)
+
+/** Why a song got no vector: [result] is `failed` or `skipped`. */
+@Serializable
+internal data class TransactionReasonWire(val id: String, val result: String = "", val reason: String? = null)

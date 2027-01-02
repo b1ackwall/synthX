@@ -67,6 +67,9 @@ internal sealed interface SxmicSyncStep {
 internal object SxmicSyncDecision {
     private val PHONE_ACTIONS = setOf("upload", "pull", "reconcile")
 
+    /** The job asks for no song any more. */
+    private val PHASES_AFTER_SONGS = setOf("computing", "delivering", "reconciling")
+
     /**
      * True when the PC took this phone's pause but [answered] still says the job runs: it was sent before the pause.
      * Taken as it is, it would start the service again right after the user stopped it.
@@ -140,6 +143,9 @@ internal object SxmicSyncDecision {
             SxmicSyncStep.Prompt(request)
         }
 
+    /** The user accepted this job here and nothing but its vectors is to come: they are received without asking. */
+    private fun onlyVectorsLeft(request: SxmicRequest): Boolean = request.job?.phase in PHASES_AFTER_SONGS
+
     private fun job(request: SxmicRequest, stored: SxmicJobState?, serviceRunning: Boolean): SxmicSyncStep =
         when (request.state) {
             SxmicRequestState.PENDING -> SxmicSyncStep.PickUp(request)
@@ -152,7 +158,7 @@ internal object SxmicSyncDecision {
                 stored == null -> SxmicSyncStep.Adopt(request)
 
                 // Only accepted or running requests are paused `reboot` (PROTOCOL.md 10.4).
-                stored.serviceRunning -> SxmicSyncStep.ReportReboot(request)
+                stored.serviceRunning && !onlyVectorsLeft(request) -> SxmicSyncStep.ReportReboot(request)
 
                 stored.owedPause == SxmicPauseReason.FGS_TIMEOUT -> SxmicSyncStep.Continue(request, paused = false)
 

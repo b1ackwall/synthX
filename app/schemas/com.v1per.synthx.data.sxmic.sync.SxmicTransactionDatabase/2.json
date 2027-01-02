@@ -1,0 +1,282 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 2,
+    "identityHash": "fd36b570b88bb09be9ae5a346620b76f",
+    "entities": [
+      {
+        "tableName": "transactions",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`transaction_id` TEXT NOT NULL, `type` TEXT NOT NULL, `computer_id` TEXT NOT NULL, `computer_name` TEXT, `phone_name` TEXT NOT NULL, `state` TEXT NOT NULL, `reason` TEXT, `cancelled_by` TEXT, `accepted_by` TEXT, `asked_at` INTEGER NOT NULL, `expires_at` INTEGER, `accepted_at` INTEGER, `finished_at` INTEGER, `songs` INTEGER, `missing` INTEGER, `covers_sent` INTEGER, `covers_held` INTEGER, `job_songs` INTEGER, `job_to_receive` INTEGER, `job_received` INTEGER, `job_received_bytes` INTEGER, `job_to_compute` INTEGER, `job_computed` INTEGER, `job_failed` INTEGER, `job_skipped` INTEGER, `job_unsent` INTEGER, `job_vectors` INTEGER, `job_on_phone` INTEGER, PRIMARY KEY(`transaction_id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "transaction_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "type",
+            "columnName": "type",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "computerId",
+            "columnName": "computer_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "computerName",
+            "columnName": "computer_name",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "phoneName",
+            "columnName": "phone_name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "state",
+            "columnName": "state",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "reason",
+            "columnName": "reason",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "cancelledBy",
+            "columnName": "cancelled_by",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "acceptedBy",
+            "columnName": "accepted_by",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "askedAt",
+            "columnName": "asked_at",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "expiresAt",
+            "columnName": "expires_at",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "acceptedAt",
+            "columnName": "accepted_at",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "finishedAt",
+            "columnName": "finished_at",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "songs",
+            "columnName": "songs",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "missing",
+            "columnName": "missing",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "coversSent",
+            "columnName": "covers_sent",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "coversHeld",
+            "columnName": "covers_held",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "job.songs",
+            "columnName": "job_songs",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "job.toReceive",
+            "columnName": "job_to_receive",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "job.received",
+            "columnName": "job_received",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "job.receivedBytes",
+            "columnName": "job_received_bytes",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "job.toCompute",
+            "columnName": "job_to_compute",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "job.computed",
+            "columnName": "job_computed",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "job.failed",
+            "columnName": "job_failed",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "job.skipped",
+            "columnName": "job_skipped",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "job.unsent",
+            "columnName": "job_unsent",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "job.vectors",
+            "columnName": "job_vectors",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "job.onPhone",
+            "columnName": "job_on_phone",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "transaction_id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_transactions_computer_id_asked_at",
+            "unique": false,
+            "columnNames": [
+              "computer_id",
+              "asked_at"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_transactions_computer_id_asked_at` ON `${TABLE_NAME}` (`computer_id`, `asked_at`)"
+          }
+        ]
+      },
+      {
+        "tableName": "job_songs",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`transaction_id` TEXT NOT NULL, `song_id` TEXT NOT NULL, `title` TEXT, `artist` TEXT, `size` INTEGER, `step` TEXT NOT NULL, `reason` TEXT, PRIMARY KEY(`transaction_id`, `song_id`))",
+        "fields": [
+          {
+            "fieldPath": "transactionId",
+            "columnName": "transaction_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "songId",
+            "columnName": "song_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "title",
+            "columnName": "title",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "artist",
+            "columnName": "artist",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "size",
+            "columnName": "size",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "step",
+            "columnName": "step",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "reason",
+            "columnName": "reason",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "transaction_id",
+            "song_id"
+          ]
+        }
+      },
+      {
+        "tableName": "job_events",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`transaction_id` TEXT NOT NULL, `position` INTEGER NOT NULL, `at` INTEGER NOT NULL, `event` TEXT NOT NULL, `reason` TEXT, `times` INTEGER NOT NULL, PRIMARY KEY(`transaction_id`, `position`))",
+        "fields": [
+          {
+            "fieldPath": "transactionId",
+            "columnName": "transaction_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "position",
+            "columnName": "position",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "at",
+            "columnName": "at",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "event",
+            "columnName": "event",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "reason",
+            "columnName": "reason",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "times",
+            "columnName": "times",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "transaction_id",
+            "position"
+          ]
+        }
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'fd36b570b88bb09be9ae5a346620b76f')"
+    ]
+  }
+}

@@ -10,7 +10,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** A `metadata` request of a computer, as its transaction begins. */
+/** A request of a computer, as its transaction begins. */
 internal data class SxmicAsked(
     val computerId: String,
     val computerName: String?,
@@ -25,7 +25,7 @@ internal data class SxmicAsked(
  * sync never waits for the record, and one that cannot be written is left out without a word (nothing here may be
  * logged). A change that [SxmicTransactionRules] forbid is ignored.
  *
- * As it is built, a send that an earlier process left running becomes unconfirmed.
+ * As it is built, a library send that an earlier process left running becomes unconfirmed, and such a job paused.
  */
 internal class SxmicTransactionRecorder(
     private val dao: () -> SxmicTransactionDao,
@@ -94,22 +94,28 @@ internal class SxmicTransactionRecorder(
     fun unanswered(id: String) = record { unconfirm(it, id) }
 
     /** What the computer recorded, in place of what this phone did not know. */
-    fun settled(answer: TransactionWire, aheadMillis: Long) {
+    fun settled(answer: TransactionWire, aheadMillis: Long) = record { settle(it, answer, aheadMillis) }
+
+    /** [settled] as part of a step, with [more] changed in the same write. */
+    internal suspend fun settle(
+        dao: SxmicTransactionDao,
+        answer: TransactionWire,
+        aheadMillis: Long,
+        more: SxmicTransactionEntity.() -> SxmicTransactionEntity = { this },
+    ) {
         val state = SxmicTransactionState.fromWire(answer.state)?.takeIf { it.isOver } ?: return
-        record { dao ->
-            move(dao, answer.id, state) {
-                copy(
-                    reason = answer.reason,
-                    cancelledBy = answer.cancelledBy,
-                    acceptedBy = acceptedBy ?: answer.acceptedBy,
-                    acceptedAt = answer.acceptedAt?.toMillis(aheadMillis) ?: acceptedAt,
-                    finishedAt = answer.finishedAt?.toMillis(aheadMillis) ?: clock(),
-                    songs = answer.songs ?: songs,
-                    missing = answer.missing ?: missing,
-                    coversSent = answer.coversSent ?: coversSent,
-                    coversHeld = answer.coversHeld ?: coversHeld,
-                )
-            }
+        move(dao, answer.id, state) {
+            copy(
+                reason = answer.reason,
+                cancelledBy = answer.cancelledBy,
+                acceptedBy = acceptedBy ?: answer.acceptedBy,
+                acceptedAt = answer.acceptedAt?.toMillis(aheadMillis) ?: acceptedAt,
+                finishedAt = answer.finishedAt?.toMillis(aheadMillis) ?: clock(),
+                songs = answer.songs ?: songs,
+                missing = answer.missing ?: missing,
+                coversSent = answer.coversSent ?: coversSent,
+                coversHeld = answer.coversHeld ?: coversHeld,
+            ).more()
         }
     }
 
@@ -126,25 +132,29 @@ internal class SxmicTransactionRecorder(
         return rows.await()
     }
 
-    private fun record(step: suspend (SxmicTransactionDao) -> Unit) {
+    /** Writes [step] after everything recorded so far. */
+    internal fun record(step: suspend (SxmicTransactionDao) -> Unit) {
         steps.trySend { step(dao()) }
     }
 
     private suspend fun begin(dao: SxmicTransactionDao, asked: SxmicAsked) {
         val request = asked.request
+        val type = SxmicTransactionType.of(request) ?: return
         val expiresAt = request.expiresAtSeconds?.toMillis(asked.aheadMillis)
         val known = dao.read(request.id)
         if (known == null) {
             dao.insert(
                 SxmicTransactionEntity(
                     id = request.id,
-                    type = SxmicTransactionType.LIBRARY_INFO,
+                    type = type,
                     computerId = asked.computerId,
                     computerName = asked.computerName,
                     phoneName = asked.phoneName,
                     state = SxmicTransactionState.WAITING.wire,
                     askedAt = request.createdAtSeconds?.toMillis(asked.aheadMillis) ?: clock(),
                     expiresAt = expiresAt,
+                    job = SxmicJobCounts(songs = request.vectors.toInt())
+                        .takeIf { type in SxmicTransactionType.JOBS },
                 ),
             )
         } else if (known.current == SxmicTransactionState.WAITING && expiresAt != null &&
@@ -172,16 +182,24 @@ internal class SxmicTransactionRecorder(
     }
 
     private suspend fun closeLeftovers(dao: SxmicTransactionDao) {
-        dao.inState(SxmicTransactionState.RUNNING.wire).forEach { unconfirm(dao, it.id) }
+        dao.inState(SxmicTransactionState.RUNNING.wire).forEach { row ->
+            if (row.type in SxmicTransactionType.JOBS) {
+                // It goes on: on its computer, or here once that answers.
+                row.movedTo(SxmicTransactionState.PAUSED) { copy(reason = SxmicJobPause.CONNECTION_LOST) }
+                    ?.let { dao.update(it) }
+            } else {
+                unconfirm(dao, row.id)
+            }
+        }
         dao.inState(SxmicTransactionState.WAITING.wire).forEach { row ->
             row.expiresAt?.let { unconfirmAfter(row.id, it) }
         }
     }
 
-    private suspend fun unconfirm(dao: SxmicTransactionDao, id: String) =
+    internal suspend fun unconfirm(dao: SxmicTransactionDao, id: String) =
         move(dao, id, SxmicTransactionState.UNCONFIRMED)
 
-    private suspend fun move(
+    internal suspend fun move(
         dao: SxmicTransactionDao,
         id: String,
         state: SxmicTransactionState,

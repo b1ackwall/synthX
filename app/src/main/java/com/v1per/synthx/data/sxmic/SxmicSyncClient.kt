@@ -106,8 +106,11 @@ internal interface SxmicSyncApi {
 
     suspend fun reconcileComplete(jobId: String, round: Int): SxmicOutcome<ReconcileCompleteAnswer>
 
-    /** What the computer recorded of a request (section 7.19); `not_found` from an older one. */
-    suspend fun transaction(requestId: String): SxmicOutcome<TransactionWire>
+    /**
+     * What the computer recorded of a request (section 7.19); `not_found` from an older one. [after] is the last song ID
+     * of the page of reasons before.
+     */
+    suspend fun transaction(requestId: String, after: String? = null): SxmicOutcome<TransactionWire>
 }
 
 /**
@@ -136,11 +139,13 @@ internal class SxmicSyncClient(
     override suspend fun accept(requestId: String, by: SxmicAcceptedBy?) =
         requestCall(requestId, "POST", "/accept", encode(AcceptBody.serializer(), AcceptBody(by?.wire)))
 
-    override suspend fun transaction(requestId: String) = if (!isRequestId(requestId)) {
-        malformed()
-    } else {
-        json("GET", "/sync/v1/transactions/$requestId", null, TransactionWire.serializer())
-    }
+    override suspend fun transaction(requestId: String, after: String?) =
+        if (!isRequestId(requestId) || (after != null && !SxmicSongId.isSongId(after))) {
+            malformed()
+        } else {
+            val page = after?.let { "?after=$it" }.orEmpty()
+            json("GET", "/sync/v1/transactions/$requestId$page", null, TransactionWire.serializer())
+        }
 
     override suspend fun decline(requestId: String) = requestCall(requestId, "POST", "/decline", EMPTY_JSON)
 

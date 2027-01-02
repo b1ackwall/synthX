@@ -26,67 +26,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.selects.select
 
-/** A running job as the page and the notification show it: counts only. */
-data class SxmicJobProgress(
-    val requestId: String,
-    val jobId: String,
-    val mode: String?,
-    val phase: String?,
-    val state: SxmicRequestState,
-    val queuePosition: Int?,
-    val songsDone: Long,
-    val songsTotal: Long,
-    val bytesDone: Long,
-    val bytesTotal: Long,
-    val vectorsAcked: Long,
-    val vectorsTotal: Long,
-    val mayDisconnect: Boolean,
-    /** True while the PC does not answer and the runner keeps trying. */
-    val reconnecting: Boolean = false,
-    /** The user paused computing on the PC. */
-    val computePaused: Boolean = false,
-    /** Songs are being sent now; false while the phone only waits. */
-    val sendingSongs: Boolean = false,
-    /** The request's pause, failure or end reason as sent. */
-    val reason: String? = null,
-)
-
-/** How a run of the job ended. Cancellation (Stop, Android's time limit) is not an outcome: it propagates. */
-sealed interface SxmicRunOutcome {
-    /** `next.action` was `done`: the request has ended; [job] holds its final state. */
-    data class Finished(val job: SxmicJob) : SxmicRunOutcome
-
-    /** The request is paused (by the PC, or a pause from another place): the service stops and the page shows it. */
-    data class Paused(val job: SxmicJob) : SxmicRunOutcome
-
-    /** Download mode with every song sent and nothing to pull: the PC computes alone (PROTOCOL.md 10.2). */
-    data object MayDisconnect : SxmicRunOutcome
-
-    /** No answer from the PC for [SxmicJobRunner.UNREACHABLE_LIMIT_MS]: pause `pc_unreachable`. */
-    data object PcUnreachable : SxmicRunOutcome
-
-    /** The PC answered 401: the pairing was removed there. */
-    data object PairingLost : SxmicRunOutcome
-
-    /** `GET /jobs/{job}` answered 404: the PC no longer knows the job. */
-    data object JobGone : SxmicRunOutcome
-
-    /** The phone reported [problem] (`report`): the request has failed. */
-    data class Reported(val problem: SxmicProblem) : SxmicRunOutcome
-
-    /** A failure that repeating does not help (another certificate, no TLS 1.3, or 8 failed steps in a row). */
-    data class Stopped(val failure: SxmicFailure) : SxmicRunOutcome
-
-    /** The song database is closed for a restore, which ends in a restart; the job resumes like after a reboot. */
-    data object Interrupted : SxmicRunOutcome
-}
-
-/** The vector database is full: the phone reports `phone_storage_full`. */
-class SxmicVectorStorageFullException(cause: Throwable) : Exception("The vector database is full", cause)
-
-/** The vector database failed otherwise: the phone reports `phone_error`. */
-class SxmicVectorStoreException(cause: Throwable) : Exception("The vector database failed", cause)
-
 /**
  * Drives one accepted job by `GET /sync/v1/jobs/{job}` and its `next.action` only (PROTOCOL.md 7.8 to 7.13), the
  * same way for download and stream mode: upload (one song at a time), pull, reconcile, wait, done. After every
@@ -105,6 +44,7 @@ internal class SxmicJobRunner(
     /** Called with true as a call finds the PC unreachable, and with false once one gets through. */
     private val onReach: (lost: Boolean) -> Unit = {},
     private val unreachableLimitMs: Long = UNREACHABLE_LIMIT_MS,
+    private val record: SxmicJobObserver = SxmicNoJobObserver,
 ) {
     private sealed interface Step {
         data object Ok : Step
@@ -148,6 +88,7 @@ internal class SxmicJobRunner(
             lastJob = job
             computePaused = job.computePaused
             publish(job)
+            record.progress(job)
             val step = when (val next = job.next) {
                 SxmicNextAction.Done -> return SxmicRunOutcome.Finished(job)
                 is SxmicNextAction.Upload -> watched(job) { uploadAll(job, next.songs) }
@@ -201,6 +142,7 @@ internal class SxmicJobRunner(
             val job = (api.job(jobId) as? SxmicOutcome.Ok)?.value ?: continue
             if (job.next == SxmicNextAction.Done) return job
             computePaused = job.computePaused
+            record.progress(job)
         }
     }
 
@@ -260,6 +202,7 @@ internal class SxmicJobRunner(
                 complete(job, song, checkNotNull(sent.sha256Hex) { "A received upload has its SHA-256" })
             } else {
                 // Verified already, or no longer needed: nothing more to send for this song.
+                if (outcome.value == SxmicUploadState.VERIFIED) note(job, song, SxmicSongStep.RECEIVED)
                 Step.Ok
             }
 
@@ -286,6 +229,7 @@ internal class SxmicJobRunner(
         when (val answer = call { api.completeSong(job.id, song.id, sha256Hex) }) {
             is SxmicOutcome.Ok -> {
                 songFailures.remove(song.id)
+                note(job, song, SxmicSongStep.RECEIVED)
                 Step.Ok
             }
 
@@ -302,7 +246,10 @@ internal class SxmicJobRunner(
 
     private suspend fun skip(job: SxmicJob, song: SxmicUploadSong, reason: SxmicSkipReason): Step =
         when (val answer = call { api.skipSong(job.id, song.id, reason) }) {
-            is SxmicOutcome.Ok -> Step.Ok
+            is SxmicOutcome.Ok -> {
+                note(job, song, SxmicSongStep.SKIPPED, reason.wire)
+                Step.Ok
+            }
 
             is SxmicOutcome.Failed -> {
                 val failure = answer.failure
@@ -339,6 +286,7 @@ internal class SxmicJobRunner(
         return when (val acked = call { api.ack(job.id, batch.checksumHex, batch.ids, change) }) {
             is SxmicOutcome.Ok -> {
                 unacknowledged.clear()
+                record.songs(job.requestId, batch.ids.map { SxmicSongResult(it, SxmicSongStep.ON_PHONE) })
                 Step.Ok
             }
 
@@ -406,7 +354,10 @@ internal class SxmicJobRunner(
                 if (failure == SxmicFailure.Unreachable) {
                     if (unreachableSince == null) unreachableSince = clock()
                     onReach(true)
-                    lastJob?.let { publish(it, reconnecting = true) }
+                    lastJob?.let {
+                        publish(it, reconnecting = true)
+                        record.progress(it, lost = true)
+                    }
                 }
             },
             call = block,
@@ -426,13 +377,22 @@ internal class SxmicJobRunner(
      */
     private fun terminal(failure: SxmicFailure): SxmicRunOutcome? = when {
         failure.isUnauthenticated() -> SxmicRunOutcome.PairingLost
-        failure == SxmicFailure.Unreachable && unreachableTooLong() -> SxmicRunOutcome.PcUnreachable
+        failure == SxmicFailure.Unreachable && unreachableTooLong() -> outOfReach()
         failure is SxmicFailure.IdentityChanged || failure == SxmicFailure.TlsFailed -> SxmicRunOutcome.Stopped(failure)
         else -> null
     }
 
     private fun endAfter(failure: SxmicFailure): SxmicRunOutcome =
-        if (failure == SxmicFailure.Unreachable) SxmicRunOutcome.PcUnreachable else SxmicRunOutcome.Stopped(failure)
+        if (failure == SxmicFailure.Unreachable) outOfReach() else SxmicRunOutcome.Stopped(failure)
+
+    /** With every song sent there is nothing to pause: the vectors come once the PC answers again. */
+    private fun outOfReach(): SxmicRunOutcome {
+        val complete = lastJob?.let { it.uploadDoneSongs >= it.uploadSongs && it.state != SxmicRequestState.PAUSED }
+        return if (complete == true) SxmicRunOutcome.MayDisconnect else SxmicRunOutcome.PcUnreachable
+    }
+
+    private fun note(job: SxmicJob, song: SxmicUploadSong, step: SxmicSongStep, reason: String? = null) =
+        record.songs(job.requestId, listOf(SxmicSongResult(song.id, step, reason, song.size)))
 
     private fun noteSongFailure(song: SxmicUploadSong) {
         songFailures[song.id] = (songFailures[song.id] ?: 0) + 1

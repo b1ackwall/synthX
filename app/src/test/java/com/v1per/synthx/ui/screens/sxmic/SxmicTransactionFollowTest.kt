@@ -207,19 +207,16 @@ internal class SxmicTransactionFollowTest : SxmicViewModelTestBase() {
         visible.cancel()
     }
 
-    @Test fun transfersAndPlaysAreNotRecordedYet() {
+    @Test fun playsAreNotRecorded() {
         store.pairing = PAIRING
-        for (kind in listOf(SxmicRequestKind.TRANSFER, SxmicRequestKind.HISTORY)) {
-            newProcess()
-            answer(SxmicSyncFixtures.request(kind = kind, state = SxmicRequestState.PICKED_UP))
-            api.onAccept =
-                { SxmicOutcome.Ok(SxmicSyncFixtures.request(kind = kind, state = SxmicRequestState.ACCEPTED)) }
-            val vm = viewModel()
-            val visible = vm.show()
-            vm.acceptTransfer()
-            assertEquals(emptyList(), transactionRows.rows.value, "$kind")
-            visible.cancel()
-        }
+        val kind = SxmicRequestKind.HISTORY
+        answer(SxmicSyncFixtures.request(kind = kind, state = SxmicRequestState.PICKED_UP))
+        api.onAccept = { SxmicOutcome.Ok(SxmicSyncFixtures.request(kind = kind, state = SxmicRequestState.ACCEPTED)) }
+        val vm = viewModel()
+        val visible = vm.show()
+        vm.acceptTransfer()
+        assertEquals(emptyList(), transactionRows.rows.value)
+        visible.cancel()
         assertTrue(api.acceptedBy.all { it == null }, "and say nothing new to the computer")
     }
 

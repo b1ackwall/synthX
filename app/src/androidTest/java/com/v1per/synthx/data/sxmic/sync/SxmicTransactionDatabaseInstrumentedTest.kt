@@ -24,7 +24,8 @@ import java.io.File
 import java.util.UUID
 
 /**
- * The database of transactions on a device: the exported version 1 schema is what Room builds, it is created in
+ * The database of transactions on a device: the exported schema is what Room builds, an update from version 1 keeps
+ * every library info record as it was, it is created in
  * noBackupFilesDir next to an existing synthX database that keeps its version and content, and its queries list, order
  * and keep apart. Uses its own files, never the app's.
  */
@@ -75,6 +76,72 @@ class SxmicTransactionDatabaseInstrumentedTest {
         } finally {
             exported.close()
         }
+    }
+
+    /** The file that synthX with version 1 left, with every kind of row: Room opens it, and nothing in it changed. */
+    @Test fun anUpdateFromVersion1KeepsTheLibraryInfoRecords() = runBlocking {
+        helper.createDatabase(name, 1).use { old ->
+            old.execSQL(
+                "INSERT INTO transactions VALUES ('r_1', 'library_info', 'computer-a', 'Example PC', " +
+                    "'Example phone', 'success', NULL, NULL, 'always', 10, 20, 30, 40, 5, 1, 2, 3)",
+            )
+            old.execSQL(
+                "INSERT INTO transactions VALUES ('r_2', 'library_info', 'computer-a', NULL, 'Example phone', " +
+                    "'cancelled', 'pc_cancelled', 'computer', NULL, 11, NULL, NULL, 41, NULL, NULL, NULL, NULL)",
+            )
+        }
+        helper.runMigrationsAndValidate(name, 2, true, SXMIC_TRANSACTIONS_1_2).close()
+        val updated = SxmicTransactionDatabase.open(context, context.getDatabasePath(name))
+        try {
+            assertEquals(
+                SxmicTransactionEntity(
+                    "r_1", "library_info", "computer-a", "Example PC", "Example phone", "success", null, null, "always",
+                    10, 20, 30, 40, 5, 1, 2, 3, job = null,
+                ),
+                updated.transactionDao().read("r_1"),
+            )
+            assertEquals(listOf("r_2", "r_1"), updated.transactionDao().newest("computer-a", 9).first().map { it.id })
+            val job = row(
+                "r_3",
+                askedAt = 50,
+            ).copy(type = "stream_compute", job = SxmicJobCounts(songs = 3, onPhone = 2))
+            updated.transactionDao().insert(job)
+            assertEquals(job, updated.transactionDao().read("r_3"))
+        } finally {
+            updated.close()
+        }
+    }
+
+    private fun song(id: String, title: String?, step: String, reason: String? = null) =
+        SxmicJobSongEntity("r_1", id, title, "Artist", 1, step, reason)
+
+    @Test fun aJobsSongsAndTimelineAreKeptAndRead() = runBlocking {
+        val jobs = database.jobDao()
+        jobs.putSongs(
+            listOf(
+                song("a", "beta", "received"),
+                song("b", "Alpha", "failed", "too_short"),
+                song("c", null, "skipped", "missing"),
+                song("d", "gamma", "skipped", "changed"),
+            ),
+        )
+        jobs.putSongs(listOf(song("x", "other", "failed").copy(transactionId = "r_2")))
+        assertEquals(
+            listOf("b", "a", "d", "c"),
+            jobs.watchSongs("r_1", all = true, limit = 10).first().map {
+                it.songId
+            },
+        )
+        assertEquals(listOf("b", "d"), jobs.watchSongs("r_1", all = false, limit = 2).first().map { it.songId })
+        assertEquals(listOf(1, 1), listOf(jobs.skipped("r_1", missing = true), jobs.skipped("r_1", missing = false)))
+        jobs.allOnPhone("r_1")
+        assertEquals("on_phone", jobs.songsOf("r_1", listOf("a", "zzz")).single().step)
+        assertEquals("failed", jobs.songsOf("r_1", listOf("b")).single().step)
+
+        fun line(position: Int, event: String) = SxmicJobEventEntity("r_1", position, 5L, event)
+        jobs.replaceEvents("r_1", listOf(line(0, "accepted"), line(1, "paused"), line(2, "resumed")))
+        jobs.replaceEvents("r_1", listOf(line(0, "accepted"), line(3, "ended")))
+        assertEquals(listOf("accepted", "ended"), jobs.events("r_1").map { it.event })
     }
 
     /** An update from a version without transactions: the main database is there already, and nothing in it changes. */
