@@ -96,7 +96,8 @@ private fun TransactionRow(row: SxmicTransactionRow, open: Boolean, onToggle: ()
 
 @Composable
 internal fun sxmicResultText(row: SxmicTransactionRow): String {
-    val text = SxmicJobTransactionText.result(row)?.text() ?: libraryResult(row)
+    val text =
+        (SxmicJobTransactionText.result(row) ?: SxmicPlayTransactionText.result(row))?.text() ?: libraryResult(row)
     val paused = SxmicJobTransactionText.isComputingPaused(row)
     return if (paused) stringResource(R.string.sxmic_job_compute_paused, text) else text
 }
@@ -125,6 +126,7 @@ private fun TransactionDetails(row: SxmicTransactionRow, details: SxmicJobDetail
         SxmicSmallText(timesText(row))
         SxmicTransactionText.reason(row)?.let { SxmicSmallText(stringResource(it)) }
         if (row.job != null) SxmicJobTransactionDetails(row, details, actions)
+        if (row.plays != null) SxmicPlayTransactionDetails(row, details.plays, actions)
         row.songs?.let { songs ->
             SxmicSmallText(
                 if (row.missing > 0) {

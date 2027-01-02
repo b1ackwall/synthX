@@ -1,5 +1,8 @@
 package com.v1per.synthx.data.sxmic
 
+import com.v1per.synthx.data.sxmic.sync.FakeHistoryStore
+import com.v1per.synthx.data.sxmic.sync.SxmicKeptPlaysStore
+import java.io.File
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.v1per.synthx.R
@@ -195,6 +198,8 @@ class SxmicWireCompatibilityTest {
         io = Dispatchers.IO,
         apiFactory = { SxmicSyncClient(it()) },
         cancelStore = SxmicCancelStore(folder.root),
+        keptPlays = SxmicKeptPlaysStore(File(folder.root, SxmicKeptPlaysStore.DIRECTORY)),
+        playHistory = FakeHistoryStore(),
     )
 
     private fun assumeConfigured() {

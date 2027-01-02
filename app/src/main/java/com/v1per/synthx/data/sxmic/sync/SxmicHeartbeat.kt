@@ -24,8 +24,11 @@ internal class SxmicHeartbeat(
     private val permission: SxmicPermissionCheck,
     /** Looks for a computer at another address for the given time, and saves the one it was found at. */
     private val findMoved: suspend (SxmicComputer, Long) -> SxmicComputer?,
-    /** Tells the computer that knows this phone as the given device what was cancelled here; why not, if it fails. */
-    private val tellCancels: suspend (deviceId: String) -> SxmicFailure?,
+    /**
+     * Tells the computer that knows this phone as the given device what waits for it: how deliveries of plays ended, and
+     * what was cancelled here; why not, if it fails.
+     */
+    private val tellWaiting: suspend (deviceId: String) -> SxmicFailure?,
     private val libraryCheck: SxmicLibraryCheck,
     private val clock: () -> Long,
     /** The computer with this ID is being unpaired: its 401 is no news. */
@@ -91,8 +94,8 @@ internal class SxmicHeartbeat(
     private suspend fun pingOnce(): SxmicBeat {
         val pairing = state.value.pairing ?: return SxmicBeat.NOTHING_TO_DO
         if (!mayConnect()) return SxmicBeat.FAILED
-        // Cancels go before anything else, so what the computer answers next no longer holds those jobs.
-        val cut = tellCancels(pairing.deviceId)?.takeIf { it !is SxmicFailure.Server || it.isUnauthenticated() }
+        // This goes before anything else, so what the computer answers next takes it into account.
+        val cut = tellWaiting(pairing.deviceId)?.takeIf { it !is SxmicFailure.Server || it.isUnauthenticated() }
         val outcome = if (cut == null) service.ping(pairing) else SxmicOutcome.Failed(cut)
         // The pairing may have been replaced or forgotten while the ping was in flight.
         if (state.value.pairing !== pairing) return replaced()

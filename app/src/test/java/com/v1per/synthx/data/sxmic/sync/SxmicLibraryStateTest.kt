@@ -1,7 +1,7 @@
 package com.v1per.synthx.data.sxmic.sync
 
 import com.v1per.synthx.data.db.SxmicDeliveryRowsRow
-import com.v1per.synthx.data.db.SxmicImportedPlaysRow
+import com.v1per.synthx.data.db.ServicePlaysRow
 import com.v1per.synthx.data.db.SxmicSongArtistRow
 import com.v1per.synthx.data.db.SxmicSongDetailRow
 import com.v1per.synthx.data.db.SxmicSongDetails
@@ -41,7 +41,7 @@ class SxmicLibraryStateTest {
             SxmicSongArtistRow(id(1), 1, "Artist B"),
             SxmicSongArtistRow(id(2), 0, "Artist A"),
         ),
-        importedPlays = listOf(SxmicImportedPlaysRow(id(1), 4)),
+        importedPlays = listOf(ServicePlaysRow(id(1), "spotify", 4)),
         deliveries = listOf(SxmicDeliveryRowsRow("h_AAAAAAAAAAAA", 3), SxmicDeliveryRowsRow("h_BBBBBBBBBBBB", 1)),
     )
     private val art = mapOf(id(1) to "200:1000", id(2) to "300:1000")
@@ -92,9 +92,9 @@ class SxmicLibraryStateTest {
             "vector added" to value(versions = versions + (id(2) to "v1")),
             "vector removed" to value(versions = emptyMap()),
             "vector version" to value(versions = mapOf(id(1) to "v2")),
-            "plays imported" to value(base.copy(importedPlays = listOf(SxmicImportedPlaysRow(id(1), 5)))),
+            "plays imported" to value(base.copy(importedPlays = listOf(ServicePlaysRow(id(1), "spotify", 5)))),
             "plays of another song" to
-                value(base.copy(importedPlays = base.importedPlays + SxmicImportedPlaysRow(id(3), 1))),
+                value(base.copy(importedPlays = base.importedPlays + ServicePlaysRow(id(3), "spotify", 1))),
             "delivery added" to
                 value(base.copy(deliveries = base.deliveries + SxmicDeliveryRowsRow("h_CCCCCCCCCCCC", 1))),
             "delivery removed" to value(base.copy(deliveries = base.deliveries.drop(1))),
@@ -125,7 +125,10 @@ class SxmicLibraryStateTest {
     /** Left-over art, vectors and history of songs no longer in the library are not what a fetch sends. */
     @Test fun whatNoSongOfTheLibraryOwnsDoesNotCount() {
         assertEquals(value(), value(art = art + (id(9) to "1:1"), versions = versions + (id(9) to "v1")))
-        assertEquals(value(), value(base.copy(importedPlays = base.importedPlays + SxmicImportedPlaysRow(id(9), 7))))
+        assertEquals(
+            value(),
+            value(base.copy(importedPlays = base.importedPlays + ServicePlaysRow(id(9), "spotify", 7))),
+        )
     }
 
     /** Values next to each other cannot be read another way: text moved between two fields is another library. */

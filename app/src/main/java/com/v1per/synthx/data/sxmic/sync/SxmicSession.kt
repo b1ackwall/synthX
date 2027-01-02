@@ -35,6 +35,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.File
 
 /**
  * The current computer, the one heartbeat of the process (PROTOCOL.md 7.0 and 10.1 to 10.2) and the shared sync state.
@@ -67,6 +68,8 @@ class SxmicSession internal constructor(
     val enabled: Boolean = true,
     private val discovery: SxmicDiscovery = SxmicNoDiscovery,
     cancelStore: SxmicCancelStore,
+    keptPlays: SxmicKeptPlaysStore,
+    playHistory: SxmicHistoryStore,
 ) {
     /** Who may hold the heartbeat, each only while synthX is on screen (PROTOCOL.md 10.1). */
     enum class Holder {
@@ -109,6 +112,9 @@ class SxmicSession internal constructor(
     /** The jobs cancelled on this phone. */
     val cancels = SxmicCancels(cancelStore, io, apiOf = { apiOf(it) }, record = cancelRecord())
 
+    /** The deliveries of plays and undos whose result a computer has yet to confirm. */
+    val plays = SxmicPlayResults(keptPlays, playHistory, io) { apiOf(it) }
+
     /** An answer that may start a transfer is on its way to the current computer. */
     private val answering = MutableStateFlow(false)
 
@@ -145,7 +151,7 @@ class SxmicSession internal constructor(
             finder.search(listOf(computer), limitMs) { found, endpoint -> moved = moveTo(found, endpoint) }
             moved
         },
-        tellCancels = { cancels.tell(it) },
+        tellWaiting = { plays.tell(it) ?: cancels.tell(it) },
         libraryCheck = SxmicLibraryCheck(scope, library) { deviceId ->
             apiOf(deviceId)?.takeIf { _state.value.pairing?.deviceId == deviceId }
         },
@@ -198,9 +204,16 @@ class SxmicSession internal constructor(
             cancels.load { list.locked > 0 || list.byDevice(it.deviceId) != null }
             // synthX ended between the two steps of a cancel.
             if (job != null && cancels.isCancelled(job.requestId)) storedJob.clear()
+            if (!_state.value.loaded) recoverPlays()
             _state.update { it.copy(loaded = true) }
         }
         _state.value.pairing
+    }
+
+    /** What an earlier process left half done is looked into beside everything else, then told. */
+    private fun recoverPlays() = launchDetached {
+        plays.recover { device -> computers.list.value.let { it.locked > 0 || it.byDevice(device) != null } }
+        pingSoon()
     }
 
     /** synthX is on screen: the first time in this process the computer is chosen, later nothing changes. */
@@ -349,6 +362,7 @@ class SxmicSession internal constructor(
     suspend fun forget(id: String, removedOnPc: Boolean) {
         val computer = computers.list.value.byId(id) ?: return
         cancels.forget(computer.pairing.deviceId)
+        plays.forget(computer.pairing.deviceId)
         computers.remove(id)
         if (storedJob.current.value?.deviceId == computer.pairing.deviceId) storedJob.clear()
         _state.update {
@@ -438,8 +452,10 @@ class SxmicSession internal constructor(
         }
 
         private fun create(app: Context): SxmicSession = createSxmicSession(app).also { session ->
-            // A delivery's staged chunks that a dead process left behind (PROTOCOL.md 7.16, step 4).
-            session.launchDetached { withContext(Dispatchers.IO) { SxmicHistoryStaging.of(app).clear() } }
+            // What an earlier version kept of a delivery while it arrived; nothing reads it any more.
+            session.launchDetached {
+                withContext(Dispatchers.IO) { File(app.noBackupFilesDir, "sxmic_history_staging").deleteRecursively() }
+            }
         }
     }
 }

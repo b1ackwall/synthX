@@ -105,6 +105,7 @@ internal object SxmicErrorText {
         SxmicErrorCode.DUPLICATE_ID,
         SxmicErrorCode.ACK_MISMATCH,
         SxmicErrorCode.RECEIPT_MISMATCH,
+        SxmicErrorCode.RESULTS_INCOMPLETE,
         -> R.string.sxmic_error_incompatible
 
         SxmicErrorCode.UNKNOWN -> R.string.sxmic_error_unknown

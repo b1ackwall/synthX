@@ -207,7 +207,7 @@ internal class SxmicTransactionFollowTest : SxmicViewModelTestBase() {
         visible.cancel()
     }
 
-    @Test fun playsAreNotRecorded() {
+    @Test fun theComputerIsNotToldWhoAcceptedPlays() {
         store.pairing = PAIRING
         val kind = SxmicRequestKind.HISTORY
         answer(SxmicSyncFixtures.request(kind = kind, state = SxmicRequestState.PICKED_UP))
@@ -215,9 +215,8 @@ internal class SxmicTransactionFollowTest : SxmicViewModelTestBase() {
         val vm = viewModel()
         val visible = vm.show()
         vm.acceptTransfer()
-        assertEquals(emptyList(), transactionRows.rows.value)
         visible.cancel()
-        assertTrue(api.acceptedBy.all { it == null }, "and say nothing new to the computer")
+        assertEquals(listOf<SxmicAcceptedBy?>(null), api.acceptedBy)
     }
 
     /** The record cannot be written at all: the library information arrives all the same. */

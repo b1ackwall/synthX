@@ -16,9 +16,6 @@ data class SxmicSongDetailRow(
 /** One song's artist with its position; the reader orders a song's artists by [position] itself. */
 data class SxmicSongArtistRow(@ColumnInfo(name = "song_id") val songId: String, val position: Int, val name: String)
 
-/** A song's imported plays: its listen_history rows with a Spotify track (SongDao.getSxmicImportedPlays). */
-data class SxmicImportedPlaysRow(@ColumnInfo(name = "song_id") val songId: String, val plays: Int)
-
 /** An sXmic delivery and the listen_history rows it holds (SongDao.getSxmicDeliveries). */
 data class SxmicDeliveryRowsRow(
     @ColumnInfo(name = "delivery_id") val deliveryId: String,
@@ -32,6 +29,6 @@ data class SxmicDeliveryRowsRow(
 data class SxmicSongDetails(
     val songs: List<SxmicSongDetailRow>,
     val artists: List<SxmicSongArtistRow>,
-    val importedPlays: List<SxmicImportedPlaysRow> = emptyList(),
+    val importedPlays: List<ServicePlaysRow> = emptyList(),
     val deliveries: List<SxmicDeliveryRowsRow> = emptyList(),
 )

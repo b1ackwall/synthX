@@ -10,15 +10,22 @@ internal object SxmicTransactionType {
     const val DOWNLOAD = "download_compute"
     const val STREAM = "stream_compute"
     const val SEND = "send_to_phone"
+    const val ADD_PLAYS = "add_plays"
+    const val UNDO_PLAYS = "undo_plays"
 
     /** Those with a result per song and a timeline. */
     val JOBS = setOf(DOWNLOAD, STREAM, SEND)
+
+    /** Those whose end this phone knows better than the computer. */
+    val PLAYS = setOf(ADD_PLAYS, UNDO_PLAYS)
 
     /** The type of a request, or null when its kind is not recorded. */
     fun of(request: SxmicRequest): String? = when (request.kind) {
         SxmicRequestKind.METADATA -> LIBRARY_INFO
         SxmicRequestKind.TRANSFER -> if (request.mode == SxmicTransferMode.STREAM) STREAM else DOWNLOAD
         SxmicRequestKind.DELIVER -> SEND
+        SxmicRequestKind.HISTORY -> ADD_PLAYS
+        SxmicRequestKind.HISTORY_UNDO -> UNDO_PLAYS
         else -> null
     }
 }
@@ -79,10 +86,9 @@ internal object SxmicTransactionRules {
         SxmicTransactionState.UNCONFIRMED to OVER,
     )
 
-    /** Library information is all or nothing. */
-    private val NEVER = mapOf(
-        SxmicTransactionType.LIBRARY_INFO to setOf(SxmicTransactionState.PAUSED, SxmicTransactionState.PARTIAL),
-    )
+    /** Library information, a delivery of plays and an undo are all or nothing. */
+    private val NEVER = (SxmicTransactionType.PLAYS + SxmicTransactionType.LIBRARY_INFO)
+        .associateWith { setOf(SxmicTransactionState.PAUSED, SxmicTransactionState.PARTIAL) }
 
     fun mayChange(type: String, before: SxmicTransactionState, after: SxmicTransactionState): Boolean =
         after in CHANGES[before].orEmpty() && after !in NEVER[type].orEmpty()

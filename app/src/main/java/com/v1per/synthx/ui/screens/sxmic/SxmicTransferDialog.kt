@@ -97,10 +97,11 @@ internal fun SxmicRequestGoneDialog(onDismiss: () -> Unit) {
 /** Who asks and what for: "Send songs to Example PC?". */
 @Composable
 internal fun sxmicPromptTitle(prompt: SxmicTransferPrompt): String {
+    historyPromptTitle(prompt)?.let { return it }
     val title = when (prompt.kind) {
         SxmicRequestKind.METADATA -> R.string.sxmic_prompt_metadata_title
         SxmicRequestKind.DELIVER -> R.string.sxmic_prompt_deliver_title
-        else -> historyPromptTitle(prompt.kind) ?: R.string.sxmic_prompt_transfer_title
+        else -> R.string.sxmic_prompt_transfer_title
     }
     return stringResource(title, prompt.computer ?: stringResource(R.string.sxmic_the_computer))
 }
@@ -121,7 +122,7 @@ internal fun SxmicPromptBody(
         prompt.kind == SxmicRequestKind.METADATA ->
             MetadataPromptText(prompt.ownSongs, alwaysAllow, enabled, onAlwaysAllowChange)
 
-        historyPromptTitle(prompt.kind) != null -> HistoryPromptText(prompt)
+        prompt.kind.isHistory -> HistoryPromptText(prompt)
 
         else -> PromptText(prompt, deliver = prompt.kind == SxmicRequestKind.DELIVER)
     }

@@ -18,9 +18,11 @@ import androidx.room.PrimaryKey
  * the reason. [spotifyTrackUri] is always null for synthX's own plays. [playSource] is the stored
  * value of the queue's PlaySource and [sourceId] the playlist, album or artist id for those three.
  *
- * Plays imported from sXmic (PROTOCOL.md 7.16) carry a [spotifyTrackUri] and the [deliveryId] that brought them;
- * synthX's own plays have neither. The unique (song_id, spotify_track_uri, ended_at) index keeps an imported play
- * from being added twice; SQLite treats NULLs as distinct, so it never constrains synthX's own plays.
+ * Plays imported from sXmic (PROTOCOL.md 7.16) carry the [deliveryId] that brought them and a key in [spotifyTrackUri]:
+ * a Spotify track's URI, or `apple:` or `tidal:` and the play's start; synthX's own plays have neither. The unique
+ * (song_id, spotify_track_uri, ended_at) index keeps a Spotify play from being added twice; an Apple Music or Tidal play
+ * is the same one whatever its end time, which the delivery's write checks itself (SxmicHistoryWrite). SQLite treats
+ * NULLs as distinct, so the index never constrains synthX's own plays.
  */
 @Entity(
     tableName = "listen_history",

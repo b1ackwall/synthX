@@ -5,10 +5,11 @@
          versions: noBackupFilesDir is never backed up; named here as well. -->
     <exclude domain="root" path="no_backup/sxmic_computers/" />
     <exclude domain="root" path="no_backup/sxmic_pairing.json" />
-    <!-- The sXmic transfer job (SxmicJobStore), the cancels (SxmicCancelStore) and the record of transactions (SxmicTransactionDatabase), also in
+    <!-- The sXmic transfer job (SxmicJobStore), the cancels (SxmicCancelStore), the deliveries of plays (SxmicKeptPlaysStore) and the record of transactions (SxmicTransactionDatabase), also in
          noBackupFilesDir. -->
     <exclude domain="root" path="no_backup/sxmic_job.json" />
     <exclude domain="root" path="no_backup/sxmic_cancels.json" />
+    <exclude domain="root" path="no_backup/sxmic_plays/" />
     <exclude domain="root" path="no_backup/sxmic_transactions.db" />
     <exclude domain="root" path="no_backup/sxmic_transactions.db-journal" />
     <exclude domain="root" path="no_backup/sxmic_transactions.db-shm" />

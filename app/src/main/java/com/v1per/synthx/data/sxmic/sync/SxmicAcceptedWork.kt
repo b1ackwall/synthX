@@ -16,7 +16,7 @@ data class SxmicWork(val requestId: String, val kind: SxmicRequestKind, val devi
  * The accepted library sends, deliveries of plays and undos. Each runs in the process scope ([scope]), at most once per
  * request and process, so neither leaving the page nor the service's end cuts one in half; SxmicSyncService stays in the
  * foreground while [running] holds any, which keeps Android from freezing them. None can be resumed: one that stops is
- * asked for again on the PC.
+ * asked for again on the PC. What became of a stopped delivery or undo is kept in [SxmicPlayResults].
  */
 class SxmicAcceptedWork internal constructor(private val scope: CoroutineScope) {
     private val monitor = Any()
@@ -118,7 +118,7 @@ private fun SxmicMetadataSendState.ending(): SxmicEnding? = when (this) {
 private fun SxmicHistoryRunState.ending(): SxmicEnding? = when (this) {
     is SxmicHistoryRunState.Running -> null
     is SxmicHistoryRunState.Added, is SxmicHistoryRunState.Removed -> SxmicEnding.FINISHED
-    is SxmicHistoryRunState.Failed -> SxmicEnding.FAILED
+    is SxmicHistoryRunState.Failed, is SxmicHistoryRunState.Unknown -> SxmicEnding.FAILED
     is SxmicHistoryRunState.Closed -> SxmicEnding.CLOSED
     is SxmicHistoryRunState.TimeLimit -> SxmicEnding.TIME_LIMIT
 }

@@ -145,7 +145,13 @@ class SxmicLibraryFingerprintInstrumentedTest {
         changes("vectors") { store(1, 2) }
         changes("imported plays") {
             database.withTransaction {
-                SxmicHistoryWrite.write(database.listenHistoryDao(), "h_AAAAAAAAAAAA", listOf(play(1, 1)))
+                SxmicHistoryWrite.write(database.listenHistoryDao(), "h_AAAAAAAAAAAA", sequenceOf(listOf(play(1, 1))))
+            }
+        }
+        val apple = play(1, 9).copy(spotifyTrackUri = "apple:5")
+        changes("an Apple Music play") {
+            database.withTransaction {
+                SxmicHistoryWrite.write(database.listenHistoryDao(), "h_BBBBBBBBBBBB", sequenceOf(listOf(apple)))
             }
         }
         repeat(5) { database.listenHistoryDao().insert(own(1, 1_800_000_000_000 + it)) }
@@ -155,7 +161,7 @@ class SxmicLibraryFingerprintInstrumentedTest {
     private suspend fun deliver(rest: SxmicLibraryRest?, delivery: String, vararg plays: SxmicHistoryRow) =
         database.withTransaction {
             SxmicHistoryWrite.around(database.songDao(), rest) {
-                SxmicHistoryWrite.write(database.listenHistoryDao(), delivery, plays.toList())
+                SxmicHistoryWrite.write(database.listenHistoryDao(), delivery, sequenceOf(plays.toList()))
             }
         }
 
@@ -165,7 +171,7 @@ class SxmicLibraryFingerprintInstrumentedTest {
         store(1)
         val before = now()
         val written = deliver(reader().rest(), "h_AAAAAAAAAAAA", play(1, 1), play(1, 2), play(2, 3))
-        assertEquals(3, written.result.added)
+        assertEquals(3, written.result.sumOf { it.added.values.sum() })
         val change = checkNotNull(written.change)
         assertEquals(before, change.before)
         assertEquals(now(), change.after)
@@ -196,7 +202,7 @@ class SxmicLibraryFingerprintInstrumentedTest {
             SxmicHistoryWrite.write(
                 database.listenHistoryDao(),
                 "h_AAAAAAAAAAAA",
-                List(20_000) { play(it % 1_500, 1_700_000_000_000 + it) },
+                sequenceOf(List(20_000) { play(it % 1_500, 1_700_000_000_000 + it) }),
             )
         }
         val times = List(8) {

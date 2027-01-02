@@ -112,6 +112,65 @@ class SxmicTransactionDatabaseInstrumentedTest {
         }
     }
 
+    /** The file that synthX with version 2 left: every row stays, and deliveries of plays can be recorded. */
+    @Test fun anUpdateFromVersion2KeepsEveryRecord() = runBlocking {
+        helper.createDatabase(name, 2).use { old ->
+            old.execSQL(
+                "INSERT INTO transactions (transaction_id, type, computer_id, phone_name, state, asked_at, " +
+                    "job_songs, job_on_phone) VALUES ('r_1', 'send_to_phone', 'computer-a', 'Example phone', 'success', 10, 3, 3)",
+            )
+            old.execSQL(
+                "INSERT INTO job_songs (transaction_id, song_id, title, step) " +
+                    "VALUES ('r_1', 'a', 'T', 'on_phone')",
+            )
+        }
+        helper.runMigrationsAndValidate(name, 3, true, SXMIC_TRANSACTIONS_2_3).close()
+        val updated = SxmicTransactionDatabase.open(context, context.getDatabasePath(name))
+        try {
+            val kept = checkNotNull(updated.transactionDao().read("r_1"))
+            assertEquals(listOf("send_to_phone", 3, null), listOf(kept.type, kept.job?.onPhone, kept.plays))
+            assertEquals("T", updated.jobDao().songsOf("r_1", listOf("a")).single().title)
+            val plays = row("r_2", 20).copy(type = "add_plays", plays = SxmicPlayCounts("h_1", 7, null, 5, 2, 0))
+            updated.transactionDao().insert(plays)
+            assertEquals(plays, updated.transactionDao().read("r_2"))
+        } finally {
+            updated.close()
+        }
+    }
+
+    @Test fun playsAreSummedPerServiceListedPerSongAndLinked() = runBlocking {
+        fun delivery(id: String, type: String, state: String, finished: Long, removed: Int = 0) =
+            row(id, finished, state).copy(
+                type = type,
+                finishedAt = finished,
+                plays = SxmicPlayCounts("h_1", 7, removed = removed),
+            )
+        dao.insert(delivery("r_add", "add_plays", "success", 10))
+        dao.insert(delivery("r_undo_failed", "undo_plays", "failed", 15))
+        assertEquals(null, database.playDao().watchLink("r_add").first())
+        dao.insert(delivery("r_undo", "undo_plays", "success", 20, removed = 5))
+        dao.insert(delivery("r_undo_again", "undo_plays", "success", 30))
+        assertEquals(20L, database.playDao().watchLink("r_add").first())
+        assertEquals(10L, database.playDao().watchLink("r_undo").first())
+
+        fun song(id: String, title: String?, service: String, added: Int, present: Int = 0) =
+            SxmicPlaySongEntity("r_add", id, service, title, null, added, present)
+        database.playDao().putSongs(
+            listOf(
+                song("a", "beta", "tidal", 1),
+                song("b", "Alpha", "spotify", 2, 3),
+                song("b", "Alpha", "tidal", 4),
+                song("c", null, "spotify", 5),
+            ),
+        )
+        assertEquals(
+            setOf(SxmicServicePlays("spotify", 7, 3, 0), SxmicServicePlays("tidal", 5, 0, 0)),
+            database.playDao().watchServices("r_add").first().toSet(),
+        )
+        assertEquals(listOf("b", "b", "a"), database.playDao().watchSongs("r_add", 2).first().map { it.songId })
+        assertEquals("c", database.playDao().watchSongs("r_add", 9).first().last().songId)
+    }
+
     private fun song(id: String, title: String?, step: String, reason: String? = null) =
         SxmicJobSongEntity("r_1", id, title, "Artist", 1, step, reason)
 

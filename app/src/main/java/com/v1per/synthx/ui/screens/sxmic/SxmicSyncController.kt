@@ -308,12 +308,20 @@ internal class SxmicSyncController(
     /** [asked]: the user pressed Accept, and the prompt says why it failed; otherwise only the page does. */
     private suspend fun acceptRequest(api: SxmicSyncApi, requestId: String, kind: SxmicRequestKind, asked: Boolean) {
         val by = if (asked) SxmicAcceptedBy.USER else SxmicAcceptedBy.ALWAYS
+        // Kept before the computer hears of it: whatever happens next, it can be told what became of the plays.
+        if (kind.isHistory && !session.plays.begin(requestId, deviceId ?: return)) {
+            _state.update { it.copy(promptError = R.string.sxmic_sync_error_save) }
+            return
+        }
         session.whileAnswering {
             when (val accepted = api.accept(requestId, by.takeIf { !kind.isHistory })) {
-                is SxmicOutcome.Failed ->
+                is SxmicOutcome.Failed -> {
+                    if (kind.isHistory) session.plays.notAccepted(requestId, accepted.failure)
                     if (asked) prompts.onAcceptFailed(accepted.failure) else showError(accepted.failure)
+                }
 
                 is SxmicOutcome.Ok -> {
+                    if (kind.isHistory) session.plays.accepted(accepted.value)
                     prompts.clear()
                     transactions.accepted(accepted.value, by)
                     starter.begin(api, accepted.value, deviceId)

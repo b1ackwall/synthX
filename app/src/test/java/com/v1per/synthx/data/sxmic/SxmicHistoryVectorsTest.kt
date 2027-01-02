@@ -144,6 +144,51 @@ class SxmicHistoryVectorsTest {
         assertEquals(SxmicUndoParams(params.getValue("delivery_id").jsonPrimitive.content, 6, 1_767_229_200), undo.undo)
     }
 
+    private val services = vectors.getValue("history_services").jsonObject
+
+    /** All three services: the digest, the parameters with the numbers per service, and the row checks of their keys. */
+    @Test fun theThreeServicesAreTheVectors() {
+        val all = services.getValue("rows").jsonArray.map { it.jsonObject }
+        val digest = SxmicHistoryDigest().apply { all.forEach(::add) }
+        assertEquals(services.getValue("sha256").jsonPrimitive.content, digest.hex())
+        assertEquals(
+            listOf("spotify", "tidal", "spotify", "apple_music", "tidal", "apple_music", "apple_music").sorted(),
+            all.map { SxmicHistoryRows.parse(it).service.wire }.sorted(),
+        )
+        val asked = SxmicJson.decodeFromJsonElement(RequestParamsWire.serializer(), services.getValue("params"))
+            .toHistoryParams()
+        assertEquals(mapOf("spotify" to 2, "apple_music" to 3, "tidal" to 2), asked?.services)
+        assertEquals(2, asked?.resultSongs)
+
+        val songs = history.getValue("songs").jsonArray.map { it.jsonPrimitive.content }.toSet()
+        val now = history.getValue("now_ms").jsonPrimitive.long
+        val checks = services.getValue("checks").jsonArray.map { it.jsonObject }
+        assertEquals(15, checks.size)
+        for (check in checks) {
+            val expected = (check.getValue("problem") as? JsonPrimitive)?.takeIf { it.isString }?.content
+            val note = check.getValue("note").jsonPrimitive.content
+            assertEquals(expected, SxmicHistoryRows.problem(check.getValue("row").jsonObject, songs, now), note)
+        }
+    }
+
+    /** The three key formats and nothing else. */
+    @Test fun onlyTheThreeKeyFormatsAreKeys() {
+        val uri = "spotify:track:InventedTrackNumber001"
+        val good = listOf(
+            uri to null,
+            "apple:1700000000000" to 1_700_000_000_000,
+            "tidal:1700000000000" to 1_700_000_000_001,
+        )
+        for ((key, end) in good) assertEquals(true, SxmicPlayKeys.isValid(key, end ?: 1_700_000_000_000), key)
+        for (bad in listOf(
+            "", "spotify:track:short", "$uri ", "spotify:episode:InventedTrackNumber001", "apple:", "apple:-5",
+            "apple:01700000000000", "apple:1700000000000.0", "Apple:1700000000000", "apple_music:1700000000000",
+            "tidal:1700000000000\n", "tidal: 1700000000000", "deezer:1700000000000", "apple:1700000000002",
+        )) {
+            assertEquals(false, SxmicPlayKeys.isValid(bad, 1_700_000_000_001), "'$bad'")
+        }
+    }
+
     @Test fun badParametersAreNoParameters() {
         val good = RequestParamsWire(
             deliveryId = "h_Dv5nR1sKp8Wy",

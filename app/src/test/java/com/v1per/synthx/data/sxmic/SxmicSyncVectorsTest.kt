@@ -263,8 +263,8 @@ class SxmicSyncVectorsTest {
         assertEquals(example("reconcile_chunk").obj("request").str("body_text"), body)
     }
 
-    @Test fun all115ExamplesAreRead() {
-        assertEquals(115, examples.size)
+    @Test fun all127ExamplesAreRead() {
+        assertEquals(127, examples.size)
         val read = mutableListOf<String>()
         for (example in examples) {
             val name = example.str("name")
@@ -293,6 +293,9 @@ class SxmicSyncVectorsTest {
                     assertNotNull(decode(assertNotNull(body), MetadataChunkAnswer.serializer()).neededCovers, name)
 
                 name.startsWith("metadata_complete") -> decode(assertNotNull(body), MetadataCompleteAnswer.serializer())
+
+                name.startsWith("history_songs") || name.startsWith("history_undo_songs") ->
+                    assertTrue(decode(assertNotNull(body), HistorySongsAnswer.serializer()).state.isNotEmpty(), name)
 
                 name.startsWith("history_receipt") -> decode(assertNotNull(body), HistoryReceiptAnswer.serializer())
 
@@ -351,7 +354,7 @@ class SxmicSyncVectorsTest {
                 }
             }
         }
-        assertEquals(115, read.size)
+        assertEquals(127, read.size)
     }
 
     @Test fun everyErrorExampleMapsToItsCodeAndAFixedMessage() {

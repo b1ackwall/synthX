@@ -211,7 +211,8 @@ class SxmicProtocolVectorsTest {
             "lookahead_full", "upload_in_progress", "not_received", "not_skippable", "unknown_message",
             "not_reconciling", "stale_round", "reconcile_incomplete", "length_required", "payload_too_large",
             "unsupported_media_type", "duplicate_id", "field_too_long", "metadata_invalid", "cover_invalid",
-            "cover_mismatch", "id_mismatch", "content_mismatch", "ack_mismatch", "receipt_mismatch", "internal_error",
+            "cover_mismatch", "id_mismatch", "content_mismatch", "ack_mismatch", "receipt_mismatch",
+            "results_incomplete", "internal_error",
             "storage_full",
         )
         assertEquals(specCodes, SxmicErrorCode.entries.filter { it != SxmicErrorCode.UNKNOWN }.map { it.wire })

@@ -76,7 +76,14 @@ class SxmicSyncTextTest {
 
     @Test fun workThatTheTimeLimitStoppedSaysToStartItAgain() {
         assertEquals(R.string.sxmic_work_time_limit, SxmicSyncText.failure(SxmicMetadataSendState.TimeLimit("r_1")))
-        assertEquals(R.string.sxmic_work_time_limit, SxmicSyncText.failure(SxmicHistoryRunState.TimeLimit("r_1")))
+        assertEquals(R.string.sxmic_history_time_limit, SxmicSyncText.failure(SxmicHistoryRunState.TimeLimit("r_1")))
+        // "Nothing was changed" is said only when that is certain.
+        val failed = SxmicHistoryRunState.Failed("r_1", SxmicProblem.HISTORY_WRITE_FAILED)
+        assertEquals(R.string.sxmic_history_failed, SxmicSyncText.failure(failed))
+        assertEquals(R.string.sxmic_history_unknown, SxmicSyncText.failure(SxmicHistoryRunState.Unknown("r_1")))
+        assertNull(SxmicSyncText.failure(SxmicHistoryRunState.Added("r_1", 3, 0)))
+        val untold = SxmicHistoryRunState.Added("r_1", 3, 0, told = false)
+        assertEquals(R.string.sxmic_history_untold, SxmicSyncText.failure(untold))
         assertNull(SxmicSyncText.failure(SxmicMetadataSendState.Closed("r_1")))
     }
 }

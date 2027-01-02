@@ -22,8 +22,8 @@ internal interface SxmicTransactionLog {
 }
 
 /**
- * Follows [session] for the record of library info and of jobs: a request that arrives, how a send ends, what stops a
- * job, and, with every answer of the computer, how the open job stands while this phone does nothing for it, and the
+ * Follows [session] for the record of library info, of jobs and of delivered plays: a request that arrives, how a send
+ * or a delivery ends, what stops a job, and, with every answer of the computer, how the open job stands while this phone does nothing for it, and the
  * transactions whose end this phone does not know. Those are asked about once the computer no longer lists the request
  * as open (PROTOCOL.md 7.19). One it has no answer for is not asked about again by this process.
  */
@@ -31,6 +31,7 @@ internal class SxmicTransactionFollower(
     private val session: SxmicSession,
     private val recorder: SxmicTransactionRecorder,
     private val jobs: SxmicJobRecorder,
+    private val plays: SxmicPlayRecorder,
 ) : SxmicTransactionLog {
     private val unanswerable = mutableSetOf<String>()
 
@@ -57,6 +58,13 @@ internal class SxmicTransactionFollower(
             }
         }
         scope.launch {
+            session.plays.ends.collect { known ->
+                if (known.isEmpty()) return@collect
+                known.values.forEach(plays::ended)
+                ends.update { it + 1 }
+            }
+        }
+        scope.launch {
             combine(session.state, ends, ::Pair)
                 .filter { (state, _) -> state.link == SxmicLink.CONNECTED }
                 .distinctUntilChangedBy { (state, ended) -> Triple(state.pairing?.deviceId, state.answers, ended) }
@@ -79,6 +87,8 @@ internal class SxmicTransactionFollower(
         val running = session.storedJob.current.value?.requestId.takeIf { session.serviceRunning.value }
         for (row in recorder.unsettled(computerId)) {
             if (row.id == sending || row.id == running) continue
+            // Under way here, or cut off and not looked into yet: the computer knows less.
+            if (row.type in SxmicTransactionType.PLAYS && session.plays.isKept(row.id)) continue
             // Told first; its computer answers before anything else is asked.
             if (session.cancels.waiting.value.any { it.requestId == row.id && it.deviceId == state.pairing.deviceId }) {
                 continue

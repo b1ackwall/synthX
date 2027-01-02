@@ -51,6 +51,8 @@ data class SxmicTransactionEntity(
     @ColumnInfo(name = "covers_held") val coversHeld: Int? = null,
     /** Of a transfer or a delivery of vectors only. */
     @Embedded(prefix = "job_") val job: SxmicJobCounts? = null,
+    /** Of a delivery of plays or an undo only. */
+    @Embedded(prefix = "plays_") val plays: SxmicPlayCounts? = null,
 ) {
     /** A state this version does not know counts as unconfirmed. */
     val current: SxmicTransactionState
@@ -102,7 +104,12 @@ interface SxmicTransactionDao {
  * Outside RestoreCoordinator's admission by design: a restore never reads or replaces this file.
  */
 @Database(
-    entities = [SxmicTransactionEntity::class, SxmicJobSongEntity::class, SxmicJobEventEntity::class],
+    entities = [
+        SxmicTransactionEntity::class,
+        SxmicJobSongEntity::class,
+        SxmicJobEventEntity::class,
+        SxmicPlaySongEntity::class,
+    ],
     version = SxmicTransactionDatabase.VERSION,
     exportSchema = true,
 )
@@ -111,12 +118,14 @@ abstract class SxmicTransactionDatabase : RoomDatabase() {
 
     abstract fun jobDao(): SxmicJobTransactionDao
 
+    abstract fun playDao(): SxmicPlayTransactionDao
+
     companion object {
-        const val VERSION = 2
+        const val VERSION = 3
         const val FILE_NAME = "sxmic_transactions.db"
 
         /** This database's own migration chain. */
-        val MIGRATIONS: Array<Migration> = arrayOf(SXMIC_TRANSACTIONS_1_2)
+        val MIGRATIONS: Array<Migration> = arrayOf(SXMIC_TRANSACTIONS_1_2, SXMIC_TRANSACTIONS_2_3)
 
         @Volatile private var instance: SxmicTransactionDatabase? = null
 

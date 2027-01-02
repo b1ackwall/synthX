@@ -3,23 +3,24 @@ package com.v1per.synthx.data.sxmic.sync
 import com.v1per.synthx.data.sxmic.SxmicBackoff
 import com.v1per.synthx.data.sxmic.SxmicErrorCode
 import com.v1per.synthx.data.sxmic.SxmicFailure
+import com.v1per.synthx.data.sxmic.SxmicHistoryDigest
 import com.v1per.synthx.data.sxmic.SxmicHistoryParams
-import com.v1per.synthx.data.sxmic.SxmicHistoryRow
 import com.v1per.synthx.data.sxmic.SxmicHistoryRows
-import com.v1per.synthx.data.sxmic.SxmicJson
 import com.v1per.synthx.data.sxmic.SxmicOutcome
+import com.v1per.synthx.data.sxmic.SxmicPlayKeys
 import com.v1per.synthx.data.sxmic.SxmicProblem
 import com.v1per.synthx.data.sxmic.SxmicRequest
 import com.v1per.synthx.data.sxmic.SxmicRequestKind
 import com.v1per.synthx.data.sxmic.SxmicSyncApi
-import java.io.IOException
-import kotlin.coroutines.cancellation.CancellationException
+import com.v1per.synthx.data.sxmic.SxmicUndoParams
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import java.io.IOException
+import kotlin.coroutines.cancellation.CancellationException
 
 /** A delivery of plays or its undo as the session holds it. Counts only. */
 sealed interface SxmicHistoryRunState {
@@ -27,18 +28,22 @@ sealed interface SxmicHistoryRunState {
 
     data class Running(override val requestId: String) : SxmicHistoryRunState
 
-    /** The delivery was written and its receipt taken. */
-    data class Added(override val requestId: String, val added: Int, val present: Int) : SxmicHistoryRunState
-
-    /** The undo deleted its rows and its receipt was taken. */
-    data class Removed(override val requestId: String, val deleted: Int) : SxmicHistoryRunState
-
-    /** [reported] is the problem the PC was told about, if any; [failure] the call that failed, if any. */
-    data class Failed(override val requestId: String, val failure: SxmicFailure?, val reported: SxmicProblem?) :
+    /** The delivery was written. [told]: the computer has confirmed it; otherwise it hears of it when it connects. */
+    data class Added(override val requestId: String, val added: Int, val present: Int, val told: Boolean = true) :
         SxmicHistoryRunState
 
-    /** The PC ended the request first (it timed out, or was cancelled there). */
+    /** The undo deleted its rows; [told] as above. */
+    data class Removed(override val requestId: String, val deleted: Int, val told: Boolean = true) :
+        SxmicHistoryRunState
+
+    /** Nothing was written, for certain. */
+    data class Failed(override val requestId: String, val problem: SxmicProblem) : SxmicHistoryRunState
+
+    /** The PC ended the request first (it timed out, or was cancelled there); nothing was written. */
     data class Closed(override val requestId: String) : SxmicHistoryRunState
+
+    /** The write may or may not have taken place: the history could not be read. The next start finds out. */
+    data class Unknown(override val requestId: String) : SxmicHistoryRunState
 
     /** Android's time limit stopped it; the user starts it again on the PC. */
     data class TimeLimit(override val requestId: String) : SxmicHistoryRunState
@@ -50,129 +55,153 @@ internal fun interface SxmicHistoryRunner {
 }
 
 /**
- * Receives a delivery of plays (PROTOCOL.md 7.16): pulls every chunk into [staging], checking each chunk's SHA-256,
- * then the whole set's and the number of rows; checks every row; writes them in one transaction ([store]); sends the
- * receipt; empties the staging. A bad chunk or row is reported as `history_invalid` and a failed write as
- * `history_write_failed`, and nothing is written. An undo (7.17) deletes its delivery's rows in one transaction and
- * sends its receipt. Transient failures are retried briefly, well inside the PC's 2-minute timeout.
+ * Receives a delivery of plays (PROTOCOL.md 7.16): pulls it chunk by chunk, checks each chunk, every row and the whole
+ * set, and keeps the chunks in [results]; asks whether the request is still open; writes the plays in one transaction
+ * ([store]); and tells the computer the result. At most one chunk is in memory. One bad row ends it before anything is
+ * written. An undo (7.17) deletes its delivery's rows in one transaction instead. What could not be told waits in
+ * [results]. Transient failures are retried briefly, well inside the PC's 2-minute timeout.
  */
 internal class SxmicHistoryReceiver(
     private val api: SxmicSyncApi,
     private val store: SxmicHistoryStore,
-    private val staging: SxmicHistoryStaging,
+    private val results: SxmicPlayResults,
     private val io: CoroutineDispatcher,
     private val clock: () -> Long = System::currentTimeMillis,
     private val backoff: SxmicBackoff = SxmicBackoff(maxAttempts = SxmicMetadataSender.MAX_ATTEMPTS),
     private val sleep: suspend (Long) -> Unit = { delay(it) },
 ) : SxmicHistoryRunner {
-    override suspend fun run(request: SxmicRequest): SxmicHistoryRunState = when (request.kind) {
-        SxmicRequestKind.HISTORY -> receive(request)
-        SxmicRequestKind.HISTORY_UNDO -> undo(request)
-        else -> SxmicHistoryRunState.Failed(request.id, null, null)
+    /** What ends a run before its write, with what the computer is told. */
+    private class Stop(val end: SxmicPlaysEnd) : Exception()
+
+    override suspend fun run(request: SxmicRequest): SxmicHistoryRunState {
+        val id = request.id
+        try {
+            try {
+                carryOut(request)
+            } catch (stop: Stop) {
+                results.end(id, stop.end)
+            } catch (_: IOException) {
+                results.abandon(id)
+            }
+        } catch (e: CancellationException) {
+            withContext(NonCancellable) { results.abandon(id) }
+            throw e
+        }
+        val told = results.read(id)?.let { tell(it.deviceId) } ?: true
+        // The heartbeat may have told it and dropped it already.
+        return stateOf(id, results.ends.value[id], told)
     }
 
-    private suspend fun receive(request: SxmicRequest): SxmicHistoryRunState {
+    private suspend fun carryOut(request: SxmicRequest) {
         val id = request.id
-        val params = request.history ?: return report(id, SxmicProblem.HISTORY_INVALID)
-        try {
-            withContext(io) { staging.clear() }
-            for (index in 0 until params.chunks) {
-                val body = when (val answer = retrying { api.historyChunk(id, index, params.maxChunkBytes) }) {
-                    is SxmicOutcome.Ok -> answer.value
-                    is SxmicOutcome.Failed -> return failed(id, answer.failure)
+        when (request.kind) {
+            SxmicRequestKind.HISTORY -> {
+                val params = request.history ?: stop(SxmicProblem.HISTORY_INVALID)
+                pull(id, params)
+                requireOpen(id)
+                write(id, removing = null) {
+                    val written = store.write(params.deliveryId, results.rows(checkNotNull(results.read(id))))
+                    SxmicPlaysEnd.added(written.result, written.change)
                 }
-                if (chunkRows(body, index, params) == null) return report(id, SxmicProblem.HISTORY_INVALID)
-                withContext(io) { staging.write(index, body) }
             }
-            val songs = try {
-                store.songIds()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                return report(id, SxmicProblem.PHONE_ERROR)
+
+            SxmicRequestKind.HISTORY_UNDO -> {
+                val params = request.undo ?: stop(SxmicProblem.HISTORY_INVALID)
+                val removing = reading { store.held(params.deliveryId) }
+                requireOpen(id)
+                write(id, removing) { removed(params) }
             }
-            val rows = withContext(io) { checkedRows(params, songs) }
-                ?: return report(id, SxmicProblem.HISTORY_INVALID)
-            val written = try {
-                store.write(params.deliveryId, rows)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                return report(id, SxmicProblem.HISTORY_WRITE_FAILED)
+
+            else -> stop(SxmicProblem.PHONE_ERROR)
+        }
+    }
+
+    private suspend fun removed(params: SxmicUndoParams): SxmicPlaysEnd {
+        val written = store.undo(params.deliveryId)
+        return SxmicPlaysEnd.removed(written.result, written.change)
+    }
+
+    /** Takes every chunk in, each checked with its rows before it is kept, then the set. */
+    private suspend fun pull(id: String, params: SxmicHistoryParams) {
+        val songs = reading { store.songIds() }
+        val set = SxmicHistoryDigest()
+        val services = HashMap<String, Int>()
+        for (index in 0 until params.chunks) {
+            val body = when (val answer = retrying { api.historyChunk(id, index, params.maxChunkBytes) }) {
+                is SxmicOutcome.Ok -> answer.value
+                is SxmicOutcome.Failed -> notPulled(id, answer.failure)
             }
-            val receipt = written.result
-            return when (
-                val sent = retrying {
-                    api.historyReceipt(id, params.deliveryId, receipt.added, receipt.present, written.change)
+            withContext(io) {
+                val rows = sxmicChunkRows(body, index, params) ?: stop(SxmicProblem.HISTORY_INVALID)
+                val now = clock()
+                for (row in rows) {
+                    if (SxmicHistoryRows.problem(row, songs, now) != null) stop(SxmicProblem.HISTORY_INVALID)
+                    set.add(row)
+                    services.merge(serviceOf(row), 1, Int::plus)
                 }
-            ) {
-                is SxmicOutcome.Ok -> SxmicHistoryRunState.Added(id, receipt.added, receipt.present)
-                is SxmicOutcome.Failed -> failed(id, sent.failure)
+                if (set.rows > params.plays) stop(SxmicProblem.HISTORY_INVALID)
+                results.writeChunk(id, index, body)
             }
-        } catch (_: IOException) {
-            return report(id, SxmicProblem.PHONE_ERROR)
-        } finally {
-            withContext(io) { staging.clear() }
+        }
+        // The services' numbers are what the user said yes to.
+        val asAsked = params.services == null || params.services == services
+        if (set.rows != params.plays || set.hex() != params.sha256 || !asAsked) stop(SxmicProblem.HISTORY_INVALID)
+    }
+
+    private fun serviceOf(row: JsonObject): String =
+        checkNotNull(SxmicPlayKeys.serviceOf(row.getValue("spotify_track_uri").jsonPrimitive.content)).wire
+
+    private suspend fun notPulled(id: String, failure: SxmicFailure): Nothing {
+        if (failure is SxmicFailure.Server && failure.code == SxmicErrorCode.REQUEST_CLOSED) requireOpen(id)
+        stop(SxmicProblem.PHONE_ERROR)
+    }
+
+    /** Nothing is written for a request that the computer has ended meanwhile, or that it cannot be asked about. */
+    private suspend fun requireOpen(id: String) {
+        val now = (retrying { api.request(id) } as? SxmicOutcome.Ok)?.value ?: stop(SxmicProblem.PHONE_ERROR)
+        if (!now.state.isOpen) {
+            throw Stop(NOT_SAVED.copy(closedAs = now.state.wire, closedReason = now.reason))
         }
     }
 
     /**
-     * The staged chunks read back and checked as one set (PROTOCOL.md 7.16, steps 1 and 2): each chunk again, the
-     * number of rows, the set's SHA-256, then every row against this phone's [songs]. Null when anything fails.
+     * The one write: [write] is a transaction, and its result is kept before anything can stop this. When it throws, the
+     * history says whether it took place all the same.
      */
-    private fun checkedRows(params: SxmicHistoryParams, songs: Set<String>): List<SxmicHistoryRow>? {
-        val rows = ArrayList<JsonObject>(params.plays)
-        for (index in 0 until params.chunks) rows += chunkRows(staging.read(index), index, params) ?: return null
-        if (rows.size != params.plays || SxmicHistoryRows.sha256(rows) != params.sha256) return null
-        val now = clock()
-        if (rows.any { SxmicHistoryRows.problem(it, songs, now) != null }) return null
-        return rows.map(SxmicHistoryRows::parse)
-    }
-
-    /** A chunk's rows when its body is within the limit, is JSON and passes its own checks; else null. */
-    private fun chunkRows(body: ByteArray, index: Int, params: SxmicHistoryParams): List<JsonObject>? {
-        if (body.size > params.maxChunkBytes) return null
-        val chunk = try {
-            SxmicJson.parseToJsonElement(body.toString(Charsets.UTF_8)).jsonObject
-        } catch (_: SerializationException) {
-            return null
-        } catch (_: IllegalArgumentException) {
-            return null
+    private suspend fun write(id: String, removing: List<SxmicSongPlays>?, write: suspend () -> SxmicPlaysEnd) =
+        withContext(NonCancellable) {
+            results.writing(id, removing)
+            val end = orNullOnFailure { write() }
+                ?: orNullOnFailure { sxmicTruth(checkNotNull(results.read(id)), store, results::rows) }
+            if (end != null) results.end(id, end)
         }
-        return SxmicHistoryRows.chunkRows(chunk, index, params.chunkRows)
-    }
 
-    private suspend fun undo(request: SxmicRequest): SxmicHistoryRunState {
-        val id = request.id
-        val params = request.undo ?: return report(id, SxmicProblem.HISTORY_INVALID)
-        val undone = try {
-            store.undo(params.deliveryId)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            return report(id, SxmicProblem.HISTORY_WRITE_FAILED)
-        }
-        val deleted = undone.result
-        return when (
-            val sent = retrying { api.historyUndoReceipt(id, params.deliveryId, deleted, undone.change) }
-        ) {
-            is SxmicOutcome.Ok -> SxmicHistoryRunState.Removed(id, deleted)
-            is SxmicOutcome.Failed -> failed(id, sent.failure)
+    /** False when the computer could not be told now. */
+    private suspend fun tell(deviceId: String): Boolean = retrying {
+        results.tell(deviceId)?.let { SxmicOutcome.Failed(it) } ?: SxmicOutcome.Ok(Unit)
+    } is SxmicOutcome.Ok
+
+    private fun stateOf(id: String, ended: SxmicKeptPlays?, told: Boolean): SxmicHistoryRunState {
+        val end = ended?.end ?: return SxmicHistoryRunState.Unknown(id)
+        return when {
+            end.closedAs != null -> SxmicHistoryRunState.Closed(id)
+
+            end.problem != null -> SxmicHistoryRunState.Failed(
+                id,
+                SxmicProblem.entries.firstOrNull { it.wire == end.problem } ?: SxmicProblem.PHONE_ERROR,
+            )
+
+            ended.undo != null -> SxmicHistoryRunState.Removed(id, end.removed, told)
+
+            else -> SxmicHistoryRunState.Added(id, end.added, end.present, told)
         }
     }
 
-    private suspend fun report(id: String, problem: SxmicProblem): SxmicHistoryRunState =
-        when (val reported = retrying { api.report(id, problem) }) {
-            is SxmicOutcome.Ok -> SxmicHistoryRunState.Failed(id, null, problem)
-            is SxmicOutcome.Failed -> failed(id, reported.failure)
-        }
+    /** What is read before the write: when it fails, nothing was written. */
+    private suspend fun <T : Any> reading(read: suspend () -> T): T =
+        orNullOnFailure { read() } ?: stop(SxmicProblem.PHONE_ERROR)
 
-    private fun failed(id: String, failure: SxmicFailure): SxmicHistoryRunState =
-        if (failure is SxmicFailure.Server && failure.code == SxmicErrorCode.REQUEST_CLOSED) {
-            SxmicHistoryRunState.Closed(id)
-        } else {
-            SxmicHistoryRunState.Failed(id, failure, null)
-        }
+    private fun stop(problem: SxmicProblem): Nothing = throw Stop(SxmicPlaysEnd(problem = problem.wire))
 
     private suspend fun <T> retrying(call: suspend () -> SxmicOutcome<T>): SxmicOutcome<T> =
         backoff.run(sleep, transient = SxmicBackoff::isNetworkOrServer, call = call)

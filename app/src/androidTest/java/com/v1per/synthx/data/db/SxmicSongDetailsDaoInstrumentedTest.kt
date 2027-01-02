@@ -88,7 +88,7 @@ class SxmicSongDetailsDaoInstrumentedTest {
     }
 
     /**
-     * The history's counts: each song's imported plays (rows with a Spotify track URI; synthX's own plays are not
+     * The history's counts: each song's imported plays per service (rows with a key; synthX's own plays are not
      * counted), and each delivery with its rows, the most recent first (its newest row) and at most the limit.
      */
     @Test fun importedPlaysAndDeliveriesAreCountedFromTheHistory() = runBlocking {
@@ -96,14 +96,20 @@ class SxmicSongDetailsDaoInstrumentedTest {
         history.insert(row("s1", 1, null, null))
         history.insert(row("s1", 2, uri, "h_Bbbbbbbbbbbb"))
         history.insert(row("s1", 3, uri, "h_Aaaaaaaaaaaa"))
-        history.insert(row("s2", 4, uri, "h_Bbbbbbbbbbbb"))
+        history.insert(row("s1", 3, "apple:1", "h_Aaaaaaaaaaaa"))
+        history.insert(row("s2", 4, "tidal:1", "h_Bbbbbbbbbbbb"))
         history.insert(row("s3", 5, null, null))
         history.insert(row("s3", 6, uri, "h_Cccccccccccc"))
 
         val details = database.songDao().getSxmicSongDetails(maxDeliveries = 2)
 
         assertEquals(
-            setOf(SxmicImportedPlaysRow("s1", 2), SxmicImportedPlaysRow("s2", 1), SxmicImportedPlaysRow("s3", 1)),
+            setOf(
+                ServicePlaysRow("s1", "spotify", 2),
+                ServicePlaysRow("s1", "apple_music", 1),
+                ServicePlaysRow("s2", "tidal", 1),
+                ServicePlaysRow("s3", "spotify", 1),
+            ),
             details.importedPlays.toSet(),
         )
         // Newest rows: C (6), B (4), A (3); the oldest is left out at a limit of 2.

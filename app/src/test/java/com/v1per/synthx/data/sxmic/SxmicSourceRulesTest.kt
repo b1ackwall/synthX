@@ -3,6 +3,7 @@ package com.v1per.synthx.data.sxmic
 import com.v1per.synthx.testing.ProductionSource
 import com.v1per.synthx.data.sxmic.sync.SxmicCancelStore
 import com.v1per.synthx.data.sxmic.sync.SxmicJobStore
+import com.v1per.synthx.data.sxmic.sync.SxmicKeptPlaysStore
 import com.v1per.synthx.data.sxmic.sync.SxmicTransactionDatabase
 import com.v1per.synthx.ui.testing.TestTimeouts
 import org.junit.Rule
@@ -51,6 +52,13 @@ class SxmicSourceRulesTest {
             "sync/SxmicStoredCovers.kt",
             "sync/SxmicHistoryReceiver.kt",
             "sync/SxmicHistoryStore.kt",
+            "sync/SxmicHistoryWrite.kt",
+            "sync/SxmicKeptPlays.kt",
+            "sync/SxmicPlayResults.kt",
+            "sync/SxmicPlayTruth.kt",
+            "sync/SxmicPlayTransactions.kt",
+            "sync/SxmicPlayRecorder.kt",
+            "SxmicPlayKeys.kt",
             "sync/SxmicLibraryState.kt",
             "sync/SxmicTransactionDatabase.kt",
             "sync/SxmicTransactionRecorder.kt",
@@ -100,6 +108,10 @@ class SxmicSourceRulesTest {
             "SxmicMetadataSender.kt",
             "SxmicHistoryReceiver.kt",
             "SxmicHistoryPrompt.kt",
+            "SxmicPlayResults.kt",
+            "SxmicPlayTruth.kt",
+            "SxmicKeptPlays.kt",
+            "SxmicPlayTransactionText.kt",
             "SxmicSession.kt",
             "SxmicHeartbeat.kt",
             "SxmicLibraryCheck.kt",
@@ -138,7 +150,13 @@ class SxmicSourceRulesTest {
         val reads = Regex("""\.(title|artists?|album|albumTitle)\b|\bSxmicSongArtistRow\b|\bSxmicSongDetailRow\b""")
         val readers = sxmicCode.filterValues { reads.containsMatchIn(it.replace(comment, "")) }.keys
             .map { it.replace(File.separatorChar, '/') }
-        val record = setOf("sync/SxmicJobRecorder.kt", "sync/SxmicSongNames.kt", "sxmic/SxmicJobTransaction.kt")
+        val record = setOf(
+            "sync/SxmicJobRecorder.kt",
+            "sync/SxmicPlayRecorder.kt",
+            "sync/SxmicSongNames.kt",
+            "sxmic/SxmicJobTransaction.kt",
+            "sxmic/SxmicPlayTransaction.kt",
+        )
         val (own, sending) = readers.partition { path -> record.any(path::endsWith) }
         assertEquals(listOf("com/v1per/synthx/data/sxmic/sync/SxmicMetadataSnapshot.kt"), sending)
         assertEquals(record.size, own.size)
@@ -250,6 +268,7 @@ class SxmicSourceRulesTest {
         val kept = listOf(
             SxmicJobStore.FILE_NAME,
             SxmicCancelStore.FILE_NAME,
+            "${SxmicKeptPlaysStore.DIRECTORY}/",
             "${FileSxmicComputerStore.DIRECTORY}/",
             FileSxmicComputerStore.LEGACY_FILE_NAME,
         ) + listOf("", "-journal", "-shm", "-wal").map { SxmicTransactionDatabase.FILE_NAME + it }
@@ -264,8 +283,8 @@ class SxmicSourceRulesTest {
 
     /**
      * Delivered plays (PROTOCOL.md 7.16, 7.17) reach synthX's listening history through one file only, admitted by
-     * RepositoryDbOperation and in one transaction per delivery or undo, and their staged chunks live under
-     * noBackupFilesDir, so they never reach a backup or a device transfer.
+     * RepositoryDbOperation and in one transaction per delivery or undo, and what is kept of them lives under
+     * noBackupFilesDir, so it never reaches a backup or a device transfer.
      */
     @Test fun deliveredPlaysAreWrittenByTheHistoryStoreOnly() {
         val code = sxmicCode.mapValues { it.value.replace(COMMENT, "") }
@@ -273,12 +292,14 @@ class SxmicSourceRulesTest {
         assertEquals(listOf("com/v1per/synthx/data/sxmic/sync/SxmicHistoryStore.kt"), writers)
         val store = code.entries.single { it.key.endsWith("SxmicHistoryStore.kt") }.value
         assertEquals(
-            2,
+            1,
             Regex(
                 """RepositoryDbOperation\.run \{\s*val db = database\(\)\s*db\.withTransaction""",
             ).findAll(store).count(),
         )
-        assertTrue("File(context.noBackupFilesDir, DIR)" in store, "staging under noBackupFilesDir")
+        assertEquals(1, Regex("""\bwithTransaction\b(?!\n)""").findAll(store.substringAfter("class Android")).count())
+        val factory = code.entries.single { it.key.endsWith("SxmicSessionFactory.kt") }.value
+        assertTrue("File(app.noBackupFilesDir, SxmicKeptPlaysStore.DIRECTORY)" in factory, "kept out of backups")
     }
 
     /**

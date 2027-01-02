@@ -1,5 +1,8 @@
 package com.v1per.synthx.ui.screens.sxmic
 
+import com.v1per.synthx.data.sxmic.sync.FakeHistoryStore
+import com.v1per.synthx.data.sxmic.sync.SxmicKeptPlaysStore
+import java.io.File
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
@@ -22,6 +25,8 @@ import com.v1per.synthx.data.sxmic.sync.FakePairingService
 import com.v1per.synthx.data.sxmic.sync.FakeComputerStore
 import com.v1per.synthx.data.sxmic.sync.FakeDiscovery
 import com.v1per.synthx.data.sxmic.sync.FakeJobTransactionDao
+import com.v1per.synthx.data.sxmic.sync.FakePlayTransactionDao
+import com.v1per.synthx.data.sxmic.sync.SxmicPlayRecorder
 import com.v1per.synthx.data.sxmic.sync.FakeSyncApi
 import com.v1per.synthx.data.sxmic.sync.FakeTransactionDao
 import com.v1per.synthx.data.sxmic.sync.SxmicCancelStore
@@ -97,6 +102,7 @@ internal abstract class SxmicViewModelTestBase {
     protected val viewModels = mutableListOf<SxmicViewModel>()
     protected val transactionRows = FakeTransactionDao()
     protected val jobRows = FakeJobTransactionDao()
+    protected val playRows = FakePlayTransactionDao()
     protected val sessionScope = CoroutineScope(dispatcher)
     protected val jobStore by lazy { SxmicJobStore(folder.root) }
     protected var session: SxmicSession? = null
@@ -148,6 +154,8 @@ internal abstract class SxmicViewModelTestBase {
         enabled = enabled,
         discovery = discovery,
         cancelStore = SxmicCancelStore(folder.root),
+        keptPlays = SxmicKeptPlaysStore(File(folder.root, SxmicKeptPlaysStore.DIRECTORY)),
+        playHistory = FakeHistoryStore(),
     ).also { session = it }
 
     /** The one sync controller of the process. */
@@ -192,7 +200,8 @@ internal abstract class SxmicViewModelTestBase {
     private fun transactionLog(session: SxmicSession): SxmicTransactionLog {
         val recorder = SxmicTransactionRecorder({ transactionRows }, sessionScope, clock = { nowMillis })
         val jobs = SxmicJobRecorder(recorder, { jobRows }, names = { emptyMap() }, clock = { nowMillis })
-        return SxmicTransactionFollower(session, recorder, jobs).also { it.start(sessionScope) }
+        val plays = SxmicPlayRecorder(recorder, { playRows }, names = { emptyMap() }, clock = { nowMillis })
+        return SxmicTransactionFollower(session, recorder, jobs, plays).also { it.start(sessionScope) }
     }
 
     protected fun appViewModel() = SxmicAppViewModel(session(), controller(), networkChanges, now = { nowMillis })

@@ -2,6 +2,8 @@ package com.v1per.synthx.data.sxmic.sync
 
 import com.v1per.synthx.data.db.SxmicSongDetails
 import com.v1per.synthx.data.sxmic.AckAnswer
+import com.v1per.synthx.data.sxmic.AddedSongsBody
+import com.v1per.synthx.data.sxmic.RemovedSongsBody
 import com.v1per.synthx.data.sxmic.CoverAnswer
 import com.v1per.synthx.data.sxmic.DeliveryCountWire
 import com.v1per.synthx.data.sxmic.LibraryChangeWire
@@ -282,8 +284,10 @@ internal class FakeSyncApi : SxmicSyncApi {
         added: Int,
         present: Int,
         change: LibraryChangeWire?,
+        songMessages: Int?,
     ) = record("history receipt $added $present") {
         changes += change
+        receiptMessages += songMessages
         onHistoryReceipt(added, present)
     }
 
@@ -292,10 +296,30 @@ internal class FakeSyncApi : SxmicSyncApi {
         deliveryId: String,
         deleted: Int,
         change: LibraryChangeWire?,
+        songMessages: Int?,
     ) = record("history undo receipt $deleted") {
         changes += change
+        receiptMessages += songMessages
         onUndoReceipt(deleted)
     }
+
+    /** The results per song, by message, and how many messages each receipt announced. */
+    val addedSongs = mutableListOf<AddedSongsBody>()
+    val removedSongs = mutableListOf<RemovedSongsBody>()
+    val receiptMessages = mutableListOf<Int?>()
+    var onSongs: (Int) -> SxmicOutcome<Unit> = { SxmicOutcome.Ok(Unit) }
+
+    override suspend fun addedSongs(requestId: String, index: Int, body: AddedSongsBody) =
+        record("history songs $index") {
+            addedSongs += body
+            onSongs(index)
+        }
+
+    override suspend fun removedSongs(requestId: String, index: Int, body: RemovedSongsBody) =
+        record("history songs $index") {
+            removedSongs += body
+            onSongs(index)
+        }
 
     override suspend fun cover(requestId: String, coverId: String, jpeg: ByteArray) =
         record("cover ${coverId.take(SxmicSyncFixtures.COVER_ID_SHOWN)}") { onCover(coverId, jpeg) }

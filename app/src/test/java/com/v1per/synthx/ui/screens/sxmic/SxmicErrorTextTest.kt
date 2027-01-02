@@ -66,6 +66,7 @@ class SxmicErrorTextTest {
             SxmicErrorCode.DUPLICATE_ID to R.string.sxmic_error_incompatible,
             SxmicErrorCode.ACK_MISMATCH to R.string.sxmic_error_incompatible,
             SxmicErrorCode.RECEIPT_MISMATCH to R.string.sxmic_error_incompatible,
+            SxmicErrorCode.RESULTS_INCOMPLETE to R.string.sxmic_error_incompatible,
             SxmicErrorCode.UNKNOWN to R.string.sxmic_error_unknown,
         )
         assertEquals(SxmicErrorCode.entries.toSet(), expected.keys)

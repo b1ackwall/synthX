@@ -2,7 +2,7 @@ package com.v1per.synthx.data.sxmic.sync
 
 import com.v1per.synthx.data.sxmic.SxmicHistoryLimits
 import com.v1per.synthx.data.sxmic.DeliveryCountWire
-import com.v1per.synthx.data.db.SxmicImportedPlaysRow
+import com.v1per.synthx.data.db.ServicePlaysRow
 import com.v1per.synthx.data.db.SxmicDeliveryRowsRow
 import com.v1per.synthx.data.db.SxmicSongArtistRow
 import com.v1per.synthx.data.db.SxmicSongDetailRow
@@ -243,7 +243,7 @@ class SxmicMetadataSenderTest {
                 SxmicDeliveryRowsRow("h_Delivery%04d".format(it).take(14), 3)
             }
         val details = details(3).copy(
-            importedPlays = listOf(SxmicImportedPlaysRow(id(1), 7)),
+            importedPlays = listOf(ServicePlaysRow(id(1), "spotify", 7)),
             deliveries = listOf(
                 SxmicDeliveryRowsRow("h_NotAnId", 2),
                 SxmicDeliveryRowsRow("h_Dv5nR1sKp8Wy", 0),

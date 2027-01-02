@@ -16,6 +16,8 @@ internal object SxmicTransactionText {
         SxmicTransactionType.DOWNLOAD -> R.string.sxmic_transaction_type_download
         SxmicTransactionType.STREAM -> R.string.sxmic_transaction_type_stream
         SxmicTransactionType.SEND -> R.string.sxmic_transaction_type_send
+        SxmicTransactionType.ADD_PLAYS -> R.string.sxmic_transaction_type_add_plays
+        SxmicTransactionType.UNDO_PLAYS -> R.string.sxmic_transaction_type_undo_plays
         else -> R.string.sxmic_transaction_type_unknown
     }
 
@@ -56,7 +58,11 @@ internal object SxmicTransactionText {
         }
 
         SxmicTransactionState.UNCONFIRMED ->
-            if (row.cancelWaiting) R.string.sxmic_cancel_waiting else R.string.sxmic_transaction_reason_unconfirmed
+            when {
+                row.cancelWaiting -> R.string.sxmic_cancel_waiting
+                row.type in SxmicTransactionType.PLAYS -> R.string.sxmic_plays_unconfirmed
+                else -> R.string.sxmic_transaction_reason_unconfirmed
+            }
 
         else -> null
     }

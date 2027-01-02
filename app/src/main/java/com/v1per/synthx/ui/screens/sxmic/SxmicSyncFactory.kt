@@ -2,14 +2,12 @@ package com.v1per.synthx.ui.screens.sxmic
 
 import android.content.Context
 import android.content.Intent
-import com.v1per.synthx.data.db.SynthXDatabase
-import com.v1per.synthx.data.sxmic.sync.AndroidSxmicHistoryStore
 import com.v1per.synthx.data.sxmic.sync.RoomSxmicVectorStore
 import com.v1per.synthx.data.sxmic.sync.SxmicHistoryReceiver
-import com.v1per.synthx.data.sxmic.sync.SxmicHistoryStaging
 import com.v1per.synthx.data.sxmic.sync.SxmicJobRecorder
 import com.v1per.synthx.data.sxmic.sync.SxmicMetadataSender
 import com.v1per.synthx.data.sxmic.sync.SxmicNotices
+import com.v1per.synthx.data.sxmic.sync.SxmicPlayRecorder
 import com.v1per.synthx.data.sxmic.sync.SxmicSession
 import com.v1per.synthx.data.sxmic.sync.SxmicSyncService
 import com.v1per.synthx.data.sxmic.sync.SxmicTransactionDatabase
@@ -18,7 +16,7 @@ import com.v1per.synthx.data.sxmic.sync.SxmicTransactionLog
 import com.v1per.synthx.data.sxmic.sync.SxmicTransactionRecorder
 import com.v1per.synthx.data.sxmic.sync.SxmicVectorDatabase
 import com.v1per.synthx.data.sxmic.sync.countOrNull
-import com.v1per.synthx.data.sxmic.sync.sxmicLibraryReader
+import com.v1per.synthx.data.sxmic.sync.sxmicHistoryStore
 import com.v1per.synthx.data.sxmic.sync.sxmicMetadataSource
 import com.v1per.synthx.data.sxmic.sync.sxmicSongNames
 import com.v1per.synthx.data.sxmic.sync.sxmicStoredCovers
@@ -49,11 +47,8 @@ internal fun createSxmicSyncController(app: Context): SxmicSyncController = Sxmi
     historyRunner = { api ->
         SxmicHistoryReceiver(
             api = api,
-            store = AndroidSxmicHistoryStore(
-                database = { SynthXDatabase.getInstance(app) },
-                rest = sxmicLibraryReader(app)::rest,
-            ),
-            staging = SxmicHistoryStaging.of(app),
+            store = sxmicHistoryStore(app),
+            results = SxmicSession.get(app).plays,
             io = Dispatchers.IO,
         )
     },
@@ -61,7 +56,7 @@ internal fun createSxmicSyncController(app: Context): SxmicSyncController = Sxmi
     transactions = createSxmicTransactionLog(app),
 )
 
-/** Records the library info and the jobs of the whole process, apart from the sync and never in its way. */
+/** Records the library info, the jobs and the delivered plays of the whole process, apart from the sync and never in its way. */
 private fun createSxmicTransactionLog(app: Context): SxmicTransactionLog {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val recorder = SxmicTransactionRecorder(
@@ -73,7 +68,12 @@ private fun createSxmicTransactionLog(app: Context): SxmicTransactionLog {
         songs = { SxmicTransactionDatabase.getInstance(app).jobDao() },
         names = sxmicSongNames(app),
     )
-    return SxmicTransactionFollower(SxmicSession.get(app), recorder, jobs).also { it.start(scope) }
+    val plays = SxmicPlayRecorder(
+        recorder = recorder,
+        songs = { SxmicTransactionDatabase.getInstance(app).playDao() },
+        names = sxmicSongNames(app),
+    )
+    return SxmicTransactionFollower(SxmicSession.get(app), recorder, jobs, plays).also { it.start(scope) }
 }
 
 private fun Context.tellService(intent: Intent) {

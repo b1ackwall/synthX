@@ -123,3 +123,27 @@ internal class FakeJobTransactionDao : SxmicJobTransactionDao {
         if (failing) throw IOException("full")
     }
 }
+
+/** The results per song of deliveries and undos in memory. */
+internal class FakePlayTransactionDao : SxmicPlayTransactionDao {
+    val songs = MutableStateFlow<List<SxmicPlaySongEntity>>(emptyList())
+    val links = MutableStateFlow<Map<String, Long>>(emptyMap())
+
+    override suspend fun putSongs(songs: List<SxmicPlaySongEntity>) {
+        this.songs.value += songs
+    }
+
+    override fun watchServices(id: String): Flow<List<SxmicServicePlays>> = songs.map { all ->
+        all.filter { it.transactionId == id }.groupBy { it.service }.map { (service, rows) ->
+            SxmicServicePlays(service, rows.sumOf { it.added }, rows.sumOf { it.present }, rows.sumOf { it.removed })
+        }
+    }
+
+    override fun watchSongs(id: String, limit: Int): Flow<List<SxmicPlaySongEntity>> = songs.map { all ->
+        val own = all.filter { it.transactionId == id }.sortedBy { it.title }
+        val shown = own.map { it.songId }.distinct().take(limit)
+        own.filter { it.songId in shown }
+    }
+
+    override fun watchLink(id: String): Flow<Long?> = links.map { it[id] }
+}

@@ -5,6 +5,9 @@ import com.v1per.synthx.data.sxmic.sync.SxmicJobCounts
 import com.v1per.synthx.data.sxmic.sync.SxmicJobEventEntity
 import com.v1per.synthx.data.sxmic.sync.SxmicJobPause
 import com.v1per.synthx.data.sxmic.sync.SxmicJobSongEntity
+import com.v1per.synthx.data.sxmic.sync.SxmicPlayCounts
+import com.v1per.synthx.data.sxmic.sync.SxmicPlaySongEntity
+import com.v1per.synthx.data.sxmic.sync.SxmicServicePlays
 import com.v1per.synthx.data.sxmic.sync.SxmicTransactionEntity
 import com.v1per.synthx.data.sxmic.sync.SxmicTransactionState
 
@@ -33,9 +36,21 @@ data class SxmicTransactionRow(
     val coversHeld: Int = 0,
     /** Of a transfer or delivery of vectors only. */
     val job: SxmicJobCounts? = null,
+    /** Of a delivery of plays or an undo only. */
+    val plays: SxmicPlayCounts? = null,
 )
 
-/** What the opened transfer or delivery shows below its numbers. */
+/** What the opened delivery of plays or undo shows. */
+data class SxmicPlayDetails(
+    val services: List<SxmicServicePlays> = emptyList(),
+    /** When it was undone, or when what it undid was added. */
+    val linkedAt: Long? = null,
+    /** Every song with its services, a page at a time; null while the list is closed. */
+    val songs: List<Pair<String, List<SxmicPlaySongEntity>>>? = null,
+    val moreSongs: Boolean = false,
+)
+
+/** What the opened transfer or delivery of vectors shows below its numbers. */
 data class SxmicJobDetails(
     val events: List<SxmicJobEventEntity> = emptyList(),
     /** The failed and skipped songs. */
@@ -43,6 +58,7 @@ data class SxmicJobDetails(
     /** Every song, a page at a time; null while the list is closed. */
     val songs: List<SxmicJobSongEntity>? = null,
     val moreSongs: Boolean = false,
+    val plays: SxmicPlayDetails = SxmicPlayDetails(),
 )
 
 /** The selected computer's transactions; [rows] is null until they are read. */
@@ -78,6 +94,7 @@ internal fun SxmicTransactionEntity.toRow(): SxmicTransactionRow = SxmicTransact
     coversSent = coversSent ?: 0,
     coversHeld = coversHeld ?: 0,
     job = job,
+    plays = plays,
 )
 
 private fun SxmicTransactionEntity.isCancelWaiting() = current.isOpen && reason == SxmicJobPause.PHONE_CANCELLED

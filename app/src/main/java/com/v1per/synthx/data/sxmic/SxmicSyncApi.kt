@@ -56,12 +56,20 @@ internal interface SxmicSyncApi {
     /** One chunk of delivered plays as the PC sent it, at most [maxBytes] (section 7.16). */
     suspend fun historyChunk(requestId: String, index: Int, maxBytes: Int): SxmicOutcome<ByteArray>
 
+    /** One message of a delivery's counts per song, before its receipt; again for the same [index] replaces it. */
+    suspend fun addedSongs(requestId: String, index: Int, body: AddedSongsBody): SxmicOutcome<Unit>
+
+    /** The same for an undo (section 7.17). */
+    suspend fun removedSongs(requestId: String, index: Int, body: RemovedSongsBody): SxmicOutcome<Unit>
+
+    /** [songMessages] is how many messages with the counts per song went before, null when there were none. */
     suspend fun historyReceipt(
         requestId: String,
         deliveryId: String,
         added: Int,
         present: Int,
         change: LibraryChangeWire? = null,
+        songMessages: Int? = null,
     ): SxmicOutcome<SxmicHistoryReceipt>
 
     /** The undo's receipt (section 7.17); the answer is the rows the PC stored as deleted. */
@@ -70,6 +78,7 @@ internal interface SxmicSyncApi {
         deliveryId: String,
         deleted: Int,
         change: LibraryChangeWire? = null,
+        songMessages: Int? = null,
     ): SxmicOutcome<Int>
 
     /** Sends one cover as stored, [jpeg] being exactly the bytes [coverId] hashes (section 7.5, "Covers"). */

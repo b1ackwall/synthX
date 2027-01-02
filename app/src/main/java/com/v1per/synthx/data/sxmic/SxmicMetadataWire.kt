@@ -28,8 +28,11 @@ internal data class MetadataEntryWire(
     val size: Long?,
     val ext: String?,
     val vector: String?,
-    /** The song's imported plays this phone holds (listen_history rows with a Spotify track); 0 when none. */
+    /** The song's imported Spotify plays this phone holds (listen_history rows); 0 when none. */
     @SerialName("spotify_plays") val spotifyPlays: Int?,
+    /** The same of the other services, left out of what is sent when 0 ([LEFT_OUT_WHEN_0]). */
+    @SerialName("apple_music_plays") val appleMusicPlays: Int? = 0,
+    @SerialName("tidal_plays") val tidalPlays: Int? = 0,
 )
 
 /** The fields of [MetadataEntryWire] after `id`, by their wire names, in the spec's order: all this phone knows. */
@@ -45,7 +48,12 @@ internal val METADATA_FIELDS = listOf(
     "ext",
     "vector",
     "spotify_plays",
+    "apple_music_plays",
+    "tidal_plays",
 )
+
+/** The fields of which most songs have none: 0 is not sent, and the PC reads a missing one as 0 (section 7.5). */
+internal val LEFT_OUT_WHEN_0 = setOf("apple_music_plays", "tidal_plays")
 
 /**
  * `PUT .../requests/{request}/metadata/{index}` body (section 7.5), fields in the spec's order. Each entry is a JSON

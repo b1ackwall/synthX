@@ -163,11 +163,12 @@ interface SongDao {
     )
     suspend fun getSxmicSongArtistRows(): List<SxmicSongArtistRow>
 
-    /** Per song, its imported plays (listen_history rows with a Spotify track); songs without any are left out. */
+    /** Per song and service, its imported plays (listen_history rows with a key); songs without any are left out. */
     @Query(
-        "SELECT song_id, COUNT(*) AS plays FROM listen_history WHERE spotify_track_uri IS NOT NULL GROUP BY song_id",
+        "SELECT song_id, $PLAY_SERVICE AS service, COUNT(*) AS plays FROM listen_history " +
+            "WHERE spotify_track_uri IS NOT NULL GROUP BY song_id, service",
     )
-    suspend fun getSxmicImportedPlays(): List<SxmicImportedPlaysRow>
+    suspend fun getSxmicImportedPlays(): List<ServicePlaysRow>
 
     /**
      * Each sXmic delivery the listening history holds with its rows, at most [limit]: the most recent, newest first.

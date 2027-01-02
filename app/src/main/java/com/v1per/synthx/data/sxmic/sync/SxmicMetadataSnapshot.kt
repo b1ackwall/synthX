@@ -1,18 +1,22 @@
 package com.v1per.synthx.data.sxmic.sync
 
+import com.v1per.synthx.data.db.ServicePlaysRow
 import com.v1per.synthx.data.db.SxmicSongArtistRow
 import com.v1per.synthx.data.db.SxmicSongDetailRow
 import com.v1per.synthx.data.db.SxmicSongDetails
 import com.v1per.synthx.data.sxmic.DeliveryCountWire
 import com.v1per.synthx.data.sxmic.MetadataChunkWire
+import com.v1per.synthx.data.sxmic.LEFT_OUT_WHEN_0
 import com.v1per.synthx.data.sxmic.MetadataEntryWire
 import com.v1per.synthx.data.sxmic.SxmicJson
 import com.v1per.synthx.data.sxmic.SxmicHistoryLimits
 import com.v1per.synthx.data.sxmic.SxmicMetadataLimits
+import com.v1per.synthx.data.sxmic.SxmicPlayService
 import com.v1per.synthx.data.sxmic.SxmicSongId
 import com.v1per.synthx.data.sxmic.encode
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import java.util.Locale
 
@@ -43,6 +47,7 @@ internal object SxmicMetadataSnapshot {
     /** The field that names a song's cover: without it in `fields`, no cover is read or sent. */
     const val COVER_ID = "cover_id"
 
+    private val NO_PLAYS = JsonPrimitive(0)
     private val EXTENSION = Regex("[a-z0-9]{1,8}")
     private val VECTOR = Regex("[A-Za-z0-9._-]{1,32}")
     private const val REPLACEMENT = '�'
@@ -64,13 +69,13 @@ internal object SxmicMetadataSnapshot {
     /**
      * Writes everything a send of [details] would hold into [out], for the library fingerprint (PROTOCOL.md 7.18),
      * whatever the order the database read gives: the songs by ID, each with its stored fields, its artists by
-     * position, its imported plays and its art's stamp from [art], then the deliveries by ID. The file path stands in
+     * position, its imported plays of all services and its art's stamp from [art], then the deliveries by ID. The file path stands in
      * for the file's size and extension, so no provider is asked; it goes into the hash only. Strings are whole, not
      * cut to a request's limit. Returns the IDs of the songs written.
      */
     fun digest(details: SxmicSongDetails, art: Map<String, String>, out: SxmicDigest): Set<String> {
         val artists = details.artists.groupBy { it.songId }
-        val plays = details.importedPlays.associate { it.songId to it.plays }
+        val plays = details.importedPlays.groupBy { it.songId }
         val songs = offered(details.songs).sortedBy { it.id }.toList()
         out.number(songs.size.toLong())
         for (row in songs) {
@@ -79,7 +84,7 @@ internal object SxmicMetadataSnapshot {
             val names = artists[row.id].orEmpty().sortedWith(compareBy({ it.position }, { it.name }))
             out.number(names.size.toLong())
             for (name in names) out.text(name.name)
-            out.number((plays[row.id] ?: 0).toLong()).text(art[row.id])
+            out.number(plays[row.id].orEmpty().sumOf { it.plays }.toLong()).text(art[row.id])
         }
         for (delivery in deliveries(details).sortedBy { it.id }) out.text(delivery.id).number(delivery.rows.toLong())
         return songs.mapTo(HashSet()) { it.id }
@@ -92,8 +97,8 @@ internal object SxmicMetadataSnapshot {
     /**
      * One song per row with a valid song ID, in the order the database read gives them (the protocol names none), at
      * most `max_entries`. Strings are cut to `max_string_bytes`; a song's artists are in their stored position order.
-     * [versions] gives the vector version the phone holds per song ID, and each song carries its imported plays
-     * (`spotify_plays`, counted here, so never reserved). `size`, `ext` and `cover_id` are left null: the sender
+     * [versions] gives the vector version the phone holds per song ID, and each song carries its imported plays of each
+     * service (counted here, so never reserved). `size`, `ext` and `cover_id` are left null: the sender
      * looks them up chunk by chunk.
      */
     fun songs(
@@ -102,10 +107,10 @@ internal object SxmicMetadataSnapshot {
         limits: SxmicMetadataLimits,
     ): List<SxmicMetadataSong> {
         val artists = details.artists.groupBy { it.songId }
-        val plays = details.importedPlays.associate { it.songId to it.plays }
+        val plays = details.importedPlays.groupBy { it.songId }
         return offered(details.songs)
             .take(limits.maxEntries)
-            .map { song(it, artists[it.id].orEmpty(), versions[it.id], plays[it.id] ?: 0, limits.maxStringBytes) }
+            .map { song(it, artists[it.id].orEmpty(), versions[it.id], plays[it.id].orEmpty(), limits.maxStringBytes) }
             .toList()
     }
 
@@ -147,13 +152,15 @@ internal object SxmicMetadataSnapshot {
 
     /**
      * The entry as it goes on the wire: `id` plus only [fields] (the request's listed fields this phone knows), in
-     * the spec's order; every other field is left out, which the PC reads as null.
+     * the spec's order; every other field is left out, which the PC reads as null, and so is a [LEFT_OUT_WHEN_0] of 0.
      */
     fun wire(entry: MetadataEntryWire, fields: List<String>): JsonObject {
         val all = SxmicJson.encodeToJsonElement(MetadataEntryWire.serializer(), entry).jsonObject
         val sent = LinkedHashMap<String, JsonElement>()
         sent[ID] = all.getValue(ID)
-        for (name in fields) all[name]?.let { sent[name] = it }
+        for (name in fields) {
+            all[name]?.takeUnless { name in LEFT_OUT_WHEN_0 && it == NO_PLAYS }?.let { sent[name] = it }
+        }
         return JsonObject(sent)
     }
 
@@ -228,6 +235,9 @@ internal object SxmicMetadataSnapshot {
         else -> 4
     }
 
+    private fun List<ServicePlaysRow>.of(service: SxmicPlayService): Int =
+        firstOrNull { it.service == service.wire }?.plays ?: 0
+
     private fun offered(songs: List<SxmicSongDetailRow>): Sequence<SxmicSongDetailRow> = songs.asSequence()
         .filter { SxmicSongId.isSongId(it.id) }
         .distinctBy { it.id }
@@ -236,7 +246,7 @@ internal object SxmicMetadataSnapshot {
         row: SxmicSongDetailRow,
         artists: List<SxmicSongArtistRow>,
         version: String?,
-        spotifyPlays: Int,
+        plays: List<ServicePlaysRow>,
         maxString: Int,
     ): SxmicMetadataSong {
         val missing = row.isMissing || row.filePath.startsWith(STALE_PREFIX)
@@ -252,7 +262,9 @@ internal object SxmicMetadataSnapshot {
             size = null,
             ext = null,
             vector = version?.takeIf { VECTOR.matches(it) },
-            spotifyPlays = spotifyPlays.coerceAtLeast(0),
+            spotifyPlays = plays.of(SxmicPlayService.SPOTIFY),
+            appleMusicPlays = plays.of(SxmicPlayService.APPLE_MUSIC),
+            tidalPlays = plays.of(SxmicPlayService.TIDAL),
         )
         return SxmicMetadataSong(entry, if (missing) null else row.filePath)
     }

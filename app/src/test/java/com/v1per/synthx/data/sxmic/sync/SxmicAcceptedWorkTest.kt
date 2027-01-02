@@ -1,6 +1,7 @@
 package com.v1per.synthx.data.sxmic.sync
 
 import com.v1per.synthx.data.sxmic.SxmicMetadataSummary
+import com.v1per.synthx.data.sxmic.SxmicProblem
 import com.v1per.synthx.data.sxmic.SxmicRequestKind
 import com.v1per.synthx.ui.testing.TestTimeouts
 import kotlinx.coroutines.CompletableDeferred
@@ -51,7 +52,8 @@ class SxmicAcceptedWorkTest {
         val ends = mapOf(
             SxmicHistoryRunState.Added("r_plays", 1, 0) to SxmicEnding.FINISHED,
             SxmicHistoryRunState.Removed("r_plays", 1) to SxmicEnding.FINISHED,
-            SxmicHistoryRunState.Failed("r_plays", null, null) to SxmicEnding.FAILED,
+            SxmicHistoryRunState.Failed("r_plays", SxmicProblem.PHONE_ERROR) to SxmicEnding.FAILED,
+            SxmicHistoryRunState.Unknown("r_plays") to SxmicEnding.FAILED,
             SxmicHistoryRunState.Closed("r_plays") to SxmicEnding.CLOSED,
         )
         for ((end, ending) in ends) {

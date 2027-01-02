@@ -1,193 +1,217 @@
 package com.v1per.synthx.data.sxmic.sync
 
+import com.v1per.synthx.data.sxmic.AddedSongsBody
+import com.v1per.synthx.data.sxmic.RemovedSongsBody
+import com.v1per.synthx.data.sxmic.SxmicErrorCode
 import com.v1per.synthx.data.sxmic.SxmicFailure
-import com.v1per.synthx.data.sxmic.SxmicHistoryParams
-import com.v1per.synthx.data.sxmic.LibraryChangeWire
-import com.v1per.synthx.data.sxmic.LibraryFingerprintWire
-import com.v1per.synthx.data.sxmic.SxmicHistoryReceipt
-import com.v1per.synthx.data.sxmic.SxmicHistoryRow
+import com.v1per.synthx.data.sxmic.SxmicJson
 import com.v1per.synthx.data.sxmic.SxmicOutcome
 import com.v1per.synthx.data.sxmic.SxmicProblem
-import com.v1per.synthx.data.sxmic.SxmicRequestKind
 import com.v1per.synthx.data.sxmic.SxmicRequestState
-import com.v1per.synthx.data.sxmic.SxmicUndoParams
 import com.v1per.synthx.ui.testing.TestTimeouts
-import java.io.File
-import java.nio.file.Files
-import kotlin.test.AfterTest
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import org.junit.Rule
+import org.junit.rules.TemporaryFolder
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runBlocking
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.long
-import org.junit.Rule
 
 /**
- * [SxmicHistoryReceiver] against a fake PC that answers the protocol's example chunks byte for byte, and a fake
- * database: a good delivery is written once and its receipt sent; a bad chunk, a bad row or a row of a song the phone
- * does not hold is reported `history_invalid` with nothing written; a failed write is reported
- * `history_write_failed`; an undo deletes its delivery and sends its receipt. The staging is empty afterwards.
+ * [SxmicHistoryReceiver] against a fake computer that answers the protocol's example of all three services, and a
+ * history in memory under the app's own write code: a good delivery is written once and its numbers are the vectors';
+ * anything wrong with it, or a request that is no longer open, leaves the history as it was.
  */
 class SxmicHistoryReceiverTest {
     @get:Rule(order = TestTimeouts.RULE_ORDER)
     val testTimeout = TestTimeouts.jvm()
 
-    private val vectors = Json.parseToJsonElement(
-        checkNotNull(javaClass.getResource("/sxmic/test-vectors.json")).readText(),
-    ).jsonObject
-    private val history = vectors.getValue("history").jsonObject
-    private val chunkBodies = vectors.getValue("examples").jsonArray.map { it.jsonObject }
-        .filter { it.getValue("name").jsonPrimitive.content.startsWith("history_chunk_") }
-        .mapNotNull { it.getValue("response").jsonObject["body_text"]?.jsonPrimitive?.content }
-    private val params = history.getValue("params").jsonObject.let { p ->
-        fun int(name: String) = p.getValue(name).jsonPrimitive.content.toInt()
-        SxmicHistoryParams(
-            deliveryId = p.getValue("delivery_id").jsonPrimitive.content,
-            plays = int("plays"),
-            songs = int("songs"),
-            chunks = int("chunks"),
-            chunkRows = int("chunk_rows"),
-            maxChunkBytes = int("max_chunk_bytes"),
-            sha256 = p.getValue("sha256").jsonPrimitive.content,
-        )
-    }
-    private val dir: File = Files.createTempDirectory("sxmic-history-test").toFile()
-    private val api = FakeSyncApi().apply { onHistoryChunk = { SxmicOutcome.Ok(chunkBodies[it].toByteArray()) } }
-    private val store = FakeHistoryStore(history.getValue("songs").jsonArray.map { it.jsonPrimitive.content }.toSet())
+    @get:Rule
+    val folder = TemporaryFolder()
 
-    @AfterTest fun tearDown() {
-        dir.deleteRecursively()
+    private val phone by lazy { SxmicPlaysFixture(folder.root) }
+    private val id = SxmicSyncFixtures.REQUEST_ID
+
+    private fun failsWith(problem: SxmicProblem, run: suspend () -> SxmicHistoryRunState): Unit = runBlocking {
+        val before = phone.table()
+        assertEquals(SxmicHistoryRunState.Failed(id, problem), run())
+        assertEquals(before, phone.table())
+        assertEquals(0, phone.store.writes)
+        assertEquals("report $id ${problem.wire}", phone.api.calls.last())
+        assertEquals(emptyList(), phone.keptFolders())
     }
 
-    private class FakeHistoryStore(var songs: Set<String>) : SxmicHistoryStore {
-        val written = mutableListOf<Pair<String, List<SxmicHistoryRow>>>()
-        val undone = mutableListOf<String>()
-        var failWrite = false
-        var change: LibraryChangeWire? = LibraryChangeWire(
-            LibraryFingerprintWire(1, "a".repeat(64)),
-            LibraryFingerprintWire(1, "b".repeat(64)),
-        )
-
-        override suspend fun songIds() = songs
-
-        override suspend fun write(
-            deliveryId: String,
-            rows: List<SxmicHistoryRow>,
-        ): SxmicLibraryWritten<SxmicHistoryReceipt> {
-            if (failWrite) error("disk full")
-            written += deliveryId to rows
-            return SxmicLibraryWritten(SxmicHistoryReceipt(rows.size - 1, 1), change)
-        }
-
-        override suspend fun undo(deliveryId: String): SxmicLibraryWritten<Int> {
-            undone += deliveryId
-            return SxmicLibraryWritten(4, change)
-        }
-    }
-
-    private fun receiver() = SxmicHistoryReceiver(
-        api = api,
-        store = store,
-        staging = SxmicHistoryStaging(dir),
-        io = Dispatchers.Unconfined,
-        clock = { history.getValue("now_ms").jsonPrimitive.long },
-        sleep = {},
-    )
-
-    private fun request(history: SxmicHistoryParams? = params) = SxmicSyncFixtures.request(
-        SxmicRequestKind.HISTORY,
-        SxmicRequestState.ACCEPTED,
-    ).copy(history = history)
-
-    private fun run(request: com.v1per.synthx.data.sxmic.SxmicRequest = request()) =
-        runBlocking { receiver().run(request) }
-
-    private fun stagingIsEmpty() = assertTrue(dir.listFiles().orEmpty().isEmpty(), "staging left behind")
-
-    @Test fun aGoodDeliveryIsWrittenOnceAndItsReceiptSent() {
-        val id = SxmicSyncFixtures.REQUEST_ID
-        assertEquals(SxmicHistoryRunState.Added(id, 5, 1), run())
-        val (deliveryId, rows) = store.written.single()
-        assertEquals(params.deliveryId, deliveryId)
-        assertEquals(history.getValue("rows").jsonArray.size, rows.size)
-        assertEquals(listOf("history chunk 0", "history chunk 1", "history receipt 5 1"), api.calls)
-        assertEquals(listOf(store.change), api.changes)
-        stagingIsEmpty()
-    }
-
-    @Test fun aCorruptChunkIsReportedInvalidAndNothingIsWritten() {
-        api.onHistoryChunk = { SxmicOutcome.Ok(chunkBodies[it].replace("215000", "215001").toByteArray()) }
+    @Test fun theExampleIsWrittenOnceAndItsResultIsTheVectors(): Unit = runBlocking {
+        assertEquals(SxmicHistoryRunState.Added(id, 5, 2), phone.run())
+        assertEquals(3 + 5, phone.table().size, "the three held plays and the five new ones")
+        val messages = phone.example.getValue("song_messages").jsonArray.map { it.toString() }
         assertEquals(
-            SxmicHistoryRunState.Failed(SxmicSyncFixtures.REQUEST_ID, null, SxmicProblem.HISTORY_INVALID),
-            run(),
+            messages,
+            phone.api.addedSongs.map {
+                SxmicJson.encodeToString(AddedSongsBody.serializer(), it)
+            },
         )
-        assertEquals(emptyList(), store.written)
-        assertTrue("report ${SxmicSyncFixtures.REQUEST_ID} history_invalid" in api.calls, "${api.calls}")
-        stagingIsEmpty()
+        assertEquals(
+            listOf(
+                "history chunk 0",
+                "history chunk 1",
+                "request $id",
+                "history songs 0",
+                "history songs 1",
+                "history receipt 5 2",
+            ),
+            phone.api.calls,
+        )
+        assertEquals(listOf<Int?>(2), phone.api.receiptMessages)
+        assertEquals(phone.store.change, phone.api.changes.single())
+        assertEquals(emptyList(), phone.keptFolders(), "confirmed: nothing is kept")
     }
 
-    @Test fun aChunkOverTheLimitOrNotJsonIsInvalid() {
-        api.onHistoryChunk = { SxmicOutcome.Ok("not json".toByteArray()) }
-        assertEquals(SxmicProblem.HISTORY_INVALID, (run() as SxmicHistoryRunState.Failed).reported)
-        api.onHistoryChunk = { SxmicOutcome.Ok(chunkBodies[it].toByteArray()) }
+    @Test fun theSameDeliveryAgainAddsNothingAndItsUndoRemovesItsOwn(): Unit = runBlocking {
+        val before = phone.table()
+        phone.run()
+        val after = phone.table()
+        val again = phone.params.copy(deliveryId = "h_TheSameAgain")
+        assertEquals(SxmicHistoryRunState.Added(id, 0, 7), phone.run(phone.request(history = again)))
+        assertEquals(after, phone.table())
+
+        val undo = phone.undoRequest()
+        assertEquals(SxmicHistoryRunState.Removed(undo.id, 5), phone.run(undo))
+        assertEquals(before, phone.table())
         assertEquals(
-            SxmicProblem.HISTORY_INVALID,
-            (run(request(params.copy(maxChunkBytes = 100))) as SxmicHistoryRunState.Failed).reported,
+            phone.example.getValue("undo_song_messages").jsonArray.map { it.toString() },
+            phone.api.removedSongs.map { SxmicJson.encodeToString(RemovedSongsBody.serializer(), it) },
         )
-        assertEquals(emptyList(), store.written)
+        assertEquals("history undo receipt 5", phone.api.calls.last())
+        assertEquals(SxmicHistoryRunState.Removed(undo.id, 0), phone.run(undo), "undone already")
+        assertEquals(before, phone.table())
+    }
+
+    /** What is there is never changed, even when the new one is longer, and a key counts once within a delivery. */
+    @Test fun anApplePlayIsTheSameWhateverItsEnd(): Unit = runBlocking {
+        phone.store.rows = emptyList()
+        val rows = phone.example.getValue("same_key_twice").jsonObject.getValue("rows").jsonArray.map { it.jsonObject }
+            // As the computer sends them: a reason it does not know is "unknown", and no shuffle is off.
+            .map { row ->
+                val reasons = listOf("reason_start", "reason_end").filter { row[it] is JsonNull }
+                JsonObject(
+                    row + reasons.associateWith { JsonPrimitive("unknown") } +
+                        mapOf(
+                            "shuffle" to
+                                if (row["shuffle"] is JsonNull) JsonPrimitive(false) else row.getValue("shuffle"),
+                        ),
+                )
+            }
+        val params = phone.serve(rows)
+        val run = phone.run(phone.request(history = params))
+        assertEquals(SxmicHistoryRunState.Added(id, 3, rows.size - 3), run)
+        val first = phone.store.rows.single { it.spotifyTrackUri == "apple:1700400000000" }
+        assertEquals(1_700_400_300_000, first.endedAt, "the first one stays")
+    }
+
+    @Test fun aBadChunkIsInvalid() {
+        val good = phone.api.onHistoryChunk
+        val bodies = listOf<(ByteArray) -> ByteArray>(
+            { it.decodeToString().replace("215000", "215001").toByteArray() },
+            { "not json".toByteArray() },
+            { it + ByteArray(phone.params.maxChunkBytes) { ' '.code.toByte() } },
+        )
+        for (change in bodies) {
+            phone.api.onHistoryChunk = { SxmicOutcome.Ok(change((good(it) as SxmicOutcome.Ok).value)) }
+            failsWith(SxmicProblem.HISTORY_INVALID) { phone.run() }
+        }
     }
 
     @Test fun aSetThatDoesNotAddUpIsInvalid() {
-        for (bad in listOf(params.copy(plays = params.plays + 1), params.copy(sha256 = "0".repeat(64)))) {
-            api.calls.clear()
-            assertEquals(SxmicProblem.HISTORY_INVALID, (run(request(bad)) as SxmicHistoryRunState.Failed).reported)
+        val params = phone.params
+        for (bad in listOf(
+            params.copy(plays = params.plays + 1),
+            params.copy(plays = params.plays - 1),
+            params.copy(sha256 = "0".repeat(64)),
+            params.copy(services = mapOf("spotify" to 7)),
+        )) {
+            failsWith(SxmicProblem.HISTORY_INVALID) { phone.run(phone.request(history = bad)) }
         }
-        assertEquals(emptyList(), store.written)
+        failsWith(SxmicProblem.HISTORY_INVALID) { phone.run(phone.request(history = null)) }
     }
 
-    @Test fun aRowOfASongThePhoneDoesNotHoldIsInvalid() {
-        store.songs = store.songs.drop(1).toSet()
-        assertEquals(SxmicProblem.HISTORY_INVALID, (run() as SxmicHistoryRunState.Failed).reported)
-        assertEquals(emptyList(), store.written)
-        stagingIsEmpty()
+    @Test fun oneBadRowAtTheVeryEndRejectsEverything() {
+        val rows = phone.example.getValue("rows").jsonArray.map { it.jsonObject }
+        val bad = JsonObject(rows.last() + ("reason_end" to JsonPrimitive("bored")))
+        val params = phone.serve(rows.dropLast(1) + bad)
+        failsWith(SxmicProblem.HISTORY_INVALID) { phone.run(phone.request(history = params)) }
     }
 
-    @Test fun aFailedWriteIsReportedAndNoReceiptSent() {
-        store.failWrite = true
-        assertEquals(SxmicProblem.HISTORY_WRITE_FAILED, (run() as SxmicHistoryRunState.Failed).reported)
-        assertTrue(api.calls.none { it.startsWith("history receipt") }, "${api.calls}")
-        stagingIsEmpty()
+    @Test fun aSongThePhoneDoesNotHoldIsInvalid() {
+        phone.store.songs = phone.store.songs - phone.rows.last().songId
+        failsWith(SxmicProblem.HISTORY_INVALID) { phone.run() }
     }
 
-    @Test fun missingParametersAreInvalid() {
+    /** Cancelled or timed out on the computer while the plays arrived. */
+    @Test fun nothingIsWrittenForARequestThatHasEnded(): Unit = runBlocking {
+        val before = phone.table()
+        phone.api.onRequest = {
+            SxmicOutcome.Ok(phone.request(SxmicRequestState.CANCELLED).copy(reason = "pc_cancelled"))
+        }
+        assertEquals(SxmicHistoryRunState.Closed(id), phone.run())
+        assertEquals(before, phone.table())
+        val end = checkNotNull(phone.results.ends.value.getValue(id).end)
+        assertEquals(listOf("cancelled", "pc_cancelled"), listOf(end.closedAs, end.closedReason))
+        assertEquals("report $id history_write_failed", phone.api.calls.last(), "certain on the computer too")
+    }
+
+    @Test fun nothingIsWrittenWhenTheComputerCannotBeAsked(): Unit = runBlocking {
+        phone.api.onRequest = { SxmicOutcome.Failed(SxmicFailure.Unreachable) }
+        assertEquals(SxmicHistoryRunState.Failed(id, SxmicProblem.PHONE_ERROR), phone.run())
+        assertEquals(0, phone.store.writes)
+    }
+
+    @Test fun aFailedWriteIsReportedOnceTheHistoryConfirmsIt(): Unit = runBlocking {
+        val before = phone.table()
+        phone.store.fault = WriteFault.BEFORE_COMMIT
+        assertEquals(SxmicHistoryRunState.Failed(id, SxmicProblem.HISTORY_WRITE_FAILED), phone.run())
+        assertEquals(before, phone.table())
+        assertTrue(phone.api.calls.none { it.startsWith("history receipt") }, "${phone.api.calls}")
+    }
+
+    /** The write threw after it had committed: the plays are there, and that is what both sides are told. */
+    @Test fun aWriteThatTookPlaceAllTheSameIsASuccess(): Unit = runBlocking {
+        phone.store.fault = WriteFault.AFTER_COMMIT
+        assertEquals(SxmicHistoryRunState.Added(id, 5, 2), phone.run())
+        val undo = phone.undoRequest()
+        assertEquals(SxmicHistoryRunState.Removed(undo.id, 5), phone.run(undo))
         assertEquals(
-            SxmicProblem.HISTORY_INVALID,
-            (run(request(history = null)) as SxmicHistoryRunState.Failed).reported,
+            listOf("history receipt 5 2", "history undo receipt 5"),
+            phone.api.calls.filter {
+                "receipt" in it
+            },
         )
-        assertTrue(api.calls.none { it.startsWith("history chunk") })
     }
 
-    @Test fun aClosedRequestEndsTheRun() {
-        api.onHistoryChunk = {
-            SxmicOutcome.Failed(
-                SxmicFailure.Server(com.v1per.synthx.data.sxmic.SxmicErrorCode.REQUEST_CLOSED, 409, false),
-            )
+    @Test fun anUnreadableHistoryAfterTheWriteIsUnknownAndKept(): Unit = runBlocking {
+        phone.store.fault = WriteFault.AFTER_COMMIT
+        phone.store.duringWrite = { phone.store.unreadable = true }
+        assertEquals(SxmicHistoryRunState.Unknown(id), phone.run())
+        assertEquals(listOf(id), phone.keptFolders())
+        assertTrue(phone.api.calls.none { "receipt" in it || "report" in it })
+    }
+
+    @Test fun aLostReceiptIsKeptAndTheRunSaysSo(): Unit = runBlocking {
+        phone.api.onHistoryReceipt = { _, _ -> SxmicOutcome.Failed(SxmicFailure.Unreachable) }
+        assertEquals(SxmicHistoryRunState.Added(id, 5, 2, told = false), phone.run())
+        assertEquals(listOf(id), phone.keptFolders())
+    }
+
+    @Test fun aChunkOfAnEndedRequestEndsTheRun(): Unit = runBlocking {
+        phone.api.onHistoryChunk = {
+            SxmicOutcome.Failed(SxmicFailure.Server(SxmicErrorCode.REQUEST_CLOSED, 409, false))
         }
-        assertEquals(SxmicHistoryRunState.Closed(SxmicSyncFixtures.REQUEST_ID), run())
-        assertEquals(emptyList(), store.written)
-    }
-
-    @Test fun anUndoDeletesItsDeliveryAndSendsItsReceipt() {
-        val undo = SxmicSyncFixtures.request(SxmicRequestKind.HISTORY_UNDO, SxmicRequestState.ACCEPTED)
-            .copy(undo = SxmicUndoParams(params.deliveryId, 6, null))
-        assertEquals(SxmicHistoryRunState.Removed(SxmicSyncFixtures.REQUEST_ID, 4), run(undo))
-        assertEquals(listOf(params.deliveryId), store.undone)
-        assertEquals(listOf("history undo receipt 4"), api.calls)
-        assertEquals(listOf(store.change), api.changes)
+        phone.api.onRequest = { SxmicOutcome.Ok(phone.request(SxmicRequestState.FAILED)) }
+        assertEquals(SxmicHistoryRunState.Closed(id), phone.run())
+        assertEquals(0, phone.store.writes)
     }
 }

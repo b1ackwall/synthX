@@ -119,11 +119,14 @@ internal object SxmicSyncText {
         else -> null
     }
 
-    /** The same for a delivery of plays or an undo. */
+    /** The same for a delivery of plays or an undo, and what the computer has yet to hear. */
     @StringRes
     fun failure(run: SxmicHistoryRunState?): Int? = when (run) {
         is SxmicHistoryRunState.Failed -> R.string.sxmic_history_failed
-        is SxmicHistoryRunState.TimeLimit -> R.string.sxmic_work_time_limit
+        is SxmicHistoryRunState.Unknown -> R.string.sxmic_history_unknown
+        is SxmicHistoryRunState.TimeLimit -> R.string.sxmic_history_time_limit
+        is SxmicHistoryRunState.Added -> R.string.sxmic_history_untold.takeUnless { run.told }
+        is SxmicHistoryRunState.Removed -> R.string.sxmic_history_untold.takeUnless { run.told }
         else -> null
     }
 

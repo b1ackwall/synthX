@@ -1,5 +1,6 @@
 package com.v1per.synthx.data.sxmic.sync
 
+import java.io.File
 import com.v1per.synthx.data.sxmic.SxmicComputer
 import com.v1per.synthx.data.sxmic.SxmicErrorCode
 import com.v1per.synthx.data.sxmic.SxmicFailure
@@ -57,6 +58,8 @@ class SxmicSessionTest {
                 fingerprint
             },
             cancelStore = SxmicCancelStore(folder.root),
+            keptPlays = SxmicKeptPlaysStore(File(folder.root, SxmicKeptPlaysStore.DIRECTORY)),
+            playHistory = FakeHistoryStore(),
         ).also { runBlocking { it.restorePage(SxmicSyncFixtures.PAIRING.computerId) } }
     }
     private val api = FakeSyncApi()
@@ -222,6 +225,8 @@ class SxmicSessionTest {
                 dispatcher,
                 { api },
                 cancelStore = SxmicCancelStore(folder.root),
+                keptPlays = SxmicKeptPlaysStore(File(folder.root, SxmicKeptPlaysStore.DIRECTORY)),
+                playHistory = FakeHistoryStore(),
             )
         owing.storedJob.save(
             SxmicJobState(

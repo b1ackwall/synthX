@@ -1,7 +1,7 @@
 package com.v1per.synthx.data.sxmic
 
 import com.v1per.synthx.data.db.SxmicSongArtistRow
-import com.v1per.synthx.data.db.SxmicImportedPlaysRow
+import com.v1per.synthx.data.db.ServicePlaysRow
 import com.v1per.synthx.data.db.SxmicSongDetailRow
 import com.v1per.synthx.data.db.SxmicSongDetails
 import com.v1per.synthx.data.sxmic.sync.NO_ART
@@ -251,9 +251,9 @@ class SxmicMetadataVectorsTest {
         assertEquals(SxmicErrorCode.METADATA_INCOMPLETE, SxmicErrorCode.fromWire(missing.error.code))
         assertEquals(listOf(1), missing.error.missingChunks)
         assertEquals(
-            example("ping").obj("request").str("body_text"),
+            example("ping_with_history_services").obj("request").str("body_text"),
             SxmicPairingService.PING_BODY.toString(Charsets.UTF_8),
-            "the ping advertises the kinds this phone knows",
+            "the ping advertises the kinds and the services this phone knows",
         )
     }
 
@@ -286,7 +286,7 @@ class SxmicMetadataVectorsTest {
         }
         // The listening history's counts: a song without imported plays has no row, and is sent as 0.
         val plays = entries.mapNotNull { entry ->
-            entry.spotifyPlays?.takeIf { it > 0 }?.let { SxmicImportedPlaysRow(entry.id, it) }
+            entry.spotifyPlays?.takeIf { it > 0 }?.let { ServicePlaysRow(entry.id, "spotify", it) }
         }
         return SxmicSongDetails(rows, artists, plays)
     }

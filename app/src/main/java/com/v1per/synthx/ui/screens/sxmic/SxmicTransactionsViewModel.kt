@@ -7,6 +7,8 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.v1per.synthx.data.sxmic.sync.SxmicJobEventEntity
 import com.v1per.synthx.data.sxmic.sync.SxmicJobSongEntity
+import com.v1per.synthx.data.sxmic.sync.SxmicPlaySongEntity
+import com.v1per.synthx.data.sxmic.sync.SxmicServicePlays
 import com.v1per.synthx.data.sxmic.sync.SxmicSession
 import com.v1per.synthx.data.sxmic.sync.SxmicTransactionDatabase
 import com.v1per.synthx.data.sxmic.sync.SxmicTransactionEntity
@@ -27,6 +29,14 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 
+/** What is recorded of a delivery of plays or an undo, by the transaction's ID. */
+internal class SxmicPlayDetailReads(
+    val services: (id: String) -> Flow<List<SxmicServicePlays>> = { flowOf(emptyList()) },
+    val link: (id: String) -> Flow<Long?> = { flowOf(null) },
+    /** The rows of the first so many songs. */
+    val songs: (id: String, limit: Int) -> Flow<List<SxmicPlaySongEntity>> = { _, _ -> flowOf(emptyList()) },
+)
+
 /**
  * The transactions at the bottom of the sXmic page: those of the computer in use, [PAGE] at a time, updated as they
  * change. Another computer starts again with its first page and nothing opened.
@@ -39,6 +49,7 @@ class SxmicTransactionsViewModel internal constructor(
     /** A job's failed and skipped songs, or all of them. */
     private val songs: (id: String, all: Boolean, limit: Int) -> Flow<List<SxmicJobSongEntity>> =
         { _, _, _ -> flowOf(emptyList()) },
+    private val plays: SxmicPlayDetailReads = SxmicPlayDetailReads(),
 ) : ViewModel() {
     private val limit = MutableStateFlow(PAGE)
     private val opened = MutableStateFlow<String?>(null)
@@ -72,16 +83,26 @@ class SxmicTransactionsViewModel internal constructor(
             songLimit.flatMapLatest {
                 songPage(id, it)
             },
-        ) { lines, bad, all ->
-            id to SxmicJobDetails(lines, bad, all?.take(all.size.coerceAtMost(songLimit.value)), moreSongs(all))
+            playsOf(id),
+        ) { lines, bad, all, plays ->
+            id to SxmicJobDetails(lines, bad, all?.take(all.size.coerceAtMost(songLimit.value)), moreSongs(all), plays)
         }.onStart { emit(id to SxmicJobDetails()) }
             .catch { if (it is SQLException) emit(id to SxmicJobDetails()) else throw it }
     }
 
+    private fun playsOf(id: String): Flow<SxmicPlayDetails> =
+        combine(plays.services(id), plays.link(id), songLimit.flatMapLatest { playSongs(id, it) }) { all, at, songs ->
+            val shown = songs?.take(songs.size.coerceAtMost(songLimit.value))
+            SxmicPlayDetails(all, at, shown, moreSongs(songs))
+        }
+
+    private fun playSongs(id: String, size: Int): Flow<List<Pair<String, List<SxmicPlaySongEntity>>>?> =
+        if (size == 0) flowOf(null) else plays.songs(id, size + 1).map { rows -> rows.groupBy { it.songId }.toList() }
+
     private fun songPage(id: String, size: Int): Flow<List<SxmicJobSongEntity>?> =
         if (size == 0) flowOf(null) else songs(id, true, size + 1)
 
-    private fun moreSongs(read: List<SxmicJobSongEntity>?): Boolean = read != null && songLimit.value in 1..<read.size
+    private fun moreSongs(read: List<*>?): Boolean = read != null && songLimit.value in 1..<read.size
 
     private fun page(computerId: String, size: Int): Flow<SxmicTransactionsUiState> = newest(computerId, size + 1)
         .map { rows -> SxmicTransactionsUiState(rows.take(size).map { it.toRow() }, more = rows.size > size) }
@@ -119,6 +140,17 @@ class SxmicTransactionsViewModel internal constructor(
                 songs = { id, all, limit ->
                     flow { emitAll(SxmicTransactionDatabase.getInstance(app).jobDao().watchSongs(id, all, limit)) }
                 },
+                plays = SxmicPlayDetailReads(
+                    services = { id ->
+                        flow { emitAll(SxmicTransactionDatabase.getInstance(app).playDao().watchServices(id)) }
+                    },
+                    link = { id ->
+                        flow { emitAll(SxmicTransactionDatabase.getInstance(app).playDao().watchLink(id)) }
+                    },
+                    songs = { id, limit ->
+                        flow { emitAll(SxmicTransactionDatabase.getInstance(app).playDao().watchSongs(id, limit)) }
+                    },
+                ),
             ) as T
         }
     }

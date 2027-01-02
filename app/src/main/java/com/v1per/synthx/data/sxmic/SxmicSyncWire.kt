@@ -45,6 +45,9 @@ internal data class RequestParamsWire(
     val sha256: String? = null,
     val rows: Long? = null,
     @SerialName("created_at") val createdAt: Long? = null,
+    val services: Map<String, ServicePlaysWire>? = null,
+    @SerialName("song_results") val songResults: Boolean? = null,
+    @SerialName("result_songs") val resultSongs: Int? = null,
 )
 
 @Serializable

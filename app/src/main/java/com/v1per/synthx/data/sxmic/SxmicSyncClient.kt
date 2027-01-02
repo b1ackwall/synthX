@@ -112,15 +112,31 @@ internal class SxmicSyncClient(
         }
     }
 
+    override suspend fun addedSongs(requestId: String, index: Int, body: AddedSongsBody) =
+        songCounts(requestId, index, encode(AddedSongsBody.serializer(), body))
+
+    override suspend fun removedSongs(requestId: String, index: Int, body: RemovedSongsBody) =
+        songCounts(requestId, index, encode(RemovedSongsBody.serializer(), body))
+
+    private suspend fun songCounts(requestId: String, index: Int, body: ByteArray): SxmicOutcome<Unit> {
+        if (!isRequestId(requestId) || index < 0) return malformed()
+        return json("PUT", "$REQUESTS/$requestId/history/songs/$index", body, HistorySongsAnswer.serializer()).map { }
+    }
+
     override suspend fun historyReceipt(
         requestId: String,
         deliveryId: String,
         added: Int,
         present: Int,
         change: LibraryChangeWire?,
+        songMessages: Int?,
     ): SxmicOutcome<SxmicHistoryReceipt> {
         if (!isRequestId(requestId) || !SxmicHistoryLimits.isDeliveryId(deliveryId)) return malformed()
-        val body = encode(HistoryReceiptBody.serializer(), HistoryReceiptBody(deliveryId, added, present, change))
+        val body =
+            encode(
+                HistoryReceiptBody.serializer(),
+                HistoryReceiptBody(deliveryId, added, present, songMessages, change),
+            )
         return json("POST", "$REQUESTS/$requestId/history/receipt", body, HistoryReceiptAnswer.serializer()).map {
             SxmicHistoryReceipt(it.added, it.present)
         }
@@ -131,9 +147,10 @@ internal class SxmicSyncClient(
         deliveryId: String,
         deleted: Int,
         change: LibraryChangeWire?,
+        songMessages: Int?,
     ): SxmicOutcome<Int> {
         if (!isRequestId(requestId) || !SxmicHistoryLimits.isDeliveryId(deliveryId)) return malformed()
-        val body = encode(UndoReceiptBody.serializer(), UndoReceiptBody(deliveryId, deleted, change))
+        val body = encode(UndoReceiptBody.serializer(), UndoReceiptBody(deliveryId, deleted, songMessages, change))
         return json("POST", "$REQUESTS/$requestId/history_undo/receipt", body, UndoReceiptAnswer.serializer())
             .map { it.deleted }
     }

@@ -1,5 +1,6 @@
 package com.v1per.synthx.data.sxmic.sync
 
+import java.io.File
 import com.v1per.synthx.data.sxmic.SxmicComputer
 import com.v1per.synthx.data.sxmic.SxmicFailure
 import com.v1per.synthx.data.sxmic.SxmicOutcome
@@ -68,6 +69,8 @@ class SxmicAppConnectionTest {
         clock = { 100_000L + scheduler.currentTime },
         enabled = enabled,
         cancelStore = SxmicCancelStore(folder.root),
+        keptPlays = SxmicKeptPlaysStore(File(folder.root, SxmicKeptPlaysStore.DIRECTORY)),
+        playHistory = FakeHistoryStore(),
     )
 
     private fun SxmicSession.appears(): SxmicHold {

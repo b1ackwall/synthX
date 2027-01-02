@@ -267,8 +267,9 @@ class SxmicPairingService internal constructor(
         const val MIN_HEARTBEAT_SECONDS = 1
         const val MAX_HEARTBEAT_SECONDS = 300
 
-        /** The ping's body: the request kinds this phone knows (PROTOCOL.md 7.0). */
-        val PING_BODY: ByteArray = encode(PingBody.serializer(), PingBody(SxmicRequestKind.KNOWN.map { it.wire }))
+        /** The ping's body: the request kinds this phone knows and whose plays it takes (PROTOCOL.md 7.0). */
+        val PING_BODY: ByteArray =
+            encode(PingBody.serializer(), PingBody(SxmicRequestKind.KNOWN.map { it.wire }, SxmicPlayService.WIRE))
     }
 }
 

@@ -36,11 +36,14 @@ internal data class PairResponse(
     @SerialName("computer_name") val computerName: String? = null,
 )
 
-/** `POST /sync/v1/ping` answer (section 7.0). [requests] holds the device's open request, at most one. */
+/** `POST /sync/v1/ping` body (section 7.0): the request kinds and the services' plays this phone takes. */
 @Serializable
-internal data class PingBody(val kinds: List<String>)
+internal data class PingBody(
+    val kinds: List<String>,
+    @SerialName("history_services") val historyServices: List<String>,
+)
 
-/** `POST /sync/v1/ping` answer (section 7.0). */
+/** `POST /sync/v1/ping` answer (section 7.0). [requests] holds the device's open request, at most one. */
 @Serializable
 internal data class PingResponse(
     @SerialName("device_id") val deviceId: String,
@@ -60,7 +63,7 @@ internal data class ErrorBody(
     val message: String? = null,
     val retryable: Boolean = false,
     @SerialName("retry_after_s") val retryAfterSeconds: Double? = null,
-    /** Only with `metadata_incomplete` and `reconcile_incomplete` (sections 7.5 and 7.12). */
+    /** Only with `metadata_incomplete`, `reconcile_incomplete` and `results_incomplete` (sections 7.5, 7.12, 7.16). */
     @SerialName("missing_chunks") val missingChunks: List<Int> = emptyList(),
     /** Only with `covers_incomplete` (section 7.5): the cover IDs still missing, at most 100. */
     @SerialName("missing_covers") val missingCovers: List<String> = emptyList(),
@@ -117,6 +120,7 @@ enum class SxmicErrorCode(val wire: String) {
     CONTENT_MISMATCH("content_mismatch"),
     ACK_MISMATCH("ack_mismatch"),
     RECEIPT_MISMATCH("receipt_mismatch"),
+    RESULTS_INCOMPLETE("results_incomplete"),
     INTERNAL_ERROR("internal_error"),
     STORAGE_FULL("storage_full"),
     UNKNOWN(""),

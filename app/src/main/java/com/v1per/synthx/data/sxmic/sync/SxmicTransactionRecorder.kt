@@ -155,6 +155,7 @@ internal class SxmicTransactionRecorder(
                     expiresAt = expiresAt,
                     job = SxmicJobCounts(songs = request.vectors.toInt())
                         .takeIf { type in SxmicTransactionType.JOBS },
+                    plays = request.plays(asked.aheadMillis),
                 ),
             )
         } else if (known.current == SxmicTransactionState.WAITING && expiresAt != null &&
@@ -166,6 +167,12 @@ internal class SxmicTransactionRecorder(
         }
         expiresAt?.let { unconfirmAfter(request.id, it) }
     }
+
+    private fun SxmicRequest.plays(aheadMillis: Long): SxmicPlayCounts? =
+        history?.let { SxmicPlayCounts(it.deliveryId, it.plays) } ?: undo?.let {
+            val rows = it.rows.coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
+            SxmicPlayCounts(it.deliveryId, rows, it.createdAtSeconds?.toMillis(aheadMillis))
+        }
 
     private fun SxmicTransactionEntity.expiresLater(time: Long): Boolean =
         time - (this.expiresAt ?: 0) > CLOCK_JITTER_MS

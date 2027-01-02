@@ -14,8 +14,27 @@ data class SxmicHistoryRow(
     val reasonStart: String,
     val reasonEnd: String,
     val shuffle: Boolean,
+    /** The play's key ([SxmicPlayKeys]), whatever its service: the column and the field are older than the others. */
     val spotifyTrackUri: String,
-)
+) {
+    /** Call only for a checked row. */
+    val service: SxmicPlayService get() = checkNotNull(SxmicPlayKeys.serviceOf(spotifyTrackUri))
+}
+
+/** The SHA-256 of a set of rows, taken row by row, so that the set is never in memory. */
+internal class SxmicHistoryDigest {
+    private val digest = MessageDigest.getInstance("SHA-256")
+    var rows = 0
+        private set
+
+    fun add(row: JsonObject) {
+        digest.update(SxmicHistoryRows.line(row))
+        rows++
+    }
+
+    /** Lowercase hex; ends this digest. */
+    fun hex(): String = digest.digest().joinToString("") { "%02x".format(it) }
+}
 
 /**
  * The checks of a delivery of plays (PROTOCOL.md 7.16), pure so the protocol's vectors test them: the canonical line
@@ -51,7 +70,6 @@ internal object SxmicHistoryRows {
     /** 2008-01-01T00:00:00Z in Unix milliseconds: no play ended earlier. */
     const val EARLIEST_ENDED_AT = 1_199_145_600_000L
     const val DAY_MS = 86_400_000L
-    private val URI = Regex("spotify:track:[0-9A-Za-z]{22}")
     private val WHOLE_NUMBER = Regex("-?(0|[1-9][0-9]*)")
 
     /** The canonical line: the row's fields as compact JSON in the table's order, then `\n`. */
@@ -62,11 +80,7 @@ internal object SxmicHistoryRows {
     }
 
     /** The SHA-256 of every row's line in order, lowercase hex. */
-    fun sha256(rows: List<JsonObject>): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        for (row in rows) digest.update(line(row))
-        return digest.digest().joinToString("") { "%02x".format(it) }
-    }
+    fun sha256(rows: List<JsonObject>): String = SxmicHistoryDigest().apply { rows.forEach(::add) }.hex()
 
     /**
      * A chunk's rows when the chunk passes its own checks: [index] as asked, a list of row objects, at most
@@ -92,7 +106,9 @@ internal object SxmicHistoryRows {
             "reason_start" to { value -> string(value) in REASONS },
             "reason_end" to { value -> string(value) in REASONS },
             "shuffle" to { value -> boolean(value) != null },
-            "spotify_track_uri" to { value -> string(value)?.let(URI::matches) == true },
+            "spotify_track_uri" to { value ->
+                string(value)?.let { SxmicPlayKeys.isValid(it, wholeNumber(row["ended_at"])) } == true
+            },
         )
         return checks.firstOrNull { (name, passes) -> !passes(row[name]) }?.first
     }

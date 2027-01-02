@@ -49,8 +49,8 @@ class SxmicMetadataPromptStringsTest {
     @Test fun everyVariantSaysThatImportedPlayCountsAndTheDeliveriesAreSent() {
         for ((name, text) in variants) {
             assertTrue(
-                "Also sent: the number of imported Spotify plays each song already has on this phone, and the list " +
-                    "of imported-play deliveries this phone holds (their IDs and play counts)." in text,
+                "Also sent: the number of imported plays from each service that each song already has on this phone, " +
+                    "and the list of imported-play deliveries this phone holds (their IDs and play counts)." in text,
                 "$name: $text",
             )
         }
